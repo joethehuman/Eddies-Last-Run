@@ -1,0 +1,520 @@
+#include <gb/gb.h>
+#include <gb/cgb.h>
+#include "art.h"
+#include "road.h"
+#include "route.h"
+#include "save.h"
+#include "sound.h"
+#include "ui.h"
+
+#define ROAD_FEET 128u
+#define LANE_WIDTH 34
+#define TAPE_SIGHT 148
+#define TURN_INPUT 108
+#define JUMP_LENGTH 38u
+#define SLIDE_LENGTH 29u
+#define RECOVERY 420u
+
+static const uint8_t jump_arc[JUMP_LENGTH] = {
+    0,4,7,10,13,16,18,20,22,24,25,26,27,28,29,29,30,30,30,
+    30,30,29,29,28,27,26,25,24,22,20,18,16,13,10,7,4,2,0
+};
+
+// Display work may skip a pose while the simulation follows the VBlank clock.
+static uint16_t distance, pace, next_speed, chase, turn_start, run_seed;
+static uint32_t score, best;
+static uint8_t screen, fraction, rhythm, road_phase, level, points_fraction;
+static uint8_t jump, slide, jump_buffer, slide_buffer, hit, streak, death_timer, fail_reason;
+static uint8_t district, turning, armed, first_run, new_record, tape_flash;
+static int8_t lane, offset, turn_direction, turn_origin;
+static uint8_t hud_delay, pace_flash, turn_length, hud_alert;
+static uint16_t landmark_start;
+static uint8_t street_landmark, opening;
+static const char *hud_notice;
+static char pace_notice[] = "PACE UP  01";
+static volatile uint8_t sampled_keys, pending_presses;
+static char hud_score[] = "SCORE 00000000    X1";
+
+static void sample_controller(void) {
+    uint8_t keys=joypad();
+    pending_presses |= keys & ~sampled_keys;
+    sampled_keys=keys;
+}
+
+static uint8_t multiplier(void) { return 1u + streak/3u; }
+
+static void add_score(uint16_t value) {
+    uint32_t sum = score + value;
+    score = sum > SCORE_MAX ? SCORE_MAX : sum;
+}
+
+static void clear_hazard(uint8_t is_turn) {
+    if (streak < 12u) ++streak;
+    add_score((is_turn ? 100u : 35u) * multiplier());
+    if (chase > 90u) chase -= 90u;
+    else chase = 0;
+}
+
+static void present_road(void) {
+    screen_off();
+    road_hud(hud_score,"",0);
+    road_init(district,turn_direction);
+    art_init();
+    art_eddie(80+offset,ROAD_FEET,0,ART_RUN,0);
+    SHOW_SPRITES;
+    DISPLAY_ON;
+    screen = RUNNING;
+    hud_delay = 0;
+    hud_notice = 0;
+}
+
+static void begin_run(void) {
+    if (!run_seed) run_seed=0x6731u;
+    turn_length=road_turn_length();
+    run_seed ^= sys_time;
+    run_seed ^= (uint16_t)DIV_REG<<8;
+    route_reset(run_seed);
+    run_seed=route_seed;
+    score=0;
+    distance=fraction=rhythm=road_phase=level=points_fraction=0;
+    jump=slide=jump_buffer=slide_buffer=hit=streak=death_timer=fail_reason=0;
+    offset=lane=chase=turning=armed=district=tape_flash=0;
+    pace_flash=0;
+    landmark_start=0;
+    street_landmark=TOWER;
+    opening=1;
+    next_speed=PACE_INTERVAL;
+    pace=PACE_START;
+    turn_direction=-1;
+    score_digits(hud_score+6,0);
+    hud_score[19]='1';
+    first_run=0;
+    present_road();
+    sound_start();
+}
+
+static int16_t ahead_of(const Event *ev) { return (int16_t)(ev->at-distance); }
+
+static int16_t find_turn(int8_t *direction) {
+    for (uint8_t i = 0; i < route_count; ++i) {
+        Event *ev = route_event(i);
+        if (ev->kind == TURN && !(ev->flags & EVENT_DONE)) {
+            *direction = ev->direction;
+            return ahead_of(ev);
+        }
+    }
+    return NO_TURN;
+}
+
+static uint8_t jump_height(void) { return jump ? jump_arc[JUMP_LENGTH-jump] : 0; }
+
+static void register_record(void) {
+    new_record = score > best;
+    if (new_record) {
+        best = score;
+        store_record(best);
+    }
+}
+
+static void finish_run(uint8_t reason) {
+    fail_reason=reason;
+    death_timer=38u;
+    jump=slide=0;
+    sound_fx(reason==END_RIFT ? SFX_RIFT : SFX_CAUGHT);
+    register_record();
+}
+
+static void stumble(void) {
+    if (chase) {
+        finish_run(END_BATS);
+        return;
+    }
+    chase=RECOVERY;
+    hit=22u;
+    streak=0;
+    jump=slide=jump_buffer=slide_buffer=0;
+    sound_fx(SFX_STUMBLE);
+}
+
+static uint8_t near_lane(uint8_t track, uint8_t tolerance) {
+    int8_t dx = offset - ((int8_t)track - 1)*LANE_WIDTH;
+    return dx >= -(int8_t)tolerance && dx <= (int8_t)tolerance;
+}
+
+static uint8_t blocked_lane(const Event *ev) {
+    uint8_t runner_lane = CENTER_LANE;
+    if (offset < -LANE_WIDTH/2) runner_lane = LEFT_LANE;
+    if (offset > LANE_WIDTH/2) runner_lane = RIGHT_LANE;
+    return ev->lanes & runner_lane;
+}
+
+static void collect(Event *ev, int16_t ahead) {
+    if (ev->tape_lane == NO_TAPE) return;
+    for (uint8_t i = 0; i < 3u; ++i) {
+        uint8_t mask = 1u<<i;
+        if ((ev->flags & mask) || ahead > tape_distance(ev,i)) continue;
+        ev->flags |= mask;
+        if (near_lane(ev->tape_lane,16u) && jump_height()<9u) {
+            add_score(25u*multiplier());
+            tape_flash=24u;
+            sound_fx(SFX_TAPE);
+        }
+    }
+}
+
+static void check_events(void) {
+    for (uint8_t i = 0; i < route_count; ++i) {
+        Event *ev = route_event(i);
+        int16_t ahead = ahead_of(ev);
+        if (ahead > (int16_t)MAX_TAPE_LEAD) break;
+        if (ev->flags & EVENT_DONE) continue;
+        collect(ev,ahead);
+        if (ev->kind==TEAR) {
+            int8_t half = ev->rift_length*RIFT_HALF_LENGTH;
+            // The lane test lasts across the entire opening. Cutting back
+            // into a lane before its far lip is as dangerous as staying in it.
+            if (ahead>half) continue;
+            if (ahead>=-half && blocked_lane(ev) && jump_height()<9u) {
+                finish_run(END_RIFT);
+                return;
+            }
+            if (ahead>-half) continue;
+        } else if (ahead>0) continue;
+        ev->flags |= EVENT_DONE;
+        if (ev->kind==TAPES) continue;
+        if (ev->kind==TURN) {
+            if (!armed) {
+                turn_direction=ev->direction;
+                finish_run(END_TURN);
+            } else {
+                turn_start=distance;
+                turn_origin=offset;
+                turn_direction=ev->direction;
+                turning=1;
+                armed=0;
+                clear_hazard(1);
+                sound_fx(SFX_TURN);
+            }
+        } else {
+            uint8_t clipped=0;
+            if (ev->kind==CREEPER) clipped=blocked_lane(ev) && jump_height()<9u;
+            if (ev->kind==ROOT) clipped=blocked_lane(ev) && slide==0;
+            if (ev->kind==SWOOP) clipped=slide==0;
+            if (clipped) stumble();
+            else clear_hazard(0);
+        }
+        if (death_timer) return;
+    }
+}
+
+static void handle_actions(uint8_t pressed) {
+    if (jump) --jump;
+    if (slide) --slide;
+    if (pressed & J_A) jump_buffer=7u;
+    if (pressed & (J_DOWN|J_B)) slide_buffer=7u;
+    if (!jump && hit < 13u && !turning) {
+        if (jump_buffer) {
+            slide=slide_buffer=jump_buffer=0;
+            jump=JUMP_LENGTH;
+            sound_fx(SFX_JUMP);
+        } else if (slide_buffer && !slide) {
+            slide=SLIDE_LENGTH;
+            slide_buffer=0;
+            sound_fx(SFX_DUCK);
+        }
+    }
+    if (slide_buffer) --slide_buffer;
+    if (jump_buffer) --jump_buffer;
+}
+
+static void steer(uint8_t pressed) {
+    if (turning) {
+        uint8_t arc = (uint8_t)(distance-turn_start);
+        if (arc >= turn_length) {
+            turning=0;
+            district=(district+8+turn_direction)&7u;
+            landmark_start=distance;
+            street_landmark=opening ? LABORATORY : ((street_landmark+1u)&3u);
+            opening=0;
+            offset=lane=0;
+            return;
+        }
+        turning=1u+(arc*16u)/turn_length;
+        if (turning <= 7u) {
+            int8_t apex=turn_direction*31;
+            offset=turn_origin+((int16_t)(apex-turn_origin)*turning)/7;
+        } else {
+            offset=turn_direction*(int8_t)((17u-turning)*3u);
+        }
+        return;
+    }
+
+    int8_t direction=turn_direction;
+    int16_t ahead=find_turn(&direction);
+    uint8_t inside=direction<0 ? J_LEFT : J_RIGHT;
+    uint8_t wrong=direction<0 ? J_RIGHT : J_LEFT;
+    if (ahead <= TURN_INPUT) {
+        if (pressed & inside) {
+            if (!armed) sound_fx(SFX_LANE);
+            armed=1u;
+        }
+        if (pressed & wrong) armed=0;
+    }
+    if ((pressed&J_LEFT) && !(pressed&J_RIGHT) && lane > -1) {
+        --lane;
+        sound_fx(SFX_LANE);
+    }
+    if ((pressed&J_RIGHT) && !(pressed&J_LEFT) && lane < 1) {
+        ++lane;
+        sound_fx(SFX_LANE);
+    }
+    int8_t goal=(armed ? direction : lane)*LANE_WIDTH;
+    int8_t difference=goal-offset;
+    if (difference > 4) offset+=4;
+    else if (difference < -4) offset-=4;
+    else offset=goal;
+}
+
+static void tick(uint8_t pressed) {
+    ++rhythm;
+    sound_tick(chase ? 2u : 0u,pace);
+    if (death_timer) {
+        if (--death_timer == 0) {
+            ui_results(score,best,new_record);
+            screen=CAUGHT;
+        }
+        return;
+    }
+
+    if (hit && --hit==10u) sound_fx(SFX_BATS);
+    if (chase && --chase == 0) sound_fx(SFX_LANE);
+    if (tape_flash) --tape_flash;
+    if (pace_flash) --pace_flash;
+    handle_actions(pressed);
+
+    uint16_t travel = fraction + (hit ? pace*3u/4u : pace);
+    fraction = (uint8_t)travel;
+    uint8_t stride = travel>>8;
+    distance += stride;
+    road_phase += stride;
+    if (road_phase >= 36u) road_phase-=36u;
+    if (pace < PACE_MAX && (int16_t)(distance-next_speed) >= 0) {
+        pace += PACE_STEP;
+        ++level;
+        pace_flash=180u;
+        pace_notice[9]='0'+(level+1u)/10u;
+        pace_notice[10]='0'+(level+1u)%10u;
+        next_speed += PACE_INTERVAL;
+    }
+    points_fraction += stride;
+    if (points_fraction >= 8u) {
+        points_fraction -= 8u;
+        add_score(1u);
+    }
+    route_update(distance,level);
+    steer(pressed);
+    check_events();
+}
+
+static void project(int16_t ahead, uint8_t track, uint8_t *x, uint8_t *y) {
+    uint8_t depth = 1260u/(uint8_t)(ahead+17);
+    int8_t displacement = ((int8_t)track-1)*((uint16_t)depth*LANE_WIDTH/74u);
+    *x = 80 + displacement;
+    *y = 54u + depth;
+}
+
+static void draw_wave(int16_t ahead) {
+    // Offset their height enough to keep the three wings readable at contact.
+    static const int8_t flight_height_offsets[] = {10,-11,3};
+    uint8_t depth = 1260u/(uint8_t)(ahead+17);
+    uint8_t size = depth<11 ? 0u : depth<20 ? 1u : depth<37 ? 2u : depth<57 ? 3u : 4u;
+    int16_t y = 54u+(uint16_t)depth*56u/100u;
+    int16_t spacing = (uint16_t)depth*LANE_WIDTH/74u;
+    for (uint8_t track=0; track<3u; ++track) {
+        int16_t x = 80+((int8_t)track-1)*spacing;
+        int16_t stagger = (int16_t)flight_height_offsets[track]*depth/74;
+        uint8_t phase = (rhythm+track*3u)>>2;
+        art_swoop(x,y+stagger,size,phase);
+    }
+}
+
+static const Event *draw_events(void) {
+    const Event *road_hazard = 0;
+    art_roadside_begin();
+    for (uint8_t i=0; i<route_count; ++i) {
+        Event *ev = route_event(i);
+        int16_t ahead=ahead_of(ev);
+        if (ahead>TAPE_SIGHT+(int16_t)MAX_TAPE_LEAD) break;
+        if (!road_hazard && ahead<166 && ahead>=-22 &&
+            (ev->kind==TEAR || ev->kind==ROOT || ev->kind==CREEPER)) road_hazard=ev;
+        if (ev->kind==SWOOP && ahead<=150 && ahead>=-8) draw_wave(ahead);
+        if (ev->tape_lane==NO_TAPE) continue;
+        for (int8_t tape=2; tape>=0; --tape) {
+            int16_t d=ahead-tape_distance(ev,tape);
+            if ((ev->flags&(1u<<tape)) || d<0 || d>TAPE_SIGHT) continue;
+            uint8_t x,y;
+            project(d,ev->tape_lane,&x,&y);
+            uint8_t bob=(rhythm+(uint8_t)(tape*8))&15u;
+            uint8_t size=y<73 ? 0u : y<88 ? 1u : y<108 ? 2u : 3u;
+            art_cassette(x,y-2u-(bob<8u ? bob>>2 : (15u-bob)>>2),size);
+        }
+    }
+    art_roadside_end();
+    return road_hazard;
+}
+
+static const char *lane_notice(const Event *ev) {
+    uint8_t rift = ev->kind==TEAR;
+    if (ev->lanes==(LEFT_LANE|CENTER_LANE)) return rift ? "RIFT   RIGHT CLEAR" : "VINE   RIGHT CLEAR";
+    if (ev->lanes==(CENTER_LANE|RIGHT_LANE)) return rift ? "RIFT   LEFT CLEAR" : "VINE   LEFT CLEAR";
+    if (ev->lanes==LEFT_LANE) return "RIFT IN LEFT LANE";
+    if (ev->lanes==RIGHT_LANE) return "RIFT IN RIGHT LANE";
+    return "RIFT IN CENTER LANE";
+}
+
+static const char *hazard_notice(uint8_t *alert) {
+    for (uint8_t i=0; i<route_count; ++i) {
+        const Event *ev=route_event(i);
+        int16_t ahead=ahead_of(ev);
+        if (ahead < 0 && (ev->kind!=TEAR || (ev->flags&EVENT_DONE))) continue;
+        if (ahead > 148) break;
+        if (ev->lanes!=ALL_LANES) {
+            *alert=ahead<54;
+            return lane_notice(ev);
+        }
+        if (ev->kind==TEAR) return "A   JUMP THE RIFT";
+        if (ev->kind==ROOT) return "B   DUCK HIGH VINES";
+        if (ev->kind==CREEPER) return "A   JUMP VINES";
+        if (ev->kind==SWOOP) return "B   DUCK DEMOBATS";
+        if (ev->kind==TAPES) return "< > COLLECT TAPES";
+    }
+    if (chase) {
+        *alert=1;
+        return "BATS CLOSE";
+    }
+    if (tape_flash) return "+ CASSETTE";
+    if (pace_flash) return pace_notice;
+    return "";
+}
+
+static void update_hud(int16_t turn_ahead, int8_t direction) {
+    uint8_t alert=0;
+    const char *message="";
+    if (death_timer) {
+        alert=1;
+        if (fail_reason==END_TURN) message="MISSED THE TURN";
+        else if (fail_reason==END_RIFT) message="FELL INTO THE RIFT";
+        else message="CAUGHT";
+    } else if (turning) {
+        message=direction<0 ? "LEFT TURN   + BONUS" : "RIGHT TURN  + BONUS";
+    } else if (turn_ahead <= TURN_LEAD) {
+        alert=1;
+        if (armed) message=direction<0 ? "<<  LEFT READY" : "RIGHT READY  >>";
+        else if (turn_ahead <= TURN_INPUT) message=direction<0 ? "<<  TAP LEFT" : "TAP RIGHT  >>";
+        else message=direction<0 ? "<<  LEFT TURN AHEAD" : "RIGHT TURN AHEAD  >>";
+    } else message=hazard_notice(&alert);
+    if (!hud_delay) {
+        score_digits(hud_score+6,score);
+        hud_score[19]='0'+multiplier();
+    }
+    if (!hud_delay || message != hud_notice || alert != hud_alert) {
+        road_hud(hud_score,message,alert);
+        hud_notice=message;
+        hud_alert=alert;
+    }
+    hud_delay=(hud_delay+1u)&3u;
+}
+
+static void draw_run(void) {
+    int8_t direction=turn_direction;
+    int16_t turn_ahead=turning ? NO_TURN : find_turn(&direction);
+    if (death_timer && fail_reason==END_TURN) turn_ahead=0;
+    uint8_t height=jump_height();
+    uint8_t pose=ART_RUN;
+    if (hit || death_timer) pose=ART_HIT;
+    else if (jump) pose=ART_JUMP;
+    else if (slide) pose=ART_SLIDE;
+    else if (turning || armed) pose=direction<0 ? ART_LEFT : ART_RIGHT;
+    else if (offset != lane*LANE_WIDTH) pose=offset<lane*LANE_WIDTH ? ART_RIGHT : ART_LEFT;
+    update_hud(turn_ahead,direction);
+    uint8_t ground=ROAD_FEET;
+    if (death_timer && fail_reason==END_RIFT) ground+=38u-death_timer;
+    art_eddie(80+offset,ground,height,pose,rhythm>>(level>=8u ? 2u : 3u));
+    const Event *road_hazard=draw_events();
+    int16_t road_ahead=road_hazard ? ahead_of(road_hazard) : 0;
+    art_bats(80+offset,chase || (death_timer && fail_reason!=END_RIFT),rhythm);
+    // Poses take up to three VBlanks to stream into the hidden map.
+    int16_t preview=road_ahead-((pace>>8)+1u)*2u;
+    if (preview < -20 && road_ahead >= -20) preview=-20;
+    uint16_t landmark_age=distance-landmark_start;
+    uint8_t landmark=street_landmark;
+    if (opening && distance>=637u) {
+        landmark_age=distance-637u;
+        landmark=SCHOOL;
+    }
+    if (landmark_age>LANDMARK_DISTANCE) landmark=NO_LANDMARK;
+    road_draw(district,direction,turn_ahead,turning,road_phase/3u,
+              road_hazard,preview,landmark,(uint8_t)landmark_age);
+}
+
+void main(void) {
+    cpu_fast();
+    ENABLE_OAM_DMA;
+    sound_init();
+    best=load_record();
+    first_run=1;
+    ui_dedication();
+    ui_title(best);
+    screen=TITLE;
+    disable_interrupts();
+    sampled_keys=joypad();
+    add_VBL(sample_controller);
+    enable_interrupts();
+    uint16_t last=sys_time;
+    for (;;) {
+        vsync();
+        if (screen==RUNNING) road_present();
+        // Capture edges even when a larger road map spans an extra VBlank.
+        disable_interrupts();
+        uint16_t now=sys_time;
+        uint8_t pressed=pending_presses;
+        pending_presses=0;
+        enable_interrupts();
+        uint8_t elapsed=(uint8_t)(now-last);
+        last=now;
+        if (screen==RUNNING) {
+            if ((pressed&J_START) && !death_timer) {
+                sound_stop();
+                ui_pause(score);
+                screen=PAUSED;
+            } else {
+                if (!elapsed) elapsed=1;
+                if (elapsed>4u) elapsed=4u;
+                do {
+                    tick(pressed);
+                    pressed=0;
+                } while (--elapsed && screen==RUNNING);
+                if (screen==RUNNING) draw_run();
+            }
+        } else {
+            sound_tick(0,PACE_START);
+            if (screen==TITLE) {
+                if ((pressed & (J_B|J_SELECT)) || (first_run && (pressed & J_START) && !(pressed & J_A))) {
+                    ui_guide();
+                    screen=GUIDE;
+                } else if (pressed & (J_START|J_A)) begin_run();
+            } else if (screen==GUIDE || screen==CAUGHT) {
+                if (pressed & J_B) { ui_title(best); screen=TITLE; }
+                else if (pressed & (J_START|J_A)) begin_run();
+            } else if (screen==PAUSED) {
+                if (pressed & J_SELECT) {
+                    register_record();
+                    ui_results(score,best,new_record);
+                    screen=CAUGHT;
+                }
+                else if (pressed & J_START) { present_road(); sound_start(); }
+            }
+            last=sys_time;
+        }
+    }
+}

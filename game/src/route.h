@@ -1,0 +1,37 @@
+#ifndef ENDLESS_ROUTE_H
+#define ENDLESS_ROUTE_H
+#include <gb/gb.h>
+#include <stdint.h>
+
+enum Encounter { TAPES = 1, TEAR, ROOT, TURN, SWOOP, CREEPER };
+enum LaneMask { LEFT_LANE = 1, CENTER_LANE = 2, RIGHT_LANE = 4, ALL_LANES = 7 };
+#define RIFT_HALF_LENGTH 4u
+#define PACE_START 296u
+#define PACE_MAX 696u
+#define PACE_STEP 20u
+#define PACE_INTERVAL 490u
+#define PACE_UPGRADES ((PACE_MAX-PACE_START)/PACE_STEP)
+#define TAPE_SPACING 21u
+#define RIFT_TAPE_LEAD_FRAMES 20u
+#define MAX_TAPE_LEAD (3u*RIFT_HALF_LENGTH+(PACE_MAX*RIFT_TAPE_LEAD_FRAMES+255u)/256u+2u*TAPE_SPACING)
+#define ROUTE_CAPACITY 12u
+#define EVENT_DONE 8u
+#define NO_TAPE 3u
+#define NO_TURN 32767
+
+typedef struct {
+    uint16_t at;
+    uint8_t kind, tape_lane, flags, lanes, rift_length;
+    int8_t direction;
+    uint8_t last_tape_ahead;
+} Event;
+
+extern Event route[ROUTE_CAPACITY];
+extern uint8_t route_head, route_count;
+extern uint16_t route_seed;
+void route_reset(uint16_t seed) BANKED;
+void route_update(uint16_t distance, uint8_t level) BANKED;
+Event *route_event(uint8_t index) NONBANKED;
+uint8_t tape_distance(const Event *event, uint8_t index) NONBANKED;
+
+#endif

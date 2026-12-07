@@ -1,0 +1,63 @@
+# Eddie's Last Run: Upside Down
+
+Run through the Upside Down, stay ahead of the demobats, and beat your best score.
+
+Open **Eddies-Last-Run-Tempest-Encore.gbc** in a Game Boy Color emulator. The original guitar-pick dedication, “Built for G by Dad”, appears for 2½ seconds at power-on. Press A or Start to skip it. Its editable artwork is in **art/dedication.png**.
+
+Press A on the title screen to start a run or B to open the guide. Return opens the guide on first boot, then starts a run.
+
+| Cartridge | Action | Mac launcher |
+| --- | --- | --- |
+| Left or Right | Change lanes for tapes and open pavement. Tap the indicated direction at a junction. | Left or Right arrow |
+| A | Start a run from the title screen. Jump rifts and vines during a run. | A |
+| B or Down | Open the guide with B on the title screen. Duck oncoming demobats and hanging vines during a run. | S or Down arrow |
+| Start | Start, pause, resume, or retry. | Return |
+| Select while paused | End the run and save a record. | Backspace |
+
+A rift is a gap in the road. Stay airborne until both edges pass beneath Eddie. Incoming demobats swoop in waves of three, one per lane. Duck below them or below an arch of hanging vines. The demobats behind Eddie move in after he clips a hazard. Clear hazards to put space between him and the flock. Falling into a rift, missing a turn, or getting hit again while the flock is close ends the run.
+
+Cropped vines reach across two adjacent lanes. Rifts can fill one lane or two adjacent lanes, and those partial rifts can be one, two or three times the length of the full-width gap. Follow the open pavement until the far edge has passed. Some cassette trails lead toward a hazard in their own lane. When a trail leads into a rift, listen for the third pickup and jump on that cue. Cassettes are picked up near the road surface.
+
+Cassette tapes add points. Clean jumps, ducks and turns raise the multiplier as high as ×5. The multiplier applies to cassettes and clean moves. New high scores are saved in battery-backed cartridge RAM.
+
+The opening follows the same order every run. Look for the Hawkins water tower, Hawkins Middle School, the lab and trailers along the way. After the opening, each seed generates a different sequence of hazards, cassette trails and junctions. The run continues after it reaches the 21st speed level.
+
+## Red Storm study
+
+The two verge root beds, fractured rift walls, revised water tower, and larger pursuing bats are native artwork. The existing projected junction and its fence chevrons are retained. The illustrated guide, pause and results pages are packed from the PNGs in **art/panels**. Storm strikes follow an independent clock seeded when the run starts. The sky lights in stages and some bolts strike twice. Thunder uses the noise channel for a crack and low roll. **tools/build_bolt.py** packs the editable bolt pattern into two 8×16 object pairs. **src/art.c** assembles these above the treeline and **src/road.c** colors the cloud shelf.
+
+## Editable source
+
+This GBDK 4.5.0 project is a separate copy of **Eddie's Last Run - Endless**. The prior ROM and its original GB Studio project remain in the sibling folder.
+
+- **src/game.c** handles steering, jumping, ducking, pursuit and scoring. **src/route.c** lays out the streets and bat formations.
+- **tools/build_road.py** and **tools/road_geometry.py** draw the missing pavement, vine arches, grounded roots and moving street. **tools/landmarks.py** projects the tower, school, lab and trailers into the road camera.
+- **art/small-sprites.aseprite** contains separately layered pursuers, incoming demobats, cassettes and shadows. **tools/build_art.py** packs the indexed PNG export into CGB sprite tiles and generates the native type.
+- **tools/forest_hills_art.py** draws Eddie's poses at native resolution. **art/title-scene.png** contains the indexed title background with one four-color palette per tile. **art/title-overlays.png** contains the editable porch glow, vine accents, and roof trim above it. Its transparent index is 0 and the two sprite palettes use indices 1–3 and 4–6. **tools/cover.py** draws the title lettering, menu artwork and score glyphs. **art/sprite-studies.png** shows the packed poses, mirrored banks and every small-sprite size.
+- **src/sound.c** contains the four-bar score and action cues. **src/save.c** saves the record across two checksummed SRAM slots.
+
+From the extracted source folder on the original Mac, build the candidate into a separate ROM with the installed GBDK helper.
+
+```sh
+STUDIO="$HOME/Documents/ChatGPT/ModRetro Games/.agents/skills/sammy-game-boy-studio/scripts/studio.py"
+python3 "$STUDIO" build game "Eddies-Last-Run-Tempest-Encore.gbc"
+python3 "$STUDIO" verify game "Eddies-Last-Run-Tempest-Encore.gbc" evidence
+```
+
+To regenerate the tiles after editing the art recipes, use Python with Pillow.
+
+```sh
+python3 -B game/tools/build_art.py
+python3 -B game/tools/build_road.py
+python3 -B game/tools/build_panels.py
+```
+
+For small-sprite edits in Aseprite, keep the sheet indexed with color zero transparent and export it as **art/small-sprites.png** before rebuilding the tiles. **tools/draw_small_sprites.lua** splits the indexed export into editing layers when supplied with the **art_dir** parameter.
+
+## Credits
+
+Unofficial Stranger Things fan game. Eddie Munson, the Upside Down, the demobats, and the Hawkins settings are from the series. Eddie's poses, the cover composition, the rear bats, the road projection and the original chase score carry over from the local Eddie's Last Run projects. The cassettes, road rifts, vines, diving bats and landmark renderings were drawn for this pass.
+
+The GBDK runtime notice is in **credits/GBDK-runtime.txt**.
+
+The current memorial uses the color study in `art/memorial-color-study.png`, native retouching, and three individually drawn bat poses. The previous portrait is credited in `credits/Portrait.txt`. To redraw the memorial, run `tools/paint_memorial_portrait.py`, `tools/paint_memorial_scene.py`, then `tools/build_panels.py` with Python and Pillow.

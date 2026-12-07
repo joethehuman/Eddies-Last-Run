@@ -1,0 +1,21 @@
+#pragma bank 201
+#include <gb/gb.h>
+#include <gb/cgb.h>
+#include "ui.h"
+
+#include "ui_panels.h"
+#include "result_panel_data.h"
+void ui_results(uint32_t score,uint32_t best,uint8_t record) BANKED {
+    open_panel(&panels[0]);
+    set_bkg_palette(4,4,memorial_colors);
+    ui_panel_font();
+    panel_numbers(11,10,score,0);
+    panel_numbers(11,12,best,1);
+    if (record) {
+        uint8_t ids[20];
+        ui_tiles(ids,"NEW HIGH SCORE!",192);
+        VBK_REG=1; fill_bkg_rect(3,14,15,1,1 | S_BANK); VBK_REG=0;
+        set_bkg_tiles(3,14,15,1,ids);
+    }
+    DISPLAY_ON;
+}

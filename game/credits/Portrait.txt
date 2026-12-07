@@ -1,0 +1,9 @@
+Current results portrait: original generated rocker study, native pixel retouch and palette adaptation. The three memorial bats are original pixel drawings.
+
+Previous Hellfire build portrait
+Eddie memorial portrait
+
+Adapted from Pixel portrait of me (Zabin), credited to NOOSKEWL and Zabin.
+https://opengameart.org/content/pixel-portrait-of-me-zabin
+License: CC0 1.0 Universal. https://creativecommons.org/publicdomain/zero/1.0/
+Original file: art/zabin-original.png. Face and cheek planes adapted at native size. Eyes, curls, jacket, and memorial scene redrawn for this game.

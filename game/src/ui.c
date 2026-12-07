@@ -1,0 +1,79 @@
+#include <gb/gb.h>
+#include <gb/cgb.h>
+#include <stdint.h>
+#include <string.h>
+#include "ui.h"
+#include "font_data.h"
+
+static const uint32_t decades[8] = {10000000ul,1000000ul,100000ul,
+    10000ul,1000ul,100ul,10ul,1ul};
+
+uint8_t glyph_id(char ch) {
+    if (ch >= 'A' && ch <= 'Z') return 11u + (ch - 'A');
+    if (ch >= '0' && ch <= '9') return 1u + (ch - '0');
+    for (uint8_t i = 37u; i < FONT_COUNT; ++i) {
+        if (glyphs[i] == ch) return i;
+    }
+    return 0;
+}
+
+void ui_tiles(uint8_t *tiles, const char *line, uint8_t first) {
+    uint8_t col = 0;
+    while (*line && col < 20u) tiles[col++] = first + glyph_id(*line++);
+    while (col < 20u) tiles[col++] = first;
+}
+
+void score_digits(char *out, uint32_t value) {
+    for (uint8_t i = 0; i < 8u; ++i) {
+        char digit = '0';
+        uint32_t place = decades[i];
+        while (value >= place) {
+            value -= place;
+            ++digit;
+        }
+        out[i] = digit;
+    }
+}
+
+void screen_off(void) {
+    DISPLAY_OFF;
+    HIDE_SPRITES;
+    SCX_REG = SCY_REG = 0;
+    VBK_REG = 0;
+    LCDC_REG = LCDCF_BGON;
+    for (uint8_t i = 0; i < 40u; ++i) hide_sprite(i);
+}
+
+void ui_font(void) BANKED {
+    VBK_REG = 0;
+    memcpy((void *)0x9480u, font_tiles, sizeof(font_tiles));
+}
+
+
+void ui_panel_font(void) BANKED {
+    VBK_REG=1;
+    set_bkg_data(192,FONT_COUNT,font_tiles);
+    VBK_REG=0;
+}
+
+#include "ui_panels.h"
+#include "panel_colors.h"
+void open_panel(const struct Panel *panel) {
+    screen_off();
+    LCDC_REG |= LCDCF_BG8000;
+    set_bkg_data(0,panel->count,panel->tiles);
+    set_bkg_tiles(0,0,20,18,panel->map);
+    VBK_REG=1;
+    set_bkg_tiles(0,0,20,18,panel->attrs);
+    VBK_REG=0;
+    set_bkg_palette(0,6,panel_palette);
+}
+void panel_numbers(uint8_t x,uint8_t y,uint32_t score,uint8_t palette) {
+    char digits[8]; uint8_t ids[8];
+    score_digits(digits,score);
+    for (uint8_t i=0;i<8;++i) ids[i]=193+digits[i]-'0';
+    VBK_REG=1;
+    fill_bkg_rect(x,y,8,1,palette | S_BANK);
+    VBK_REG=0;
+    set_bkg_tiles(x,y,8,1,ids);
+}
