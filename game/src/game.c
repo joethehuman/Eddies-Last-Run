@@ -473,6 +473,7 @@ void main(void) {
     uint16_t last=sys_time;
     for (;;) {
         vsync();
+        if (screen==TITLE) ui_title_frame();
         if (screen==RUNNING) road_present();
         // Capture edges even when a larger road map spans an extra VBlank.
         disable_interrupts();

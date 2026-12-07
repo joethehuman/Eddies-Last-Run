@@ -108,7 +108,7 @@ def illustration(scene_path, glyphs):
 
         palette = scene.getpalette()[:96]
         image = Image.new("P", (160, 144), MENU_INK)
-        image.putpalette(palette)
+        image.putpalette(scene.getpalette())
         image.paste(scene, (0, 0))
 
     title_lettering(image)

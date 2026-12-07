@@ -13,6 +13,7 @@ void ui_panel_font(void) BANKED;
 void ui_font(void) BANKED;
 void ui_dedication(void) BANKED;
 void ui_title(uint32_t best) BANKED;
+void ui_title_frame(void) BANKED;
 void ui_guide(void) BANKED;
 void ui_results(uint32_t score, uint32_t best, uint8_t record) BANKED;
 void ui_pause(uint32_t score) BANKED;

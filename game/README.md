@@ -33,7 +33,8 @@ This GBDK 4.5.0 project is a separate copy of **Eddie's Last Run - Endless**. Th
 - **src/game.c** handles steering, jumping, ducking, pursuit and scoring. **src/route.c** lays out the streets and bat formations.
 - **tools/build_road.py** and **tools/road_geometry.py** draw the missing pavement, vine arches, grounded roots and moving street. **tools/landmarks.py** projects the tower, school, lab and trailers into the road camera.
 - **art/small-sprites.aseprite** contains separately layered pursuers, incoming demobats, cassettes and shadows. **tools/build_art.py** packs the indexed PNG export into CGB sprite tiles and generates the native type.
-- **tools/forest_hills_art.py** draws Eddie's poses at native resolution. **art/title-scene.png** contains the indexed title background with one four-color palette per tile. **art/title-overlays.png** contains the editable porch glow, vine accents, and roof trim above it. Its transparent index is 0 and the two sprite palettes use indices 1–3 and 4–6. **tools/cover.py** draws the title lettering, menu artwork and score glyphs. **art/sprite-studies.png** shows the packed poses, mirrored banks and every small-sprite size.
+- **tools/forest_hills_art.py** draws Eddie's poses at native resolution. **art/sprite-studies.png** shows the packed poses, mirrored banks and every small-sprite size.
+- **art/title-merged.aseprite** is the editable, one-layer trailer scene. Its indexed PNG export is **art/title-scene.png**. **tools/cover.py** adds the logo, menu and score glyphs. **tools/title_hardware.py** uses the palette and sprite assignments in **art/title-layout.json** to reproduce the illustration at native GBC color depth. The title selects background map rows and updates two palettes between scanlines. The sprite mask export is **art/title-overlays.png**.
 - **src/sound.c** contains the four-bar score and action cues. **src/save.c** saves the record across two checksummed SRAM slots.
 
 From the extracted source folder on the original Mac, build the candidate into a separate ROM with the installed GBDK helper.
@@ -50,6 +51,15 @@ To regenerate the tiles after editing the art recipes, use Python with Pillow.
 python3 -B game/tools/build_art.py
 python3 -B game/tools/build_road.py
 python3 -B game/tools/build_panels.py
+```
+
+For a title edit, save the flat Aseprite master and export its indexed PNG with the original palette order. Regenerate the tiles, build a candidate, then compare the running title to the artwork with the Python environment that has PyBoy and Pillow. The packer reports a pixel location if the current hardware layout needs adjusting.
+
+```sh
+aseprite -b game/art/title-merged.aseprite --save-as game/art/title-scene.png
+python3 -B game/tools/build_art.py
+python3 "$STUDIO" build game build/title-review.gbc
+python3 game/tools/check_title.py build/title-review.gbc
 ```
 
 For small-sprite edits in Aseprite, keep the sheet indexed with color zero transparent and export it as **art/small-sprites.png** before rebuilding the tiles. **tools/draw_small_sprites.lua** splits the indexed export into editing layers when supplied with the **art_dir** parameter.
