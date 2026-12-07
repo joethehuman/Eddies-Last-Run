@@ -20,7 +20,7 @@ Cropped vines reach across two adjacent lanes. Rifts can fill one lane or two ad
 
 Cassette tapes add points. Clean jumps, ducks and turns raise the multiplier as high as ×5. The multiplier applies to cassettes and clean moves. New high scores are saved in battery-backed cartridge RAM.
 
-The opening follows the same order every run. Look for the Hawkins water tower, Hawkins Middle School, the lab and trailers along the way. After the opening, each seed generates a different sequence of hazards, cassette trails and junctions. The run continues after it reaches the 21st speed level.
+The opening follows the same order every run. The welcome sign stands across from the Hawkins water tower. Look for Hawkins Middle School before the first junction and Hawkins Lab after the turn. Bungalows, ranch houses and Forest Hills trailers line the route. After the opening, each seed generates a different sequence of hazards, cassette trails and junctions. The run continues after it reaches the 21st speed level.
 
 ## Red Storm study
 
@@ -31,7 +31,8 @@ The two verge root beds, fractured rift walls, revised water tower, and larger p
 This GBDK 4.5.0 project is a separate copy of **Eddie's Last Run - Endless**. The prior ROM and its original GB Studio project remain in the sibling folder.
 
 - **src/game.c** handles steering, jumping, ducking, pursuit and scoring. **src/route.c** lays out the streets and bat formations.
-- **tools/build_road.py** and **tools/road_geometry.py** draw the missing pavement, vine arches, grounded roots and moving street. **tools/landmarks.py** projects the tower, school, lab and trailers into the road camera.
+- **tools/build_road.py** and **tools/road_geometry.py** draw the missing pavement, vine arches, grounded roots and moving street.
+- **art/roadside.aseprite** has one layer per building or sign. Export **art/roadside.png** as a 384×144 indexed sheet with color zero transparent. **tools/landmarks.py** positions each 96×72 cel along the road and sets the sign lettering upright in screen pixels at each distance. The road packer keeps lettering tiles exact and shares the remaining tiles between the buildings and the pavement.
 - **art/small-sprites.aseprite** contains separately layered pursuers, incoming demobats, cassettes and shadows. **tools/build_art.py** packs the indexed PNG export into CGB sprite tiles and generates the native type.
 - **tools/forest_hills_art.py** draws Eddie's poses at native resolution. **art/sprite-studies.png** shows the packed poses, mirrored banks and every small-sprite size.
 - **art/title-merged.aseprite** is the editable, one-layer trailer scene. Its indexed PNG export is **art/title-scene.png**. **tools/cover.py** adds the logo, menu and score glyphs. **tools/title_hardware.py** uses the palette and sprite assignments in **art/title-layout.json** to reproduce the illustration at native GBC color depth. The title selects background map rows and updates two palettes between scanlines. The sprite mask export is **art/title-overlays.png**.

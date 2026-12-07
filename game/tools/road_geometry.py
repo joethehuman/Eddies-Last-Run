@@ -37,8 +37,8 @@ def bank_path(entry):
         poses.append(position(pi * (k-1+t) / 512))
     return poses, round(lengths[-1] / WORLD_PER_DISTANCE)
 # The common dark and midtones keep mixed verge/road tiles coherent.
-GROUND = [(20,22,32),(39,42,53),(73,77,89),(164,172,158)]
-VERGE  = [GROUND[0],(39,33,49),(105,48,70),(168,80,96)]
+GROUND = [(18,21,33),(43,52,67),(61,70,85),(154,165,158)]
+VERGE  = [GROUND[0],(41,33,49),(99,50,69),(157,80,90)]
 ARROW = [(20,22,32),(82,57,68),(159,108,89),(253,218,142)]
 
 def road_frame(kind, step, entry=None):
@@ -94,12 +94,25 @@ def road_frame(kind, step, entry=None):
                 elif edge < .093: val=0
                 elif edge < .15: val=1
                 if edge<.11 and b%1.2<.035:val=1
+                # Shallow pools in the wheel tracks. The tapered ends and broken
+                # reflections travel with the pavement, including around a turn.
+                wet = b % 2.4
+                for center, start, span, width in ((-.55,.33,.52,.14),(.52,1.38,.66,.10)):
+                    u = (wet-start)/span
+                    if 0 < u < 1:
+                        across = (a-center-.055*u)/width + .13*sin(7*u)
+                        taper = (.60+.22*u)*sin(pi*u)
+                        if -.81*taper<across<taper and not (.28<u<.32 or .64<u<.66):
+                            val=1
+                        if .36<u<.64 and -.16<across<.11:
+                            val=2
                 if .64<abs(a)<.79 and .54<b%2.4<.88:
                     crack=abs(a)-(.65+(b%2.4-.54)*.32)
                     if abs(crack)<.012:val=1
                 # Worn center seam, disappearing through junction.
                 clear=kind=='straight' or wx< -1.2 or wz< -1.2
-                if clear and abs(abs(a)-.24)<.016 and b%2.4<.99: val=3
+                if clear and abs(abs(a)-.24)<.018 and b%2.4<1.04:
+                    val=2 if .72<b%2.4<.83 and abs(a)<.242 else 3
                 if clear and .017<abs(abs(a)-.24)<.027 and b%2.4<.99: val=1
                 if kind!='straight':
                     # Follow the painted center of the correct street all the
@@ -117,6 +130,10 @@ def road_frame(kind, step, entry=None):
                 pattern=b%2.4
                 if .10<pattern<.42 and abs(a+.48+(pattern-.1)*.23)<.011: val=1
                 if 1.31<pattern<1.56 and abs(a-.50+(pattern-1.31)*.50)<.009: val=1
+                if 1.27<pattern<1.63:
+                    seam = -.77 + .36*(pattern-1.27) + .033*sin(29*(pattern-1.27))
+                    if abs(a-seam)<.014:val=1
+                    if pattern>1.47 and abs(a-seam+.40*(pattern-1.47))<.009:val=1
                 px[xx,yy]=val
             else:
                 zp[xx,yy]=1
@@ -188,14 +205,29 @@ def road_frame(kind, step, entry=None):
             if None in points:continue
             w=max(1,round(FOCAL*width/depth))
             brush.line(points,fill=0,width=w+2)
-            brush.line(points,fill=2,width=w)
+            brush.line(points,fill=1,width=w)
+            # Only the lit crest comes forward. Leave gaps between the root
+            # clusters so a shoulder cannot read as another crossing hazard.
+            brush.line(points[1:5],fill=2,width=max(1,w//2))
             if depth<8:
-                ridge=[(x,y-1) for x,y in points[2:5]]
-                brush.line(ridge,fill=3,width=max(1,w//4))
+                ridge=[(x,y-1) for x,y in points[2:4]]
+                brush.line(ridge,fill=2,width=max(1,w//4))
         for branch in [[(2.1,-.24,.07),(2.21,-.40,.13),(2.36,-.47,.21)],
                        [(1.44,.18,.07),(1.46,.35,.11),(1.38,.46,.16)]]:
             pts=[project(*world(*p)) for p in branch]
             if None not in pts:brush.line(pts,fill=2,width=max(1,round(2/depth)))
+        # Dry switchgrass breaks up the horizontal roots. Keep each clump on
+        # its own bank and alternate the silhouette across the two shoulders.
+        reeds = ((1.48,.37,.23,-.09),(1.51,.35,.34,.04),(1.55,.36,.20,.13))
+        if hand>0:
+            reeds=((1.91,-.24,.21,-.14),(1.94,-.23,.37,-.06),(1.98,-.24,.28,.13))
+        for out,along,high,lean in reeds:
+            blade=[project(*world(out-.035,along,0)),
+                   project(*world(out+lean,along+.06,high)),
+                   project(*world(out+.045,along+.03,0))]
+            if None not in blade:
+                brush.polygon(blade,fill=0)
+                brush.line(blade[1:],fill=2 if high>.30 else 1)
     for i in range(8,-8,-1):
         z=i*2.4
         for hand in (-1,1):
@@ -216,8 +248,10 @@ def road_frame(kind, step, entry=None):
         color=Image.new('L',(width+6,max(1,base[1]-tip[1]+1)),255)
         patch=ImageDraw.Draw(color);mid=color.width//2
         patch.line((mid,0,mid,color.height),fill=0,width=width+2)
-        patch.line((mid,0,mid,color.height),fill=2,width=width)
-        patch.line((mid,0,mid,width),fill=3,width=width)
+        patch.line((mid,0,mid,color.height-1),fill=1,width=width)
+        patch.line((mid,1,mid,1+width),fill=3,width=width)
+        if width>1:
+            patch.line((mid-1,width+2,mid-1,color.height-2),fill=2)
         for dy in range(color.height):
             yy=tip[1]+dy
             if yy<0 or yy>=88:continue
@@ -237,6 +271,7 @@ def road_frame(kind, step, entry=None):
         segment((x,z,0),(x,z,.26),2)
         d.polygon(corners,fill=2,outline=0)
         segment((x-.05,z,.37),(x+.09,z,.37),3)
+        segment((x-.055,z,.25),(x-.055,z,.34),0)
         segment((x+.10,z,.29),(x+.10,z,.43),3)
         segment((x+.10,z,.43),(x+.16,z,.43),3)
     if kind=='straight':
@@ -275,10 +310,14 @@ def road_frame(kind, step, entry=None):
             d.polygon(coords,fill=color)
             if mark:zdraw.polygon(coords,fill=2)
         panel([(-.68,.39),(1.36,.39),(1.36,1.03),(-.68,1.03)],0,True)
-        panel([(-.63,.435),(1.31,.435),(1.31,.985),(-.63,.985)],3)
+        panel([(-.64,.425),(1.32,.425),(1.32,.995),(-.64,.995)],2)
+        panel([(-.60,.465),(1.28,.465),(1.28,.955),(-.60,.955)],3)
         for x in (-.56,.35):
             panel([(x,.71),(x+.43,.97),(x+.69,.97),(x+.32,.71),
                    (x+.69,.45),(x+.43,.45)],0)
+        for x in (-.58,1.25):
+            for h in (.48,.94):
+                panel([(x,h),(x+.032,h),(x+.032,h+.028),(x,h+.028)],1)
     attrs=[]
     for y in range(0,88,8):
         for x in range(0,160,8):

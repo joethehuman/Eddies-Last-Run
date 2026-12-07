@@ -45,8 +45,9 @@ static uint8_t uses_vine_palette(uint16_t frame) {
            (frame >= ROAD_PARTIAL_VINE && frame < ROAD_LANDMARK);
 }
 
-static void vine_palette(uint8_t is_vine) {
-    set_bkg_palette(6,1,is_vine ? vine_colors : road_colors+24);
+static const palette_color_t *roadside_colors(uint16_t frame) {
+    if (frame < ROAD_LANDMARK) return uses_vine_palette(frame) ? vine_colors : road_colors+24;
+    return frame < ROAD_LANDMARK+LANDMARK_FRAMES ? welcome_colors : brick_colors;
 }
 
 // Only sky palette 0 changes. The HUD, road, characters and hazard palettes
@@ -67,6 +68,7 @@ void road_present(void) BANKED {
         VBK_REG = page^1u;
         dma(target,count);
     } else if (transfer == 2u) {
+        const palette_color_t *next_roadside = roadside_colors(view);
         VBK_REG = 0;
         dma(target,MAP_SIZE);
         // The attribute map is the second half of the aligned staging buffer.
@@ -74,9 +76,11 @@ void road_present(void) BANKED {
         VBK_REG = 1;
         dma(target,MAP_SIZE);
         buffer -= MAP_SIZE;
-        if (uses_vine_palette(visible) != uses_vine_palette(view)) {
-            vine_palette(uses_vine_palette(view));
+        if ((visible >= ROAD_LANDMARK) != (view >= ROAD_LANDMARK)) {
+            set_bkg_palette(2,1,view >= ROAD_LANDMARK ? building_colors : road_colors+8);
         }
+        if (roadside_colors(visible) != next_roadside)
+            set_bkg_palette(6,1,next_roadside);
         if (visible_hud_alert != hud_alert) {
             palette_color_t ink = hud_alert ? notice_alert_color : road_colors[NOTICE_PALETTE*4u+NOTICE_INK];
             set_bkg_palette_entry(NOTICE_PALETTE,NOTICE_INK,ink);
@@ -179,7 +183,7 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
             choice = ROAD_APPROACH + FRONT_VIEW - (uint8_t)turn_ahead/5u;
             flip = direction > 0;
         } else if (landmark != NO_LANDMARK) {
-            choice = ROAD_LANDMARK + 31u*landmark + landmark_age/6u;
+            choice = ROAD_LANDMARK + LANDMARK_FRAMES*landmark + landmark_age/LANDMARK_STEP;
         }
         if (choice == visible && flip == mirror && next_scene == last_scene && !hud_dirty) return;
         view=choice;

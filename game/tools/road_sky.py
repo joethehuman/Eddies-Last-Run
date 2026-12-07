@@ -28,8 +28,10 @@ def road_vistas(sky):
         if scene in (0,3,7):
             mx=(106,0,0,39,0,0,0,121)[scene];my=13
             d.ellipse((mx-8,my-8,mx+8,my+8),fill=2)
-            d.line((mx-6,my-5,mx,my-7),fill=3)
-            d.line((mx-11,my+1,mx+9,my+1),fill=1,width=2)
+            d.line([(mx-7,my-2),(mx-5,my-5),(mx-1,my-7)],fill=3)
+            d.line([(mx-6,my),(mx-2,my-1),(mx+3,my-1)],fill=1)
+            d.polygon([(mx-12,my+2),(mx-5,my+1),(mx+5,my+2),(mx+12,my),
+                       (mx+9,my+3),(mx-4,my+4)],fill=1)
         # A fork within the storm shelf reads most clearly in the bright phase
         # of sky palette 0. Below row 39 the skyline uses a separate palette.
         bx=(40,120,32,108,48,116,36,104)[scene]
@@ -51,9 +53,10 @@ def road_vistas(sky):
                 ink=1 if layer==0 else 0
                 d.rectangle((x-1,base-h+3,x,base),fill=ink)
                 for j in (2,4,6):
-                    w=max(2,h*j//22)
+                    w=max(2,h*j//24)
                     top=base-h+h*(j-2)//12;bot=base-h+h*j//8
-                    d.polygon([(x,top),(x-w,bot),(x-1,bot-1),(x+w,bot+1)],fill=ink)
+                    d.polygon([(x,top),(x-w,bot),(x-w//2,bot-1),(x-1,bot+1),
+                               (x+1,bot-1),(x+w,bot),(x+w-2,bot-3)],fill=ink)
         # Keep the skyline contact line low. There is no stationary house row.
         ridge=[(x,50+round(2*sin(x*.033+scene))) for x in range(-4,166,5)]
         d.polygon(ridge+[(163,56),(-4,56)],fill=0)
@@ -82,11 +85,15 @@ def road_vistas(sky):
             d.line([(x+1,43),(x-6,40),(x-8,35)],fill=0,width=1)
         if scene in (0, 3, 7):
             for x, y, w in [(4, 49, 32), (120, 46, 39)]:
-                d.polygon([(x, y), (x+4, y-5), (x+w-3, y-5), (x+w, y),
-                           (x+w, 55), (x+1, 55)], fill=1, outline=0)
-                d.line((x+4, y-4, x+w-4, y-4), fill=2)
-                d.rectangle((x+7, y+1, x+12, y+3), fill=3)
-                d.rectangle((x+w-14, y+1, x+w-9, y+3), fill=2)
+                d.rectangle((x+3,y-1,x+w-5,55),fill=1)
+                d.rectangle((x+w-12,y-9,x+w-10,y-4),fill=0)
+                d.polygon([(x,y),(x+8,y-7),(x+17,y-6),(x+23,y-3),
+                           (x+w-8,y-3),(x+w-2,y+1),(x+15,y+1),(x+8,y-4)],fill=0)
+                d.line([(x+1,y-1),(x+8,y-7),(x+15,y-6)],fill=2)
+                d.rectangle((x+5,y+1,x+9,y+4),fill=2)
+                d.line((x+7,y+1,x+7,y+4),fill=1)
+                d.rectangle((x+15,y+2,x+17,y+5),fill=0)
+                d.line((x+w-12,y+2,x+w-9,y+2),fill=2)
         # The lower sky tile row and verge share almost-black ground tones.
         for y in range(56):
             for x in range(160):

@@ -4,7 +4,9 @@
 #include "route.h"
 
 enum Landmark { TOWER, SCHOOL, LABORATORY, HOMES };
-#define LANDMARK_DISTANCE 180u
+#define LANDMARK_FRAMES 31u
+#define LANDMARK_STEP 7u
+#define LANDMARK_DISTANCE ((LANDMARK_FRAMES-1u)*LANDMARK_STEP)
 #define NO_LANDMARK 255u
 #define TURN_LEAD 220
 

@@ -252,7 +252,19 @@ def pose_parts(pose):
         # The lower jump frame folds at the knees near takeoff and touchdown.
         return [(0,-11,TUCKET,2),(0,-25,vest_frame(1),1),(0,-37,HAIR,0)]
     if pose==6:
-        # Both boots pull up as the elbows swing out and the tips of his curls lift.
+        # The trailing heel folds higher at the apex. The lower takeoff/landing
+        # pose keeps its broader two-boot silhouette.
+        legs=ink("""
+......111111111111
+.....12222212222221
+....1222221112222221
+...1222211...11222221
+..122221......1133321
+..12221.......133331
+..113331.......1111
+..133331
+...11111
+""")
         coat=vest_frame(0);d=ImageDraw.Draw(coat)
         for x in (0,19):d.rectangle((x,5,x+4,15),fill=0)
         for pts in [[(4,6),(2,8),(0,5)],[(19,5),(22,7),(23,3)]]:
@@ -261,7 +273,7 @@ def pose_parts(pose):
         hair=HAIR.copy();d=ImageDraw.Draw(hair)
         d.line([(4,8),(2,9),(0,8)],fill=1,width=2);d.line((1,8,3,9),fill=3)
         d.line([(19,8),(21,9),(23,7)],fill=1,width=2);d.line((21,9,23,7),fill=2)
-        return [(0,-9,TUCKET,2),(0,-24,coat,1),(0,-34,hair,0)]
+        return [(0,-9,legs,2),(0,-24,coat,1),(0,-34,hair,0)]
     if pose==7:
         # Tuck the chin low, keep the back horizontal, and brace on one heel.
         return [(1,-8,SLIDE_LEGS,2),(2,-14,SLIDE_VEST,1),(-2,-20,SLIDE_HAIR,0)]
