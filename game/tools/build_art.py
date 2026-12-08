@@ -4,7 +4,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from title_hardware import build_title
-from forest_hills_art import OBJ, carray, color_img, lettering, pack, packed_eddie, palette555, pairs
+from forest_hills_art import carray, color_img, lettering, pack, palette555, pairs
+from runner_art import runner_art
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -75,13 +76,13 @@ def font_tiles():
         out.write(f"#define FONT_COUNT {len(GLYPHS)}u\n")
 
 
-def small_art():
+def small_art(runner_palettes):
     source = Image.open(ART/"small-sprites.png")
     if source.mode != "P" or source.size != (160,80) or source.info.get("transparency") != 0:
         raise ValueError("Export the 160x80 indexed Aseprite source with color zero transparent")
     colors = source.getpalette()
     slots = {3:1, 5:10, 6:4, 7:7}
-    palettes = [*OBJ, None, ["#000000"]*4, None, None, None]
+    palettes = [*runner_palettes, None, ["#000000"]*4, None, None, None]
     for slot, initial in slots.items():
         palettes[slot] = ["#000000"] + [
             "#"+"".join(f"{channel:02x}" for channel in colors[i*3:i*3+3])
@@ -152,18 +153,19 @@ def sprites():
                 entries.append((dx+x,dy+y,idx,flags|palette))
         groups.append((start,len(entries)-start))
 
-    get,palettes = small_art()
+    runner_palettes, runner_frames = runner_art()
+    get,palettes = small_art(runner_palettes)
     panels,banks = [],[]
     labels = ("Run left plant", "Run left pass", "Run right plant", "Run right pass",
               "Left bank plant", "Jump rise / land", "Jump tuck", "Duck slide", "Stumble")
     for pose,label in enumerate(labels):
-        parts=packed_eddie(pose)
+        parts=runner_frames[pose]
         add(parts)
         if pose==4:
             banks.append(parts)
         panels.append((label,parts,False))
     for step in range(1,4):
-        parts=packed_eddie(4,step)
+        parts=runner_frames[8+step]
         add(parts)
         banks.append(parts)
         panels.append((f"Left bank {step+1}",parts,False))
@@ -192,7 +194,7 @@ def sprites():
         for flap in range(2):
             add_small("SWOOP",size,1+flap,6,lambda im:-(im.height//2),
                       f"Front {size+1} {('up','down')[flap]}")
-    assert 64<len(graphics)<=128 and len(entries)<256, "Sprite tile or piece budget exceeded"
+    assert 64<len(graphics)<=126 and len(entries)<256, "Sprite tile or piece budget exceeded"
     with (SRC/"sprite_data.h").open("w") as out:
         carray(out,"uint8_t","obj_tiles",[b for g in graphics for b in g])
         carray(out,"uint16_t","obj_palettes",palette555(palettes))
@@ -206,7 +208,7 @@ def sprites():
         for family,index in starts.items():
             out.write(f"#define CEL_{family} {index}u\n")
     sprite_studies(panels,palettes)
-    print(f"{len(graphics)} of 128 sprite tile pairs")
+    print(f"{len(graphics)} of 126 available sprite tile pairs")
 
 
 def dedication():
