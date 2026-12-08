@@ -2,6 +2,7 @@
 #include <gb/cgb.h>
 #include "art.h"
 #include "road.h"
+#include "road_copy.h"
 #include "route.h"
 #include "save.h"
 #include "sound.h"
@@ -86,6 +87,7 @@ static void begin_run(void) {
     next_speed=PACE_INTERVAL;
     pace=PACE_START;
     turn_direction=-1;
+    road_start_pan(-1,0,turn_length);
     score_digits(hud_score+6,0);
     hud_score[19]='1';
     first_run=0;
@@ -190,6 +192,7 @@ static void check_events(void) {
                 turn_start=distance;
                 turn_origin=offset;
                 turn_direction=ev->direction;
+                road_start_pan(turn_direction,hit ? pace*3u/4u : pace,turn_length);
                 turning=1;
                 armed=0;
                 clear_hazard(1);
@@ -280,6 +283,7 @@ static void tick(uint8_t pressed) {
     sound_tick(chase ? 2u : 0u,pace);
     if (death_timer) {
         if (--death_timer == 0) {
+            road_raster_off();
             ui_results(score,best,new_record);
             screen=CAUGHT;
         }
@@ -354,9 +358,8 @@ static const Event *draw_events(void) {
             if ((ev->flags&(1u<<tape)) || d<0 || d>TAPE_SIGHT) continue;
             uint8_t x,y;
             project(d,ev->tape_lane,&x,&y);
-            uint8_t bob=(rhythm+(uint8_t)(tape*8))&15u;
             uint8_t size=y<73 ? 0u : y<88 ? 1u : y<108 ? 2u : 3u;
-            art_cassette(x,y-2u-(bob<8u ? bob>>2 : (15u-bob)>>2),size);
+            art_cassette(x,y-2u,size);
         }
     }
     art_roadside_end();
@@ -437,6 +440,8 @@ static void draw_run(void) {
     else if (turning || armed) pose=direction<0 ? ART_LEFT : ART_RIGHT;
     else if (offset != lane*LANE_WIDTH) pose=offset<lane*LANE_WIDTH ? ART_RIGHT : ART_LEFT;
     update_hud(turn_ahead,direction);
+    if (!turning && turn_ahead<=TURN_LEAD && turn_ahead>=0)
+        pan_target=direction>0 ? 0u : 160u;
     uint8_t ground=ROAD_FEET;
     if (death_timer && fail_reason==END_RIFT) ground+=38u-death_timer;
     art_eddie(80+offset,ground,height,pose,rhythm>>(level>=8u ? 2u : 3u));
@@ -452,7 +457,11 @@ static void draw_run(void) {
         landmark_age=distance-637u;
         landmark=SCHOOL;
     }
-    if (landmark_age>LANDMARK_DISTANCE) landmark=NO_LANDMARK;
+    // All baked lots begin on phase zero of the same 36-unit street.
+    // Align once to that cycle even when a junction ends between stripes.
+    if (landmark_age <= 180u)
+        landmark_age += (road_phase + 36u - (uint8_t)(landmark_age % 36u)) % 36u;
+    if (landmark_age > 180u) landmark=NO_LANDMARK;
     road_draw(district,direction,turn_ahead,turning,road_phase/3u,
               road_hazard,preview,landmark,(uint8_t)landmark_age);
 }
@@ -486,6 +495,7 @@ void main(void) {
         if (screen==RUNNING) {
             if ((pressed&J_START) && !death_timer) {
                 sound_stop();
+                road_raster_off();
                 ui_pause(score);
                 screen=PAUSED;
             } else {

@@ -2,6 +2,8 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include "art.h"
+#include "ui.h"
+#include "road_copy.h"
 
 struct art_piece { int8_t x, y; uint8_t pair, attributes; };
 struct art_cel { uint8_t start, count; };
@@ -9,6 +11,9 @@ struct art_cel { uint8_t start, count; };
 #include "sound.h"
 #include "storm_bolt.h"
 
+#if (OBJ_PAIRS-64u)*2u > FONT_FIRST
+#error "Sprite pairs overlap the gameplay HUD."
+#endif
 #if OBJ_PAIRS > 126u
 #error "The storm needs the last two sprite pairs of VRAM bank 1."
 #endif
@@ -18,7 +23,7 @@ static const palette_color_t bolt_palette[][4] = {
 };
 static uint8_t bolt_bright;
 
-static uint8_t roadside_slot;
+uint8_t roadside_slot;
 static const int8_t flap_offsets[] = {0,1,2,2,1,0,-1,-2,-2,-1,0,1,1,0,-1,0};
 
 static void hide_range(uint8_t slot, uint8_t count) {
@@ -53,7 +58,7 @@ void art_init(void) BANKED {
     VBK_REG=0;
     set_sprite_palette(0,8,obj_palettes);
     bolt_bright = 0u;
-    set_sprite_palette(4,1,bolt_palette[0]);
+    road_bolt_color(bolt_palette[0]);
 }
 
 void art_eddie(int16_t x, uint8_t ground, uint8_t height, uint8_t pose, uint8_t frame) BANKED {
@@ -94,7 +99,7 @@ void art_roadside_end(void) BANKED {
         uint8_t y = 16u + ((bolt_style >> 5) & 3u);
         uint8_t bright = bolt_stage == BOLT_FULL;
         if (bolt_bright != bright) {
-            set_sprite_palette(4,1,bolt_palette[bright]);
+            road_bolt_color(bolt_palette[bright]);
             bolt_bright = bright;
         }
         bolt_piece(124u,bolt_x,y,flip);

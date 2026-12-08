@@ -1,5 +1,6 @@
 #include "road_copy.h"
 #include <string.h>
+#include "vine_mix.h"
 
 BANKREF_EXTERN(fh_sky_routes)
 
@@ -11,15 +12,29 @@ void copy_from_rom(uint8_t bank, const uint8_t *src, uint8_t *dst, uint16_t len)
     SWITCH_ROM(saved);
 }
 
-void copy_sky_strip(const uint8_t *strip, uint8_t offset, uint8_t *buffer) NONBANKED {
+// All transfers finish before restoring the ROM bank.
+// All frame records and the two WRAM maps are 16-byte aligned.
+void road_dma(uint8_t bank, const uint8_t *source, uint16_t target, uint8_t control) NONBANKED {
+    uint8_t saved = CURRENT_BANK;
+    SWITCH_ROM(bank);
+    HDMA1_REG = (uint16_t)source >> 8;
+    HDMA2_REG = (uint8_t)(uint16_t)source;
+    HDMA3_REG = target >> 8;
+    HDMA4_REG = (uint8_t)target;
+    HDMA5_REG = control;
+    while (!(HDMA5_REG & 0x80u)) {}
+    SWITCH_ROM(saved);
+}
+
+void copy_sky_strip(const uint8_t *strip, uint8_t offset, uint8_t width, uint8_t *buffer) NONBANKED {
     uint8_t saved=CURRENT_BANK;
     uint8_t *ids=buffer;
     uint8_t *attrs=buffer+576;
     SWITCH_ROM(BANK(fh_sky_routes));
     strip+=offset;
     for(uint8_t y=0;y!=7;++y) {
-        memcpy(ids,strip,20);
-        memcpy(attrs,strip+280,20);
+        memcpy(ids,strip,width);
+        memcpy(attrs,strip+280,width);
         strip+=40;
         ids+=32;
         attrs+=32;
@@ -47,4 +62,119 @@ void restore_sky_behind_lot(const uint8_t *strip, uint8_t offset, uint8_t *buffe
         attrs+=32;
     }
     SWITCH_ROM(saved);
+}
+
+// The first two rows use unsigned tiles in the unused OBJ-bank interval
+// between Eddie's art and the lightning. The rest of the frame uses signed
+// tiles. The skyline alone scrolls within a 32-column section of the panorama.
+volatile uint8_t pan_origin, pan_target;
+static volatile uint8_t pan_step, pan_fraction;
+static int8_t pan_direction;
+
+void road_start_pan(int8_t direction, uint16_t pace, uint8_t length) {
+    uint8_t step=pace*10u/length;  // 160 panorama pixels, in sixteenths.
+    __critical {
+        pan_direction=direction;
+        pan_target=direction>0 ? 0u : 160u;
+        pan_fraction=0;
+        pan_step=step;
+    }
+}
+
+volatile uint8_t vine_display, notice_alert;
+static palette_color_t bolt_colors[4];
+void road_bolt_color(const palette_color_t *colors) NONBANKED {
+    memcpy(bolt_colors,colors,sizeof(bolt_colors));
+    if (!vine_display) set_sprite_palette(4,1,colors);
+}
+
+// The public refresh_OAM() always copies the standard shadow. The VBlank
+// HRAM entry honors SET_SHADOW_OAM_ADDRESS and finishes DMA before returning.
+void road_refresh_objects(void) __naked {
+    __asm
+        .globl .refresh_OAM
+        jp .refresh_OAM
+    __endasm;
+}
+
+static void restore_hud_inks(void) {
+    set_bkg_palette(3,1,hud_notice_colors);
+    if (notice_alert) set_bkg_palette_entry(3,3,RGB8(255,117,109));
+    set_bkg_palette(7,1,hud_score_colors);
+    set_sprite_palette(4,1,bolt_colors);
+}
+
+static uint8_t raster_installed, raster_active;
+
+static void hud_vblank(void) {
+    if (raster_active) {
+        if (pan_step) {
+            uint8_t travel=pan_fraction+pan_step;
+            uint8_t pixels=travel>>4;
+            pan_fraction=travel&15u;
+            uint8_t left=pan_direction>0 ? 160u-pan_target : pan_target;
+            if (pixels>=left) {
+                pixels=left;
+                pan_step=0;
+            }
+            pan_target=pan_direction>0 ? pan_target+pixels : pan_target-pixels;
+        }
+        LCDC_REG |= LCDCF_BG8000;
+        SCX_REG=0;
+        LYC_REG=15;
+        if (vine_display) restore_hud_inks();
+    }
+}
+
+static void raster_edge(void) {
+    uint8_t edge=LYC_REG;
+    if (!raster_active || LY_REG>=144u) return;
+    // Change registers after the final pixel of the preceding scanline.
+    while ((STAT_REG & 3u)==2u) {}
+    while ((STAT_REG & 3u)==3u) {}
+    if (edge==15u) {
+        uint8_t x=0;
+        if (pan_origin!=255u && pan_target>pan_origin) {
+            x=pan_target-pan_origin;
+            if (x>96u) x=96u;
+        }
+        LCDC_REG &= ~LCDCF_BG8000;
+        SCX_REG=x;
+        // The last lightning pixel is above line 51. Set the vine object
+        // palette before the first road pixel on line 56.
+        LYC_REG=vine_display ? 51u : 55u;
+        if (vine_display) {
+            set_bkg_palette(3,1,vine_road);
+            set_bkg_palette(7,1,vine_verge);
+        }
+    } else {
+        SCX_REG=0;
+        LYC_REG=15;
+        if (vine_display) set_sprite_palette(4,1,vine_obj);
+    }
+}
+
+void road_raster_off(void) {
+    raster_active=0;
+    vine_display=0;
+    ENABLE_OAM_DMA;
+    IE_REG &= ~LCD_IFLAG;
+    STAT_REG &= ~STATF_LYC;
+}
+
+void road_raster_on(void) {
+    __critical {
+        if (!raster_installed) {
+            add_VBL(hud_vblank);
+            add_LCD(raster_edge);
+            raster_installed=1;
+        }
+        pan_origin=255u;
+        raster_active=1;
+        LCDC_REG |= LCDCF_BG8000;
+        LYC_REG=15;
+        STAT_REG |= STATF_LYC;
+        IF_REG &= ~LCD_IFLAG;
+        IE_REG |= LCD_IFLAG;
+    }
 }

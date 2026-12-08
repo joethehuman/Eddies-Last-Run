@@ -2,7 +2,7 @@
 #define ENDLESS_UI_H
 #include <gb/gb.h>
 
-#define FONT_FIRST 72u
+#define FONT_FIRST 78u
 #define SCORE_MAX 99999999ul
 enum Screen { TITLE, GUIDE, RUNNING, PAUSED, CAUGHT };
 enum RunEnd { END_BATS, END_TURN, END_RIFT, END_QUIT };

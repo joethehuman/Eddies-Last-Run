@@ -15,38 +15,78 @@ typedef struct {
 } RoadFrame;
 #include "road_frames.h"
 #include "road_palettes.h"
+#include "vine_overlay.h"
 
 #define HUD_FAR 20
 #define MAP_SIZE 576u
 #define ROAD_MAP_SIZE 352u
-#define FRAME_CHUNK 1152u
+#define MAP_PAIR (2u*MAP_SIZE)
 #define FRONT_VIEW 44u
 #define NOTICE_PALETTE 3u
 #define NOTICE_INK 3u
 
-static uint8_t dma_storage[FRAME_CHUNK+15u];
+static uint8_t dma_storage[MAP_PAIR+64u+15u];
 static uint8_t *buffer;
-static uint8_t page, stage, transfer, scene, sky_shift, mirror, last_scene;
-static uint16_t view, visible, offset, target, count;
-static uint8_t hud[2][HUD_FAR], hud_alert, visible_hud_alert, hud_dirty;
+static uint8_t next_origin;
+static uint8_t page, stage, scene, sky_shift, mirror, last_scene;
+static uint16_t view, visible, offset;
+static uint8_t *hud;
+static uint8_t hud_alert, visible_hud_alert, hud_dirty;
 
 uint8_t road_turn_length(void) BANKED { return TURN_ARC_LENGTH; }
-
-static void dma(uint16_t dst, uint16_t length) {
-    HDMA1_REG = (uint16_t)buffer >> 8;
-    HDMA2_REG = (uint8_t)(uint16_t)buffer;
-    HDMA3_REG = dst >> 8;
-    HDMA4_REG = (uint8_t)dst;
-    HDMA5_REG = (length >> 4)-1u;
-}
 
 static uint8_t uses_vine_palette(uint16_t frame) {
     return (frame >= ROAD_VINE && frame < ROAD_PARTIAL_RIFT) ||
            (frame >= ROAD_PARTIAL_VINE && frame < ROAD_LANDMARK);
 }
 
+// Keep all actors in their original relative OAM order. Native ink that a
+// mixed BG tile cannot hold goes last, with zero transparent outside the mask.
+static uint8_t oam_storage[4u*256u-1u];
+static OAM_item_t *vine_oam[2], *spare_oam;
+static const uint8_t *accents[2];
+
+static void compose_ink(uint8_t bank) {
+    const uint8_t *pos=accents[bank];
+    if (!pos || !*pos) return;
+    OAM_item_t *out=spare_oam;
+    uint8_t used=roadside_slot;
+    memcpy(out,(const void*)shadow_OAM,used*4u);
+    memcpy(out+used,(const void*)(shadow_OAM+32u),32u);
+    used+=8u;
+    uint8_t count=*pos++;
+    uint8_t tile=128u;
+    while (count-- && used<40u) {
+        out[used].x=*pos++;
+        out[used].y=*pos++;
+        out[used].tile=tile;
+        out[used].prop=4u|(bank<<3);
+        tile+=2u;
+        ++used;
+    }
+    while (used<40u) out[used++].y=0;
+    // VBlank may arrive during any of these copies. Publish a complete
+    // object list in one byte, keeping the last complete list usable until then.
+    spare_oam=vine_oam[bank];
+    vine_oam[bank]=out;
+    if (page==bank && vine_display) SET_SHADOW_OAM_ADDRESS(out);
+}
+
+static void prepare_ink(uint8_t bank) {
+    accents[bank]=0;
+    if (uses_vine_palette(view)) {
+        uint16_t index=view-ROAD_VINE;
+        if (view>=ROAD_PARTIAL_VINE) index=view-ROAD_PARTIAL_VINE+ROAD_PARTIAL_RIFT-ROAD_VINE;
+        accents[bank]=vine_positions+vine_offsets[index];
+        compose_ink(bank);
+    }
+}
+
 static const palette_color_t *roadside_colors(uint16_t frame) {
-    if (frame < ROAD_LANDMARK) return uses_vine_palette(frame) ? vine_colors : road_colors+24;
+    if (uses_vine_palette(frame)) return vine_colors;
+    if ((frame >= ROAD_RIFT && frame < ROAD_VINE) ||
+        (frame >= ROAD_PARTIAL_RIFT && frame < ROAD_PARTIAL_VINE)) return rift_curb_colors;
+    if (frame < ROAD_LANDMARK) return road_colors+24;
     return frame < ROAD_LANDMARK+LANDMARK_FRAMES ? welcome_colors : brick_colors;
 }
 
@@ -64,45 +104,107 @@ static const palette_color_t storm_sky[4][4] = {
     {RGB8(46,16,35),RGB8(134,34,56),RGB8(210,66,82),RGB8(255,143,130)}
 };
 static uint8_t shown_light;
-void road_present(void) BANKED {
-    if (storm_light != shown_light) {
-        shown_light = storm_light;
-        set_bkg_palette(0,1,shown_light ? storm_sky[shown_light-1] : road_colors);
-    }
-    if (transfer == 1u) {
-        VBK_REG = page^1u;
-        dma(target,count);
-    } else if (transfer == 2u) {
-        const palette_color_t *next_roadside = roadside_colors(view);
-        VBK_REG = 0;
-        dma(target,MAP_SIZE);
-        // The attribute map is the second half of the aligned staging buffer.
-        buffer += MAP_SIZE;
-        VBK_REG = 1;
-        dma(target,MAP_SIZE);
-        buffer -= MAP_SIZE;
-        const palette_color_t *next_edge = road_edge_colors(view);
-        if (road_edge_colors(visible) != next_edge)
-            set_bkg_palette(2,1,next_edge);
-        if (roadside_colors(visible) != next_roadside)
-            set_bkg_palette(6,1,next_roadside);
-        if (visible_hud_alert != hud_alert) {
-            palette_color_t ink = hud_alert ? notice_alert_color : road_colors[NOTICE_PALETTE*4u+NOTICE_INK];
-            set_bkg_palette_entry(NOTICE_PALETTE,NOTICE_INK,ink);
-            visible_hud_alert = hud_alert;
+// Fill the invisible tile bank and both invisible maps. DMA runs in bounded
+// bursts during blanking, leaving visible tiles and the front map intact.
+// Offset persists across refreshes on a large or late view.
+static void stream(uint8_t vblank) {
+    const RoadFrame *f = &frames[view];
+    while (stage && stage <= 3u) {
+        uint8_t line = LY_REG;
+        uint8_t budget, blocks;
+        uint16_t size, target;
+        const uint8_t *src;
+        if (vblank) {
+            if (line < 144u || line >= 152u) return;
+            budget = (152u-line)*12u;
+        } else {
+            if (line >= 144u) {
+                while (LY_REG >= 144u) {}
+            }
+            while (!(STAT_REG & 3u)) {}
+            line = LY_REG;
+            if (line >= 142u) return;
+            // Leave both LYC edges clear. Some CGB cores deliver pending
+            // interrupts only after a multi-block HBlank request completes.
+            if ((line>=12u && line<=16u) || (line>=48u && line<=56u)) {
+                while (LY_REG==line) {}
+                continue;
+            }
+            budget = (line<12u ? 12u : line<48u ? 48u : 142u)-line;
+            if (budget > 128u) budget=128u;
         }
-        visible = view;
+        if (stage == 1u) {
+            VBK_REG = page^1u;
+            src = f->bytes;
+            target = 0x8800u;
+            size = f->tile_bytes>PAGE_TILE_BYTES ? PAGE_TILE_BYTES : f->tile_bytes;
+        } else {
+            VBK_REG = stage-2u;
+            src = stage == 2u ? buffer : buffer+MAP_SIZE;
+            target = page ? 0x9800u : 0x9c00u;
+            size = MAP_SIZE;
+        }
+        blocks = (size-offset)>>4;
+        if (blocks > budget) blocks=budget;
+        road_dma(f->bank,src+offset,target+offset,(blocks-1u) | (vblank ? 0u : 0x80u));
+        offset += (uint16_t)blocks<<4;
+        if (offset == size) {
+            offset=0;
+            ++stage;
+        }
+    }
+}
+
+void road_present(void) BANKED {
+    if (stage && stage < 4u) stream(1);
+    if (stage == 4u) {
+        uint8_t line=LY_REG;
+        const RoadFrame *ready=&frames[view];
+        // These optional tiles are shared by both map pages. Replace them
+        // atomically in early VBlank, immediately before switching the map.
+        if (line<144u || line>149u) return;
+        if (ready->tile_bytes>PAGE_TILE_BYTES) {
+            VBK_REG=0;
+            road_dma(ready->bank,ready->bytes+PAGE_TILE_BYTES,0x9480u+SHARED_GROUND_COUNT*16u,
+                     ((ready->tile_bytes-PAGE_TILE_BYTES)>>4)-1u);
+        }
+        const palette_color_t *next_edge = road_edge_colors(view);
+        const palette_color_t *next_roadside = roadside_colors(view);
+        if (road_edge_colors(visible) != next_edge) set_bkg_palette(2,1,next_edge);
+        if (roadside_colors(visible) != next_roadside) set_bkg_palette(6,1,next_roadside);
+        uint8_t was_vine=vine_display;
+        vine_display=uses_vine_palette(view);
+        pan_origin=next_origin;
+        visible=view;
         page ^= 1u;
         if (page) LCDC_REG |= LCDCF_BG9C00;
         else LCDC_REG &= ~LCDCF_BG9C00;
+        if (vine_display && accents[page] && *accents[page])
+            SET_SHADOW_OAM_ADDRESS(vine_oam[page]);
+        else ENABLE_OAM_DMA;
+        if (was_vine || vine_display) road_refresh_objects();
+        stage=0;
+        hud_dirty=1;
     }
-    VBK_REG = 0;
-    transfer = 0;
+    VBK_REG=0;
+    if (hud_dirty && LY_REG >= 144u && LY_REG < 152u) {
+        road_dma(CURRENT_BANK,hud,page ? 0x9c00u : 0x9800u,3u);
+        hud_dirty=0;
+    }
+    if (visible_hud_alert != hud_alert) {
+        set_bkg_palette_entry(NOTICE_PALETTE,NOTICE_INK,hud_alert ? notice_alert_color : road_colors[NOTICE_PALETTE*4u+NOTICE_INK]);
+        visible_hud_alert=hud_alert;
+    }
+    if (storm_light != shown_light) {
+        shown_light=storm_light;
+        set_bkg_palette(0,1,shown_light ? storm_sky[shown_light-1] : road_colors);
+    }
 }
 
 static void maps(const RoadFrame *f, uint8_t page_bank) {
     const uint8_t *strip = fh_sky_routes + (uint16_t)scene*560u;
     const uint8_t *ground = f->bytes + f->tile_bytes;
+    next_origin=255u;
     if (view >= ROAD_LANDMARK) {
         copy_from_rom(f->bank,ground,buffer,MAP_SIZE);
         copy_from_rom(f->bank,ground+(page_bank ? 2u : 1u)*MAP_SIZE,
@@ -110,28 +212,44 @@ static void maps(const RoadFrame *f, uint8_t page_bank) {
         restore_sky_behind_lot(strip,sky_shift,buffer);
     } else {
         if (mirror) ground += 3u*ROAD_MAP_SIZE;
-        copy_sky_strip(strip,sky_shift,buffer);
+        uint8_t origin=sky_shift;
+        uint8_t width=20u;
+        if (view>=ROAD_APPROACH && view<ROAD_RIFT) {
+            // Leave most of the spare 12 columns ahead of the turn. The
+            // previous page covers the approach while this page streams.
+            origin=(scene&1u) ? sky_shift : (sky_shift>12u ? sky_shift-12u : 0u);
+            if (origin>8u) origin=8u;
+            next_origin=origin*8u;
+            width=32u;
+        }
+        copy_sky_strip(strip,origin,width,buffer);
         copy_from_rom(f->bank,ground,buffer+224u,ROAD_MAP_SIZE);
         copy_from_rom(f->bank,ground+(page_bank ? 2u : 1u)*ROAD_MAP_SIZE,
                       buffer+800u,ROAD_MAP_SIZE);
     }
-    memcpy(buffer,hud[0],HUD_FAR);
-    memcpy(buffer+32u,hud[1],HUD_FAR);
-    memset(buffer+MAP_SIZE,7,HUD_FAR);
-    memset(buffer+MAP_SIZE+32u,NOTICE_PALETTE,HUD_FAR);
-    hud_dirty=0;
+    memcpy(buffer,hud,HUD_FAR);
+    memcpy(buffer+32u,hud+32u,HUD_FAR);
+    memset(buffer+MAP_SIZE,7u|8u,HUD_FAR);
+    memset(buffer+MAP_SIZE+32u,NOTICE_PALETTE|8u,HUD_FAR);
 }
 
 void road_hud(const char *score, const char *notice, uint8_t alert) BANKED {
-    ui_tiles(hud[0],score,FONT_FIRST);
-    ui_tiles(hud[1],notice,FONT_FIRST);
+    buffer=(uint8_t*)(((uint16_t)dma_storage+15u)&0xfff0u);
+    hud=buffer+MAP_PAIR;
+    ui_tiles(hud,score,FONT_FIRST);
+    ui_tiles(hud+32u,notice,FONT_FIRST);
     hud_alert = alert;
+    notice_alert=alert;
     hud_dirty=1;
 }
 
 void road_init(uint8_t district, int8_t direction) BANKED {
     buffer=(uint8_t*)(((uint16_t)dma_storage+15u)&0xfff0u);
-    page=stage=transfer=view=visible=mirror=0;
+    vine_oam[0]=(OAM_item_t*)(((uint16_t)oam_storage+255u)&0xff00u);
+    vine_oam[1]=vine_oam[0]+64;
+    spare_oam=vine_oam[1]+64;
+    accents[0]=accents[1]=0;
+    page=stage=view=visible=mirror=0;
     scene = last_scene = district*2u+(direction>0);
     sky_shift = direction>0 ? 0u : 20u;
     LCDC_REG &= ~(LCDCF_BG8000|LCDCF_BG9C00);
@@ -139,24 +257,33 @@ void road_init(uint8_t district, int8_t direction) BANKED {
     set_bkg_palette(0,8,road_colors);
     visible_hud_alert=0;
     VBK_REG=0;
+    copy_from_rom(BANK(fh_ground_cache),fh_ground_cache,(uint8_t*)0x9480u,SHARED_GROUND_COUNT*16u);
     copy_from_rom(BANK(fh_panorama),fh_panorama,(uint8_t*)0x9100u,896u);
     VBK_REG=1;
     copy_from_rom(BANK(fh_panorama),fh_panorama+896u,(uint8_t*)0x9100u,1792u);
     VBK_REG=0;
-    copy_from_rom(frames[0].bank,frames[0].bytes,(uint8_t*)0x8800u,frames[0].tile_bytes);
+    uint16_t first_size=frames[0].tile_bytes;
+    if (first_size>PAGE_TILE_BYTES) {
+        copy_from_rom(frames[0].bank,frames[0].bytes+PAGE_TILE_BYTES,
+                      (uint8_t*)(0x9480u+SHARED_GROUND_COUNT*16u),first_size-PAGE_TILE_BYTES);
+        first_size=PAGE_TILE_BYTES;
+    }
+    copy_from_rom(frames[0].bank,frames[0].bytes,(uint8_t*)0x8800u,first_size);
     maps(&frames[0],0);
     memcpy((uint8_t*)0x9800u,buffer,MAP_SIZE);
     VBK_REG=1;
     memcpy((uint8_t*)0x9800u,buffer+MAP_SIZE,MAP_SIZE);
     VBK_REG=0;
     ui_font();
+    road_raster_on();
 }
 
 void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
                uint8_t in_turn, uint8_t phase, const Event *hazard, int16_t ahead,
                uint8_t landmark, uint8_t landmark_age) BANKED {
     const RoadFrame *f;
-    if (transfer) return;
+    compose_ink(page);
+    if (stage) compose_ink(page^1u);
     if (!stage) {
         uint16_t choice = phase;
         uint8_t flip = 0;
@@ -176,13 +303,16 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
                 flip = (hazard->lanes&RIGHT_LANE)!=0;
                 uint8_t mask = flip ? ((hazard->lanes&CENTER_LANE)|LEFT_LANE) : hazard->lanes;
                 if (hazard->kind==TEAR) {
-                    uint8_t layout = (hazard->rift_length-1u)*3u+mask-1u;
+                    uint8_t layout = (hazard->rift_length-1u)*5u +
+                        (flip ? (mask==LEFT_LANE ? 3u : 4u) : mask-1u);
                     choice = ROAD_PARTIAL_RIFT + (uint16_t)layout*PARTIAL_POSES;
                 } else {
                     choice = ROAD_PARTIAL_VINE;
-                    if (hazard->kind==CREEPER) choice+=PARTIAL_POSES;
+                    if (hazard->kind==CREEPER) choice+=2u*PARTIAL_POSES;
+                    if (flip) choice+=PARTIAL_POSES;
                 }
                 choice+=partial_pose[delta];
+                flip=0;  // Only the mask was mirrored when these views were baked.
             }
         } else if (turn_ahead <= TURN_LEAD && turn_ahead >= 0) {
             choice = ROAD_APPROACH + FRONT_VIEW - (uint8_t)turn_ahead/5u;
@@ -190,27 +320,17 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
         } else if (landmark != NO_LANDMARK) {
             choice = ROAD_LANDMARK + LANDMARK_FRAMES*landmark + landmark_age/LANDMARK_STEP;
         }
-        if (choice == visible && flip == mirror && next_scene == last_scene && !hud_dirty) return;
+        if (choice == visible && flip == mirror && next_scene == last_scene) return;
         view=choice;
         mirror=flip;
         scene=last_scene=next_scene;
         sky_shift = direction > 0 ? angle : 20u-angle;
+        f=&frames[view];
+        maps(f,page^1u);
+        prepare_ink(page^1u);
         offset=0;
         stage=1;
     }
-    f=&frames[view];
-    if (stage==1u) {
-        count=f->tile_bytes-offset;
-        if (count>FRAME_CHUNK) count=FRAME_CHUNK;
-        copy_from_rom(f->bank,f->bytes+offset,buffer,count);
-        target=0x8800u+offset;
-        offset+=count;
-        if (offset==f->tile_bytes) stage=2;
-        transfer=1;
-    } else {
-        maps(f,page^1u);
-        target=page ? 0x9800u : 0x9c00u;
-        stage=0;
-        transfer=2;
-    }
+    stream(0);
+    VBK_REG=0;
 }

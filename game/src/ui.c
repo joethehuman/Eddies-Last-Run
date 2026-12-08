@@ -45,8 +45,9 @@ void screen_off(void) {
 }
 
 void ui_font(void) BANKED {
+    VBK_REG = 1;
+    memcpy((void *)(0x8000u + FONT_FIRST*16u), font_tiles, sizeof(font_tiles));
     VBK_REG = 0;
-    memcpy((void *)0x9480u, font_tiles, sizeof(font_tiles));
 }
 
 
