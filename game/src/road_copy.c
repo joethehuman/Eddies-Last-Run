@@ -1,6 +1,7 @@
 #include "road_copy.h"
 #include <string.h>
 #include "vine_mix.h"
+#include "welcome_colors.h"
 
 BANKREF_EXTERN(fh_sky_routes)
 
@@ -42,25 +43,69 @@ void copy_sky_strip(const uint8_t *strip, uint8_t offset, uint8_t width, uint8_t
     SWITCH_ROM(saved);
 }
 
-// Sparse sky replacement lets a moving lot appear along a different street.
-// The unused CGB attribute bit 4 marks cells untouched by the projected prop.
+// Copy marked cells in one 20x7 plane. The original attributes determine
+// which cells belong to the sky on both passes. Keep all three cursors in
+// registers so sampling the mask does not compete with the road streamer.
+static void copy_marked_sky(const uint8_t *source, uint8_t *dest,
+                            const uint8_t *mask) OLDCALL __naked {
+    (void)source; (void)dest; (void)mask;
+    __asm
+        ldhl sp,#2
+        ld a,(hl+)
+        ld c,a
+        ld a,(hl+)
+        ld b,a
+        ld a,(hl+)
+        ld e,a
+        ld a,(hl+)
+        ld d,a
+        ld a,(hl+)
+        ld h,(hl)
+        ld l,a
+        ld a,#7
+00742$:
+        push af
+        .rept 20
+            bit 4,(hl)
+            jr z,.+4
+            ld a,(bc)
+            ld (de),a
+            inc bc
+            inc de
+            inc hl
+        .endm
+        // Advance from column 20 to the next 40-column source row or
+        // 32-column destination/mask row.
+        ld a,c
+        add #20
+        ld c,a
+        jr nc,.+3
+        inc b
+        ld a,e
+        add #12
+        ld e,a
+        jr nc,.+3
+        inc d
+        ld a,l
+        add #12
+        ld l,a
+        jr nc,.+3
+        inc h
+        pop af
+        dec a
+        jp nz,00742$
+        ret
+    __endasm;
+}
+
+// Restore IDs before attributes so bit 4 is still intact on both passes.
 void restore_sky_behind_lot(const uint8_t *strip, uint8_t offset, uint8_t *buffer) NONBANKED {
     uint8_t saved=CURRENT_BANK;
-    uint8_t *ids=buffer;
     uint8_t *attrs=buffer+576;
     SWITCH_ROM(BANK(fh_sky_routes));
     strip+=offset;
-    for(uint8_t y=0;y!=7;++y) {
-        for(uint8_t x=0;x!=20;++x) {
-            if(attrs[x]&16) {
-                ids[x]=strip[x];
-                attrs[x]=strip[280+x];
-            }
-        }
-        strip+=40;
-        ids+=32;
-        attrs+=32;
-    }
+    copy_marked_sky(strip,buffer,attrs);
+    copy_marked_sky(strip+280,attrs,attrs);
     SWITCH_ROM(saved);
 }
 
@@ -81,7 +126,24 @@ void road_start_pan(int8_t direction, uint16_t pace, uint8_t length) {
     }
 }
 
-volatile uint8_t vine_display, notice_alert;
+volatile uint8_t vine_display, welcome_display, notice_alert;
+static palette_color_t chase_colors[4], shadow_colors[4];
+
+void road_save_actor_colors(const palette_color_t *colors) NONBANKED {
+    memcpy(chase_colors,colors+12,sizeof(chase_colors));
+    memcpy(shadow_colors,colors+20,sizeof(shadow_colors));
+}
+
+static void welcome_object_colors(uint8_t active) {
+    set_sprite_palette(3,1,active ? welcome_obj_3 : chase_colors);
+    set_sprite_palette(5,1,active ? welcome_obj_5 : shadow_colors);
+}
+
+void road_welcome_palette(uint8_t active) NONBANKED {
+    welcome_display=active;
+    welcome_object_colors(active);
+}
+
 static palette_color_t bolt_colors[4];
 void road_bolt_color(const palette_color_t *colors) NONBANKED {
     memcpy(bolt_colors,colors,sizeof(bolt_colors));
@@ -147,10 +209,24 @@ static void raster_edge(void) {
         if (vine_display) {
             set_bkg_palette(3,1,vine_road);
             set_bkg_palette(7,1,vine_verge);
+        } else if (welcome_display) {
+            set_bkg_palette(3,1,welcome_mix_3);
+            set_bkg_palette(7,1,welcome_mix_7);
         }
+    } else if (edge==98u) {
+        // The last OBJ accent is on line 92. The BG posts continue lower.
+        welcome_object_colors(0);
+        LYC_REG=138u;
+    } else if (edge==138u) {
+        // Prepare the next frame below the posts and all chase/shadow pixels.
+        set_bkg_palette(3,1,hud_notice_colors);
+        if (notice_alert) set_bkg_palette_entry(3,3,RGB8(255,117,109));
+        set_bkg_palette(7,1,hud_score_colors);
+        welcome_object_colors(1);
+        LYC_REG=15;
     } else {
         SCX_REG=0;
-        LYC_REG=15;
+        LYC_REG=welcome_display ? 98u : 15u;
         if (vine_display) set_sprite_palette(4,1,vine_obj);
     }
 }
@@ -166,7 +242,8 @@ void road_raster_pause(void) {
 void road_raster_resume(void) {
     SCX_REG=0;
     LYC_REG=15;
-    if (vine_display) restore_hud_inks();
+    if (vine_display || welcome_display) restore_hud_inks();
+    if (welcome_display) welcome_object_colors(1);
     raster_active=1;
     IF_REG &= ~LCD_IFLAG;
     IE_REG |= LCD_IFLAG;
@@ -178,6 +255,7 @@ void road_raster_off(void) {
     pan_frozen=0;
     raster_active=0;
     vine_display=0;
+    if (welcome_display) road_welcome_palette(0);
     ENABLE_OAM_DMA;
     IE_REG &= ~LCD_IFLAG;
     STAT_REG &= ~STATF_LYC;

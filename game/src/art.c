@@ -61,6 +61,7 @@ void art_init(void) BANKED {
     ui_upload_tiles(124u,4u,bolt_tiles);
     VBK_REG=0;
     set_sprite_palette(0,8,obj_palettes);
+    road_save_actor_colors(obj_palettes);
     bolt_bright = 0u;
     road_bolt_color(bolt_palette[0]);
 }

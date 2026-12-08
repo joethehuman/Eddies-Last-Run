@@ -4,7 +4,9 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
-extern volatile uint8_t vine_display, notice_alert;
+extern volatile uint8_t vine_display, welcome_display, notice_alert;
+void road_save_actor_colors(const palette_color_t *colors) NONBANKED;
+void road_welcome_palette(uint8_t active) NONBANKED;
 extern uint8_t roadside_slot;
 void road_bolt_color(const palette_color_t *colors) NONBANKED;
 void road_refresh_objects(void);
