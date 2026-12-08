@@ -247,7 +247,7 @@ void road_hud(const char *score, const char *notice, uint8_t alert) BANKED {
 static void upload_road_tiles(uint8_t bank,const uint8_t *src,uint8_t *dst,uint16_t size) {
     while (size) {
         uint16_t count=size>2048u ? 2048u : size;
-        road_dma(bank,src,(uint16_t)dst,(count>>4)-1u);
+        road_dma(bank,src,(uint16_t)dst,0x80u | ((count>>4)-1u));
         src+=count;
         dst+=count;
         size-=count;
@@ -281,9 +281,9 @@ void road_init(uint8_t district, int8_t direction) BANKED {
     }
     upload_road_tiles(frames[0].bank,frames[0].bytes,(uint8_t*)0x8800u,first_size);
     maps(&frames[0],0);
-    road_dma(CURRENT_BANK,buffer,0x9800u,MAP_SIZE/16u-1u);
+    road_dma(CURRENT_BANK,buffer,0x9800u,0x80u | (MAP_SIZE/16u-1u));
     VBK_REG=1;
-    road_dma(CURRENT_BANK,buffer+MAP_SIZE,0x9800u,MAP_SIZE/16u-1u);
+    road_dma(CURRENT_BANK,buffer+MAP_SIZE,0x9800u,0x80u | (MAP_SIZE/16u-1u));
     VBK_REG=0;
     ui_font();
 }

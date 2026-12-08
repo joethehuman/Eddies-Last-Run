@@ -49,7 +49,8 @@ void ui_upload_tiles(uint8_t first,uint8_t count,const uint8_t *source) {
         HDMA2_REG=(uint8_t)(uint16_t)block;
         HDMA3_REG=dest>>8;
         HDMA4_REG=(uint8_t)dest;
-        HDMA5_REG=tiles-1u;
+        HDMA5_REG=0x80u | (tiles-1u);
+        while (!(HDMA5_REG & 0x80u)) {}
         source+=size;
         dest+=size;
         count-=tiles;
