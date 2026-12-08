@@ -2,7 +2,7 @@
 
 Run through the Upside Down, stay ahead of the demobats, and beat your best score.
 
-Open **Eddies-Last-Run-Tempest-Encore.gbc** in a Game Boy Color emulator. The original guitar-pick dedication, “Built for G by Dad”, appears for 2½ seconds at power-on. Press A or Start to skip it. Its editable artwork is in **art/dedication.png**.
+Open the exact candidate you built below or the approved review ROM identified by its SHA-256 in the review note. The original guitar-pick dedication, “Built for G by Dad”, appears for 2½ seconds at power-on. Press A or Start to skip it. Its editable artwork is in **art/dedication.png**.
 
 Press A on the title screen to start a run or B to open the guide. Return opens the guide on first boot, then starts a run.
 
@@ -45,9 +45,18 @@ From the extracted source folder on the original Mac, build the candidate into a
 
 ```sh
 STUDIO="$HOME/Documents/ChatGPT/ModRetro Games/.agents/skills/sammy-game-boy-studio/scripts/studio.py"
-python3 "$STUDIO" build game "Eddies-Last-Run-Tempest-Encore.gbc"
-python3 "$STUDIO" verify game "Eddies-Last-Run-Tempest-Encore.gbc" evidence
+mkdir -p build/candidate
+python3 "$STUDIO" build game build/candidate/eddies-last-run.gbc
+python3 "$STUDIO" verify game build/candidate/eddies-last-run.gbc build/candidate/evidence
 ```
+
+From the checkout root, assemble and launch the private Binjgb player for that exact file. Supply its full source revision. The launcher prints its loopback URL. Keep the same host and port for browser records across revisions.
+
+```sh
+python3 preview/launch.py build/candidate/eddies-last-run.gbc "$(git rev-parse HEAD)" build/candidate/player
+```
+
+Generic replay receipts measure sampled screen/input response. To verify gameplay, observe the native state move from title or guide into a run and the distance advance. For sound, capture varying PCM during a known game cue. A dedication skip or silent buffers alone do not establish either result.
 
 To regenerate the tiles after editing the art recipes, use Python with Pillow.
 

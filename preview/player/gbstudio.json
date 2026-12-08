@@ -1,0 +1,31 @@
+{
+  "colorCorrection": "none",
+  "customControls": {
+    "left": [
+      "ArrowLeft"
+    ],
+    "right": [
+      "ArrowRight"
+    ],
+    "up": [
+      "ArrowUp"
+    ],
+    "down": [
+      "ArrowDown"
+    ],
+    "a": [
+      "Z",
+      "A"
+    ],
+    "b": [
+      "X",
+      "S"
+    ],
+    "start": [
+      "Enter"
+    ],
+    "select": [
+      "Backspace"
+    ]
+  }
+}

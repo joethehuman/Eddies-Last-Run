@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Play the native Game Boy Color review build of Eddie’s Last Run.">
+<title>Eddie’s Last Run · Playtest</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/playtest.css">
+<script defer src="js/binjgb.js"></script>
+<script defer src="js/controls.js"></script>
+<script defer src="js/saves.js"></script>
+<script defer src="js/script.js"></script>
+</head>
+<body>
+<main aria-label="Eddie’s Last Run game">
+<header><h1>Eddie’s Last Run</h1><p>Game Boy Color · Private playtest <span id="revision"></span></p></header>
+<div id="game">
+<canvas id="mainCanvas" width="160" height="144" tabindex="0" aria-label="Game Boy Color screen"></canvas>
+<output id="status" role="status">Loading the cartridge…</output>
+</div>
+<button type="button" id="sound" hidden>Enable sound</button>
+<output id="saveStatus" role="status"></output>
+<section aria-label="Keyboard controls" class="help">
+<kbd>←</kbd> <kbd>→</kbd> Move or turn · <kbd>Z</kbd> A / Play / Jump · <kbd>X</kbd> B / Guide / Duck · <kbd>Enter</kbd> Start / Pause / Resume / Retry · <kbd>Backspace</kbd> Select / End paused run
+</section>
+<div id="controller" aria-label="Touch controls">
+<div id="controller_dpad">
+<div id="controller_left" aria-label="Left">◀</div><div id="controller_right" aria-label="Right">▶</div>
+<div id="controller_up" aria-label="Up">▲</div><div id="controller_down" aria-label="Down">▼</div>
+</div>
+<div id="controller_select" class="capsuleBtn">Select</div>
+<div id="controller_start" class="capsuleBtn">Start</div>
+<div id="controller_b" class="roundBtn">B</div><div id="controller_a" class="roundBtn">A</div>
+</div>
+<footer><a id="download" download>Download ROM</a> · <a href="BINJGB-LICENSE.txt">Binjgb fork</a> · <a href="BINJGB-CORE.txt">Binjgb core</a> · <a href="GB-STUDIO-LICENSE.txt">GB Studio</a> · <a href="GBDK-runtime.txt">GBDK runtime</a></footer>
+</main>
+</body>
+</html>
