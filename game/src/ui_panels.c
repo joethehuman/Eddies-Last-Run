@@ -26,13 +26,26 @@ void ui_pause(uint32_t score) BANKED {
     char digits[8];
     uint8_t ids[8];
     road_raster_pause();
-    vsync();
     saved_lcdc=LCDC_REG | LCDCF_BG8000;
-    for (uint8_t i=0;i<64u;++i) {
-        BCPS_REG=i;
-        ((uint8_t*)saved_colors)[i]=BCPD_REG;
-    }
-    darken();
+    // Capture and black out the BG palettes within the same VBlank.
+    __asm
+        ld hl,#_saved_colors
+        ld c,#0x68
+        ld b,#0
+00001$:
+        ld a,b
+        ldh (c),a
+        inc c
+        ldh a,(c)
+        ld (hl+),a
+        xor a
+        ldh (c),a
+        dec c
+        inc b
+        bit 6,b
+        jr z,00001$
+    __endasm;
+    HIDE_SPRITES;
     LCDC_REG=(saved_lcdc & ~LCDCF_OBJON) | LCDCF_BG8000;
     SCX_REG=0;
     for (uint8_t bank=0;bank<2;++bank) {

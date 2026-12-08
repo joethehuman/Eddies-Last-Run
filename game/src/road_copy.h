@@ -12,6 +12,7 @@ void road_raster_on(void);
 void road_raster_off(void);
 void road_raster_pause(void);
 void road_raster_resume(void);
+void road_pan_unfreeze(void);
 extern volatile uint8_t pan_origin, pan_target;
 void road_start_pan(int8_t direction, uint16_t pace, uint8_t length);
 void copy_from_rom(uint8_t bank, const uint8_t *src, uint8_t *dst, uint16_t len) NONBANKED;
