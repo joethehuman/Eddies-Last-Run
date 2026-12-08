@@ -13,6 +13,7 @@ from road_geometry import (
     tile, mirrored_tiles, pack_rows, bank_file,
 )
 from road_sky import build_sky_assets
+from rift_art import paint_rift, rift_inks
 from landmarks import draw_landmark
 from build_roadside import BUILDING, BRICK, WELCOME, pack as pack_roadside_art
 
@@ -24,72 +25,11 @@ PARTIAL_DISTANCES = (*range(FAR,60,-12), *range(60,20,-6), *range(20,NEAR-1,-4))
 # Lane dividers are at x=±0.24 on the ground plane. Right-side views reuse
 # the left-side geometry and mirror its tilemap.
 LANE_BOUNDS = {1:(-1.10,-.25), 2:(-.23,.23), 3:(-1.10,.23)}
-RIFT = (GROUND[2], (12, 6, 22), (177, 48, 76), (255, 160, 114))
+RIFT = (GROUND[2], *rift_inks()[1])
 VINE = (GROUND[2], (29, 17, 34), (130, 65, 82), (216, 136, 123))
 TEXT = ((15, 18, 34), (51, 62, 79), (143, 176, 188), (235, 242, 218))
 NOTICE = (TEXT[0], (88, 37, 54), (170, 55, 75), (244, 80, 88))
 NOTICE_ALERT = (255, 117, 109)
-
-
-def draw_rift(draw, point, line, left, right, length):
-    # The lips follow the collision span. Displaced shelves and the lit
-    # undersides establish depth even while the projected mouth is only 2 px high.
-    stations=(0, .10, .18, .29, .37, .51, .58, .70, .79, .91, 1)
-    breaks=(.01,.110,.045,-.105,-.050,.135,.044,-.090,-.012,.110,.014)
-    half=4*WORLD_PER_DISTANCE*length
-    def side(f):
-        return left+f*(right-left)
-    far=[(side(f),0,half+z) for f,z in zip(stations,breaks)]
-    near=[(side(f),0,-half+z+(.041 if i%3==1 else -.023)) for i,(f,z) in enumerate(zip(stations,breaks))]
-    # A stepped sidewall is important on the long one- and two-lane tears.
-    right_edge=[(right-.035,0,half*.46),(right-.008,0,half*.12),(right-.042,0,-half*.30)]
-    left_edge=[(left+.028,0,-half*.47),(left+.005,0,half*.01),(left+.044,0,half*.58)]
-    outline=far+right_edge+near[::-1]+left_edge
-    draw.polygon([point(*p) for p in outline],fill=1)
-    # A sliver of the exposed inner wall is visible on the long lane gaps.
-    # Keep it inside the broken asphalt and taper it away at the viewer's feet.
-    if length>1:
-        lip=right-left
-        wall=[far[0],(left+.045,0,half*.62),(left+.014,0,half*.12),
-              (left+.031,0,-half*.46),near[0],(left+lip*.04,0,-half*.52),
-              (left+lip*.09,0,-half*.04),(left+lip*.07,0,half*.46)]
-        draw.polygon([point(*p) for p in wall],fill=2)
-        line([(left+lip*.022,0,half*.38),(left+lip*.053,0,half*.09),
-              (left+lip*.039,0,-half*.19)],1,.021)
-    # Each overhang has a sheared end and drops into the dark center.
-    for i,depth in ((0,.58),(2,.81),(4,.44),(6,.66),(8,.50)):
-        a,_,za=far[i]; b,_,zb=far[i+1]; c,_,zc=far[i+2]
-        face=[far[i],far[i+1],far[i+2],(c-(c-b)*.28,0,zc-half*depth),
-              (b,0,zb-half*(depth+.20)),(a+(b-a)*.16,0,za-half*depth)]
-        draw.polygon([point(*p) for p in face],fill=2)
-        line([far[i+1],(b+.12*(c-b),0,zb-half*depth)],1,.021)
-        if i in (2,6):
-            # Hot seams end on the face. The black channel runs continuously beneath them.
-            line([(a+(b-a)*.26,0,za-half*.13),(b,0,zb-half*.25),
-                  (b+.28*(c-b),0,zb-half*.19)],3,.018)
-    line(far,2,.060)
-    line(near,2,.065)
-    line([far[-1]]+right_edge+[near[-1]],2,.036)
-    line([near[0]]+left_edge+[far[0]],2,.036)
-    for lo,hi in ((0,2),(3,5),(7,8),(9,10)):
-        line(far[lo:hi+1],3,.023)
-    for lo,hi in ((1,2),(5,6),(8,10)):
-        line(near[lo:hi+1],3,.019)
-    if abs(point(right,0,0)[0]-point(left,0,0)[0])<32:
-        # At distance both lips can round to the same scanline; keep a broken
-        # dark opening below the ember line in this smallest perspective pose.
-        a,b=point(side(.17),0,0); c,e=point(side(.76),0,0)
-        draw.line((a,b+1,c,e+1),fill=1)
-    # A few detached embers sit below the far shelf. Keep the center open.
-    for at,z in ((.26,.21),(.60,-.12),(.83,.17)):
-        a,b=point(side(at),0,half*z)
-        if abs(point(side(at+.08),0,half*z)[0]-a)>1:
-            draw.line((a,b,a+1,b),fill=2)
-    # Hairline fractures split off the hot far edge; avoid the safe lanes.
-    for i in (2,5,8):
-        x,_,z=far[i]
-        w=(right-left)*.042
-        line([(x,0,z),(x+w*.43,0,z+.10),(x+w,0,z+.17),(x+w*1.24,0,z+.28)],2,.020)
 
 
 def root_buds(draw, point, line, path, indexes):
@@ -104,10 +44,6 @@ def root_buds(draw, point, line, path, indexes):
 
 def draw_partial_hazard(draw, point, line, kind, lanes, length):
     left, right = LANE_BOUNDS[lanes]
-    if kind=="rift":
-        draw_rift(draw,point,line,left,right,length)
-        return
-
     if kind=="creeper":
         # An asphalt root climbs from the shoulder and frays before the clear lane.
         root=[(-1.33,.024,.38),(-1.08,.078,.23),(-.84,.14,.07),
@@ -156,10 +92,11 @@ def draw_hazard(ground, attrs, kind, ahead, lanes=7, length=1):
         draw.line([point(*p) for p in points], fill=ink,
                   width=max(1, round(width*FOCAL/max(.12, depth))))
 
-    if lanes != 7:
+    if kind == "rift":
+        left,right = (-1.10,1.10) if lanes==7 else LANE_BOUNDS[lanes]
+        paint_rift(mask,point,left,right,length,WORLD_PER_DISTANCE)
+    elif lanes != 7:
         draw_partial_hazard(draw,point,line,kind,lanes,length)
-    elif kind == "rift":
-        draw_rift(draw,point,line,-1.10,1.10,1)
     elif kind == "creeper":
         path = [(-1.23,.035,.26),(-1.01,.065,.20),(-.79,.15,.06),(-.62,.09,.16),
                 (-.47,.061,.27),(-.24,.13,.11),(-.08,.069,-.02),(.13,.087,-.13),
