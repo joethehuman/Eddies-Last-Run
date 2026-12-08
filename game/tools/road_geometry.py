@@ -4,6 +4,7 @@ from math import sin, cos, pi, hypot
 from bisect import bisect_left
 from functools import lru_cache
 from PIL import Image, ImageDraw
+from turn_sign_art import INKS, paint_turn_sign
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
@@ -39,7 +40,7 @@ def bank_path(entry):
 # The common dark and midtones keep mixed verge/road tiles coherent.
 GROUND = [(18,21,33),(43,52,67),(61,70,85),(154,165,158)]
 VERGE  = [GROUND[0],(41,33,49),(99,50,69),(157,80,90)]
-ARROW = [GROUND[0], VERGE[1], VERGE[2], (253,218,142)]
+ARROW = INKS
 
 def road_frame(kind, step, entry=None):
     angle = 0
@@ -299,31 +300,21 @@ def road_frame(kind, step, entry=None):
                 segment((x,z,height),(x2,z2,height),col)
             segment((x,z,0),(x,z,.32),0,2)
             segment((x,z,.29),(x,z,.34),3)
-        # Double chevrons bolted onto the dead-end fence. All vertices are in
-        # world coordinates: they enlarge on approach and physically leave the
-        # right side of the viewport as the camera turns down the side street.
+        # Same board, fence posts, and camera as the previous chevrons.
         front=1.16
         for x in (-.48,1.15):
             segment((x,front,0),(x,front,.86),0,3)
             segment((x,front,0),(x,front,.79),2)
-        def panel(points,color,mark=False):
-            coords=[project(x,front,h) for x,h in points]
-            if any(p is None for p in coords):return
-            d.polygon(coords,fill=color)
-            if mark:sign_draw.polygon(coords,fill=1)
-        panel([(-.68,.39),(1.36,.39),(1.36,1.03),(-.68,1.03)],0,True)
-        panel([(-.64,.425),(1.32,.425),(1.32,.995),(-.64,.995)],2)
-        panel([(-.60,.465),(1.28,.465),(1.28,.955),(-.60,.955)],3)
-        for x in (-.56,.35):
-            panel([(x,.71),(x+.43,.97),(x+.69,.97),(x+.32,.71),
-                   (x+.69,.45),(x+.43,.45)],0)
-        for x in (-.58,1.25):
-            for h in (.48,.94):
-                panel([(x,h),(x+.032,h),(x+.032,h+.028),(x,h+.028)],1)
+        bounds=(-.68,.39,1.36,1.03)
+        l,b,r,t=bounds
+        corners=[project(x,front,h) for x,h in ((l,b),(r,b),(r,t),(l,t))]
+        if all(p is not None for p in corners):
+            sign_draw.polygon(corners,fill=1)
+            paint_turn_sign(px,sign,(ca,sa,cx,front-cz,FOCAL,HORIZON,HEIGHT),bounds)
     attrs=[]
     sign_mask=sign.load()
     neutral_inks = {
-        family: [min(range(3), key=lambda k: sum((a-b)**2 for a,b in zip(source, ARROW[k])))
+        family: [min(range(2), key=lambda k: sum((a-b)**2 for a,b in zip(source, ARROW[k])))
                  for source in palette]
         for family,palette in ((4,GROUND),(5,VERGE))
     }
@@ -335,9 +326,9 @@ def road_frame(kind, step, entry=None):
                 attrs.append(turf)
                 continue
             attrs.append(6)
-            # CGB palettes are shared by all 64 pixels in a tile. Keep amber
-            # reserved for the actual sign; recolor the surrounding verge/
-            # road ink to the nearest non-amber color in this tile's palette.
+            # CGB palettes are shared by all 64 pixels in a tile. Amber
+            # and gray are reserved for the plaque. Share the two darkest
+            # colors with the verge so neither can leak outside the mask.
             neutral=neutral_inks[turf]
             for py in range(y, y+8):
                 for px_ in range(x, x+8):

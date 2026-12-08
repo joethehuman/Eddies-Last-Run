@@ -24,7 +24,7 @@ The opening follows the same order every run. The welcome sign stands across fro
 
 ## Red Storm study
 
-The two verge root beds, fractured rift walls, revised water tower, and larger pursuing bats are native artwork. The existing projected junction and its fence chevrons are retained. The illustrated guide, pause and results pages are packed from the PNGs in **art/panels**. Storm strikes follow an independent clock seeded when the run starts. The sky lights in stages and some bolts strike twice. Thunder uses the noise channel for a crack and low roll. **tools/build_bolt.py** packs the editable bolt pattern into two 8×16 object pairs. **src/art.c** assembles these above the treeline and **src/road.c** colors the cloud shelf.
+The two verge root beds, fractured rift walls, revised water tower, and larger pursuing bats are native artwork. The projected junction uses a hand-pixeled turn arrow on the original fence. The illustrated guide, pause and results pages are packed from the PNGs in **art/panels**. Storm strikes follow an independent clock seeded when the run starts. The sky lights in stages and some bolts strike twice. Thunder uses the noise channel for a crack and low roll. **tools/build_bolt.py** packs the editable bolt pattern into two 8×16 object pairs. **src/art.c** assembles these above the treeline and **src/road.c** colors the cloud shelf.
 
 ## Editable source
 
@@ -32,6 +32,7 @@ This GBDK 4.5.0 project is a separate copy of **Eddie's Last Run - Endless**. Th
 
 - **src/game.c** handles steering, jumping, ducking, pursuit and scoring. **src/route.c** lays out the streets and bat formations.
 - **tools/build_road.py** and **tools/road_geometry.py** draw the missing pavement, vine arches, grounded roots and moving street.
+- **art/turn-sign.aseprite** holds three individually drawn left-arrow sizes; export to **art/turn-sign.png** in the same indexed palette. **tools/turn_sign_art.py** projects the cels, draws the clean gray outline, and uses the mirrored turn map for right turns. Rebuild the roads after edits.
 - **art/rift-lips.aseprite** is the editable indexed 32×64 rift motif atlas. Its eight 32×8 strips contain four perspective bands for the far lip and four for the recessed near lip, smallest to largest in each group. Export to **art/rift-lips.png** with slot zero transparent. **tools/rift_art.py** places the authored ink within the existing lane footprint without scaling it. Rebuild the roads after editing.
 - **art/vine-inks.aseprite** is the editable indexed 72×24 atlas of native brush cels and vine curls. Export to **art/vine-inks.png** with slot zero transparent. **tools/vine_art.py** projects the low and high vine paths, places those cels at native size, and clips partial obstacles to their blocked lanes. Rebuild the roads after editing.
 - **art/roadside/** contains the twelve indexed Aseprite masters and their same-size PNGs. **tools/build_roadside.py** packs the approved pixels into **art/roadside.png** and **art/distant-roadside.png** without resampling. **tools/landmarks.py** projects each building into the road and keeps lettering upright and places it at whole-pixel sizes inside each sign. The road packer protects the letter tiles and shares the remaining tile slots between buildings and pavement.
