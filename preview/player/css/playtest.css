@@ -1,7 +1,7 @@
 :root{color-scheme:dark}body{background:#11111a;color:#eee9e7;overflow:auto;touch-action:auto}
 main{max-width:660px;margin:auto;padding:clamp(10px,2vw,24px) 12px 17px;display:flex;align-items:center;flex-direction:column;gap:12px}
 header{text-align:center}h1{font-size:clamp(1.4rem,4vw,2.25rem);margin:0;color:#fff0e5;letter-spacing:.01em}header p{font-size:.93rem;margin:4px 0 0;color:#b8aab4}header span{font-family:monospace;color:#eca493}
-#game{display:block;position:relative;width:min(100%,480px,calc((100svh - 150px)*1.111));height:auto;aspect-ratio:10/9;background:#080911 url(../title.png) center/contain no-repeat;box-shadow:0 0 0 1px #443641,0 14px 45px #08080b}
+#game{display:block;position:relative;width:min(100%,480px,calc((100svh - 150px)*1.111));height:auto;aspect-ratio:10/9;background:#080818;box-shadow:0 0 0 1px #443641,0 14px 45px #08080b}
 #game canvas{display:block;object-fit:fill;width:100% !important;height:100% !important;max-width:none;margin:0}
 #status{position:absolute;bottom:10px;left:10px;right:10px;padding:9px;background:#11111af5;border:1px solid #443641;text-align:center;font-weight:600}
 #status[hidden]{display:none}
