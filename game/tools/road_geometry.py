@@ -39,7 +39,7 @@ def bank_path(entry):
 # The common dark and midtones keep mixed verge/road tiles coherent.
 GROUND = [(18,21,33),(43,52,67),(61,70,85),(154,165,158)]
 VERGE  = [GROUND[0],(41,33,49),(99,50,69),(157,80,90)]
-ARROW = [(20,22,32),(82,57,68),(159,108,89),(253,218,142)]
+ARROW = [GROUND[0], VERGE[1], VERGE[2], (253,218,142)]
 
 def road_frame(kind, step, entry=None):
     angle = 0
@@ -175,7 +175,9 @@ def road_frame(kind, step, entry=None):
                         if abs(a-stem)<.038 or (.47<growth<.62 and abs(a-fork)<.024):val=2
                         if .54<growth<.59 and abs(a-stem)<.019:val=3
                 px[xx,yy]=val
-    d=ImageDraw.Draw(img); zdraw=ImageDraw.Draw(zones)
+    d=ImageDraw.Draw(img)
+    sign = Image.new('1', img.size)
+    sign_draw = ImageDraw.Draw(sign)
     def segment(a,b,color,w=1,material=None):
         aa,bb=project(*a),project(*b)
         if aa is None or bb is None:return
@@ -308,7 +310,7 @@ def road_frame(kind, step, entry=None):
             coords=[project(x,front,h) for x,h in points]
             if any(p is None for p in coords):return
             d.polygon(coords,fill=color)
-            if mark:zdraw.polygon(coords,fill=2)
+            if mark:sign_draw.polygon(coords,fill=1)
         panel([(-.68,.39),(1.36,.39),(1.36,1.03),(-.68,1.03)],0,True)
         panel([(-.64,.425),(1.32,.425),(1.32,.995),(-.64,.995)],2)
         panel([(-.60,.465),(1.28,.465),(1.28,.955),(-.60,.955)],3)
@@ -319,11 +321,28 @@ def road_frame(kind, step, entry=None):
             for h in (.48,.94):
                 panel([(x,h),(x+.032,h),(x+.032,h+.028),(x,h+.028)],1)
     attrs=[]
+    sign_mask=sign.load()
+    neutral_inks = {
+        family: [min(range(3), key=lambda k: sum((a-b)**2 for a,b in zip(source, ARROW[k])))
+                 for source in palette]
+        for family,palette in ((4,GROUND),(5,VERGE))
+    }
     for y in range(0,88,8):
         for x in range(0,160,8):
-            region=zones.crop((x,y,x+8,y+8)).histogram()
-            # Turf takes its own palette only when the entire tile is past the curb.
-            attrs.append(6 if region[2]>=20 else 5 if region[1]>=64 else 4)
+            box=(x,y,x+8,y+8)
+            turf=5 if zones.crop(box).histogram()[1]==64 else 4
+            if not sign.crop(box).getbbox():
+                attrs.append(turf)
+                continue
+            attrs.append(6)
+            # CGB palettes are shared by all 64 pixels in a tile. Keep amber
+            # reserved for the actual sign; recolor the surrounding verge/
+            # road ink to the nearest non-amber color in this tile's palette.
+            neutral=neutral_inks[turf]
+            for py in range(y, y+8):
+                for px_ in range(x, x+8):
+                    if not sign_mask[px_,py]:
+                        px[px_,py]=neutral[px[px_,py]]
     return img,attrs
 
 def tile(img,x,y):
