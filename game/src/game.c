@@ -495,6 +495,44 @@ static void draw_run(void) {
               road_hazard,preview,landmark,(uint8_t)landmark_age);
 }
 
+// Stop at the accepted input boundary. The caller keeps its elapsed time,
+// road presentation and pending simulation step on its own stack.
+static uint8_t pause_run(void) {
+    NR51_REG=0;
+    ui_pause(score);
+    screen=PAUSED;
+    for (;;) {
+        vsync();
+        uint8_t keys;
+        __critical {
+            keys=pending_presses;
+            pending_presses=0;
+        }
+        if (keys & J_SELECT) {
+            road_raster_off();
+            sound_stop();
+            NR51_REG=0xffu;
+            register_record();
+            ui_results(score,best,new_record);
+            screen=CAUGHT;
+            return 0;
+        }
+        if (keys & J_START) {
+            ui_resume();
+            NR51_REG=0xffu;
+            // Let the restored LCD scan out before accepting the next move.
+            vsync();
+            road_pan_unfreeze();
+            screen=RUNNING;
+            __critical {
+                keys |= pending_presses;
+                pending_presses=0;
+            }
+            return keys & ~J_START;
+        }
+    }
+}
+
 void main(void) {
     cpu_fast();
     ENABLE_OAM_DMA;
@@ -523,19 +561,17 @@ void main(void) {
         last=now;
         if (screen==RUNNING) {
             if ((pressed&J_START) && !death_timer) {
-                sound_stop();
-                road_raster_off();
-                ui_pause(score);
-                screen=PAUSED;
-            } else {
-                if (!elapsed) elapsed=1;
-                if (elapsed>4u) elapsed=4u;
-                do {
-                    tick(pressed);
-                    pressed=0;
-                } while (--elapsed && screen==RUNNING);
-                if (screen==RUNNING) draw_run();
+                pressed=pause_run();
+                last=sys_time;
+                if (screen!=RUNNING) continue;
             }
+            if (!elapsed) elapsed=1;
+            if (elapsed>4u) elapsed=4u;
+            do {
+                tick(pressed);
+                pressed=0;
+            } while (--elapsed && screen==RUNNING);
+            if (screen==RUNNING) draw_run();
         } else {
             sound_tick(0,PACE_START);
             if (screen==TITLE) {
@@ -546,13 +582,6 @@ void main(void) {
             } else if (screen==GUIDE || screen==CAUGHT) {
                 if (pressed & J_B) { ui_title(best); screen=TITLE; }
                 else if (pressed & (J_START|J_A)) begin_run();
-            } else if (screen==PAUSED) {
-                if (pressed & J_SELECT) {
-                    register_record();
-                    ui_results(score,best,new_record);
-                    screen=CAUGHT;
-                }
-                else if (pressed & J_START) { present_road(); sound_start(); }
             }
             last=sys_time;
         }

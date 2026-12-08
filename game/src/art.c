@@ -48,6 +48,10 @@ static void draw(uint8_t slot, uint8_t limit, uint8_t cel, int16_t x, int16_t y,
     hide_range(slot,limit-group->count);
 }
 
+void art_restore_runner_tiles(void) BANKED {
+    set_sprite_data(0,128,obj_tiles);
+}
+
 void art_init(void) BANKED {
     SPRITES_8x16;
     VBK_REG=0;

@@ -105,10 +105,11 @@ static void restore_hud_inks(void) {
 }
 
 static uint8_t raster_installed, raster_active;
+static volatile uint8_t pan_frozen;
 
 static void hud_vblank(void) {
     if (raster_active) {
-        if (pan_step) {
+        if (pan_step && !pan_frozen) {
             uint8_t travel=pan_fraction+pan_step;
             uint8_t pixels=travel>>4;
             pan_fraction=travel&15u;
@@ -154,7 +155,27 @@ static void raster_edge(void) {
     }
 }
 
+// Suspending for the illustrated panel keeps the current map, pan and OAM source.
+void road_raster_pause(void) {
+    pan_frozen=1;
+    vsync();
+    raster_active=0;
+    IE_REG &= ~LCD_IFLAG;
+}
+
+void road_raster_resume(void) {
+    SCX_REG=0;
+    LYC_REG=15;
+    if (vine_display) restore_hud_inks();
+    raster_active=1;
+    IF_REG &= ~LCD_IFLAG;
+    IE_REG |= LCD_IFLAG;
+}
+
+void road_pan_unfreeze(void) { pan_frozen=0; }
+
 void road_raster_off(void) {
+    pan_frozen=0;
     raster_active=0;
     vine_display=0;
     ENABLE_OAM_DMA;
