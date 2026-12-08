@@ -56,6 +56,8 @@ From the checkout root, assemble and launch the private Binjgb player for that e
 python3 preview/launch.py build/candidate/eddies-last-run.gbc "$(git rev-parse HEAD)" build/candidate/player
 ```
 
+To play that cartridge in the ModRetro plugin’s handheld frame, add `--assemble-only` to the launcher command above, then run `node preview/chromatic.mjs build/candidate/player`. Open the printed local URL in Codex. The player displays the native-color dedication during startup and hands over on the first matching emulator frame.
+
 Generic replay receipts measure sampled screen/input response. To verify gameplay, observe the native state move from title or guide into a run and the distance advance. For sound, capture varying PCM during a known game cue. A dedication skip or silent buffers alone do not establish either result.
 
 To regenerate the tiles after editing the art recipes, use Python with Pillow.

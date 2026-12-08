@@ -8,7 +8,7 @@
 void ui_dedication(void) BANKED {
     DISABLE_OAM_DMA;
     VBK_REG=0;
-    set_sprite_data(DEDICATION_FIRST_TILE,sizeof(dedication_tiles)/16u,dedication_tiles);
+    ui_upload_tiles(DEDICATION_FIRST_TILE,sizeof(dedication_tiles)/16u,dedication_tiles);
     const uint8_t *piece=dedication_objects;
     for (uint8_t i=0; i<sizeof(dedication_objects)/3u; ++i,piece+=3) {
         set_sprite_tile(i,DEDICATION_FIRST_TILE+piece[2]);
@@ -19,11 +19,22 @@ void ui_dedication(void) BANKED {
     ENABLE_OAM_DMA;
     vsync();
     DISABLE_OAM_DMA;
+    // All eight background palettes must be flat before the first visible line.
+    // At the initial CPU speed the unrolled writes fit in the same VBlank as OAM.
     BCPS_REG=0x80u;
-    for (uint8_t i=0;i<32;++i) {
-        BCPD_REG=(uint8_t)dedication_colors[0];
-        BCPD_REG=(uint8_t)(dedication_colors[0]>>8);
-    }
+    __asm
+        ld hl,#_dedication_colors
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        ld c,#0x69
+        .rept 32
+            ld a,e
+            ldh (c),a
+            ld a,d
+            ldh (c),a
+        .endm
+    __endasm;
     SCX_REG=SCY_REG=0;
     LCDC_REG=LCDCF_ON | LCDCF_BG8000 | LCDCF_OBJON;
 }

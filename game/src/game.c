@@ -531,14 +531,15 @@ static uint8_t pause_run(void) {
 }
 
 void main(void) {
-    cpu_fast();
     ENABLE_OAM_DMA;
-    ui_dedication();
-    uint16_t opening_start=sys_time;
     disable_interrupts();
     sampled_keys=joypad();
     add_VBL(sample_controller);
     enable_interrupts();
+    ui_dedication();
+    uint16_t opening_start=sys_time;
+    cpu_fast();
+    __critical { sample_controller(); }
     sound_init();
     best=load_record();
     first_run=1;
