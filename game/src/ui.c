@@ -4,6 +4,7 @@
 #include <string.h>
 #include "ui.h"
 #include "font_data.h"
+#include "road_copy.h"
 
 static const uint32_t decades[8] = {10000000ul,1000000ul,100000ul,
     10000ul,1000ul,100ul,10ul,1ul};
@@ -60,6 +61,7 @@ void ui_upload_tiles(uint8_t first,uint8_t count,const uint8_t *source) {
 void screen_off(void) {
     static const palette_color_t black[32]={0};
     if (LCDC_REG & LCDCF_ON) vsync();
+    road_raster_off();
     set_bkg_palette(0,8,black);
     HIDE_SPRITES;
     SCX_REG = SCY_REG = 0;
