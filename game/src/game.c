@@ -69,8 +69,7 @@ static void present_road(void) {
     road_init(district,turn_direction);
     art_init();
     art_eddie(80+offset,ROAD_FEET,0,ART_RUN,0);
-    SHOW_SPRITES;
-    DISPLAY_ON;
+    road_reveal();
     screen = RUNNING;
     hud_delay = 0;
     hud_notice = 0;

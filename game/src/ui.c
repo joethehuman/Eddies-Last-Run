@@ -36,17 +36,19 @@ void score_digits(char *out, uint32_t value) {
 }
 
 void screen_off(void) {
-    DISPLAY_OFF;
+    static const palette_color_t black[32]={0};
+    if (LCDC_REG & LCDCF_ON) vsync();
+    set_bkg_palette(0,8,black);
     HIDE_SPRITES;
     SCX_REG = SCY_REG = 0;
     VBK_REG = 0;
-    LCDC_REG = LCDCF_BGON;
+    LCDC_REG = LCDCF_ON | LCDCF_BGON;
     for (uint8_t i = 0; i < 40u; ++i) hide_sprite(i);
 }
 
 void ui_font(void) BANKED {
     VBK_REG = 1;
-    memcpy((void *)(0x8000u + FONT_FIRST*16u), font_tiles, sizeof(font_tiles));
+    set_sprite_data(FONT_FIRST,FONT_COUNT,font_tiles);
     VBK_REG = 0;
 }
 
@@ -67,7 +69,7 @@ void open_panel(const struct Panel *panel) {
     VBK_REG=1;
     set_bkg_tiles(0,0,20,18,panel->attrs);
     VBK_REG=0;
-    set_bkg_palette(0,6,panel_palette);
+
 }
 void panel_numbers(uint8_t x,uint8_t y,uint32_t score,uint8_t palette) {
     char digits[8]; uint8_t ids[8];

@@ -243,6 +243,17 @@ void road_hud(const char *score, const char *notice, uint8_t alert) BANKED {
     hud_dirty=1;
 }
 
+// The packed road tile blocks begin on 16-byte boundaries.
+static void upload_road_tiles(uint8_t bank,const uint8_t *src,uint8_t *dst,uint16_t size) {
+    while (size) {
+        uint16_t count=size>2048u ? 2048u : size;
+        road_dma(bank,src,(uint16_t)dst,(count>>4)-1u);
+        src+=count;
+        dst+=count;
+        size-=count;
+    }
+}
+
 void road_init(uint8_t district, int8_t direction) BANKED {
     buffer=(uint8_t*)(((uint16_t)dma_storage+15u)&0xfff0u);
     vine_oam[0]=(OAM_item_t*)(((uint16_t)oam_storage+255u)&0xff00u);
@@ -254,28 +265,34 @@ void road_init(uint8_t district, int8_t direction) BANKED {
     sky_shift = direction>0 ? 0u : 20u;
     LCDC_REG &= ~(LCDCF_BG8000|LCDCF_BG9C00);
     shown_light=0;
-    set_bkg_palette(0,8,road_colors);
+
     visible_hud_alert=0;
     VBK_REG=0;
-    copy_from_rom(BANK(fh_ground_cache),fh_ground_cache,(uint8_t*)0x9480u,SHARED_GROUND_COUNT*16u);
-    copy_from_rom(BANK(fh_panorama),fh_panorama,(uint8_t*)0x9100u,896u);
+    upload_road_tiles(BANK(fh_ground_cache),fh_ground_cache,(uint8_t*)0x9480u,SHARED_GROUND_COUNT*16u);
+    upload_road_tiles(BANK(fh_panorama),fh_panorama,(uint8_t*)0x9100u,896u);
     VBK_REG=1;
-    copy_from_rom(BANK(fh_panorama),fh_panorama+896u,(uint8_t*)0x9100u,1792u);
+    upload_road_tiles(BANK(fh_panorama),fh_panorama+896u,(uint8_t*)0x9100u,1792u);
     VBK_REG=0;
     uint16_t first_size=frames[0].tile_bytes;
     if (first_size>PAGE_TILE_BYTES) {
-        copy_from_rom(frames[0].bank,frames[0].bytes+PAGE_TILE_BYTES,
+        upload_road_tiles(frames[0].bank,frames[0].bytes+PAGE_TILE_BYTES,
                       (uint8_t*)(0x9480u+SHARED_GROUND_COUNT*16u),first_size-PAGE_TILE_BYTES);
         first_size=PAGE_TILE_BYTES;
     }
-    copy_from_rom(frames[0].bank,frames[0].bytes,(uint8_t*)0x8800u,first_size);
+    upload_road_tiles(frames[0].bank,frames[0].bytes,(uint8_t*)0x8800u,first_size);
     maps(&frames[0],0);
-    memcpy((uint8_t*)0x9800u,buffer,MAP_SIZE);
+    road_dma(CURRENT_BANK,buffer,0x9800u,MAP_SIZE/16u-1u);
     VBK_REG=1;
-    memcpy((uint8_t*)0x9800u,buffer+MAP_SIZE,MAP_SIZE);
+    road_dma(CURRENT_BANK,buffer+MAP_SIZE,0x9800u,MAP_SIZE/16u-1u);
     VBK_REG=0;
     ui_font();
+}
+
+void road_reveal(void) BANKED {
+    vsync();
+    set_bkg_palette(0,8,road_colors);
     road_raster_on();
+    SHOW_SPRITES;
 }
 
 void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,

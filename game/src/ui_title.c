@@ -74,7 +74,6 @@ void ui_title(uint32_t best) BANKED {
     load_title_map(title_attrs);
     set_sprite_data(TITLE_OBJ_FIRST_TILE,TITLE_OBJ_TILE_COUNT,title_obj_tiles);
     VBK_REG = 0;
-    set_bkg_palette(0,8,title_colors);
     set_sprite_palette(0,8,title_obj_colors);
     SPRITES_8x16;
     const uint8_t *piece = title_obj_positions;
@@ -83,7 +82,8 @@ void ui_title(uint32_t best) BANKED {
         set_sprite_prop(sprite,S_BANK | piece[3]);
         move_sprite(sprite,piece[0],piece[1]);
     }
+    vsync();
+    set_bkg_palette(0,8,title_colors);
     SHOW_SPRITES;
-    DISPLAY_ON;
     draw_title_lines();
 }

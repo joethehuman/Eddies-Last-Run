@@ -11,8 +11,8 @@ void ui_dedication(void) BANKED {
     VBK_REG = 1;
     fill_bkg_rect(0, 0, 20, 18, 0);
     VBK_REG = 0;
+    vsync();
     set_bkg_palette(0, 1, dedication_colors);
-    DISPLAY_ON;
 
     uint8_t previous = joypad();
     for (uint8_t frame = 0; frame < 150u; ++frame) {

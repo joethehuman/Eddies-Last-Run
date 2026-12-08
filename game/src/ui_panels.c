@@ -8,7 +8,7 @@
 #include "menu_panel_data.h"
 extern const palette_color_t panel_palette[];
 
-void ui_guide(void) BANKED { open_panel(&panels[0]); DISPLAY_ON; }
+void ui_guide(void) BANKED { open_panel(&panels[0]); vsync(); set_bkg_palette(0,6,panel_palette); }
 
 // The illustrated panel borrows one map rectangle and the static bank-zero
 // runner tiles. The alternate map, road tiles, object lists and HUD font stay
