@@ -291,7 +291,7 @@ static void tick(uint8_t pressed) {
     if (death_timer) {
         if (--death_timer == 0) {
             road_raster_off();
-            ui_results(score,best,new_record);
+            ui_results(score,best,new_record,fail_reason);
             screen=CAUGHT;
         }
         return;
@@ -549,7 +549,7 @@ void main(void) {
             } else if (screen==PAUSED) {
                 if (pressed & J_SELECT) {
                     register_record();
-                    ui_results(score,best,new_record);
+                    ui_results(score,best,new_record,END_QUIT);
                     screen=CAUGHT;
                 }
                 else if (pressed & J_START) { present_road(); sound_start(); }

@@ -37,6 +37,8 @@ static const FxNote tape[] = {{1764,2,0x61},{1920,4,0x42},{0,0,0}};
 
 static const FxNote *next_fx;
 static uint8_t fx_timer;
+static uint8_t accent_hold;
+static const FxNote *action_accent;
 static uint8_t noise_hold;
 static uint8_t score_active;
 static uint16_t beat_phase;
@@ -62,7 +64,7 @@ static void noise(uint8_t envelope, uint8_t pitch) {
 }
 
 static void lead(uint16_t pitch) {
-    if (!pitch) return;
+    if (!pitch || accent_hold) return;
     NR21_REG = 0x40u;
     NR22_REG = 0x52u;
     NR23_REG = (uint8_t)pitch;
@@ -90,7 +92,8 @@ void sound_stop(void) BANKED {
     storm_age = storm_light = bolt_stage = 0u;
     storm_cooldown = 0u;
     score_active = 0u;
-    next_fx = 0;
+    next_fx = action_accent = 0;
+    accent_hold = 0u;
     noise_hold = 0u;
     NR12_REG = 0u;
     NR22_REG = 0u;
@@ -118,6 +121,9 @@ void sound_fx(uint8_t effect) BANKED {
         case SFX_DUCK: next_fx = duck; break;
         case SFX_TURN: next_fx = turn; break;
         case SFX_STUMBLE:
+            action_accent = 0;
+            if (accent_hold) NR22_REG = 0u;
+            accent_hold = 0u;
             noise(0xa2u, 0x54u);
             noise_hold = 14u;
             next_fx = stumble;
@@ -132,7 +138,12 @@ void sound_fx(uint8_t effect) BANKED {
             noise(0xa3u, 0x4du);
             next_fx = caught;
             break;
-        case SFX_TAPE: next_fx = tape; break;
+        case SFX_TAPE:
+            if (next_fx == stumble) return;
+            if (next_fx == jump || next_fx == duck || next_fx == turn)
+                action_accent = next_fx;
+            next_fx = tape;
+            break;
         case SFX_RIFT:
             sound_stop();
             noise(0x91u,0x6du);
@@ -202,6 +213,15 @@ static void weather_tick(void) {
 }
 
 void sound_tick(uint8_t pressure, uint16_t pace) BANKED {
+    if (accent_hold && !--accent_hold) NR22_REG = 0u;
+    if (action_accent) {
+        NR21_REG = 0x80u;
+        NR22_REG = action_accent->envelope;
+        NR23_REG = (uint8_t)action_accent->pitch;
+        NR24_REG = (uint8_t)(0x80u | (action_accent->pitch >> 8));
+        accent_hold = action_accent->duration;
+        action_accent = 0;
+    }
     play_fx();
     if (noise_hold) --noise_hold;
     if (!score_active) return;
