@@ -25,6 +25,10 @@ for group,names in [('menu',['guide','pause']),('result',['results'])]:
   for index,name in enumerate(names):
    source = Image.open(root/'art/panels'/(name+'.png')).convert('RGB')
    im = tile_color(source, menu_palettes)
+   if group == 'menu':
+    changed = ImageChops.difference(source, im.convert('RGB')).getbbox()
+    if changed:
+     raise ValueError(f'{name} artwork exceeds its tile palettes in {changed}')
    if group == 'result':
     # Only the illustration uses the portrait inks. Keep footer and score tiles exact.
     bounds = (0,16,160,72)
