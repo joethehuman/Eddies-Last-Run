@@ -565,15 +565,13 @@ void main(void) {
                 last=sys_time;
                 if (screen!=RUNNING) continue;
             }
-            {
-                if (!elapsed) elapsed=1;
-                if (elapsed>4u) elapsed=4u;
-                do {
-                    tick(pressed);
-                    pressed=0;
-                } while (--elapsed && screen==RUNNING);
-                if (screen==RUNNING) draw_run();
-            }
+            if (!elapsed) elapsed=1;
+            if (elapsed>4u) elapsed=4u;
+            do {
+                tick(pressed);
+                pressed=0;
+            } while (--elapsed && screen==RUNNING);
+            if (screen==RUNNING) draw_run();
         } else {
             sound_tick(0,PACE_START);
             if (screen==TITLE) {

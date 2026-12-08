@@ -22,11 +22,7 @@ static void darken(void) {
     set_bkg_palette(0,8,black);
 }
 
-void ui_pause(uint32_t score) BANKED {
-    char digits[8];
-    uint8_t ids[8];
-    road_raster_pause();
-    saved_lcdc=LCDC_REG | LCDCF_BG8000;
+static void save_and_darken_colors(void) __naked {
     // Capture and black out the BG palettes within the same VBlank.
     __asm
         ld hl,#_saved_colors
@@ -44,7 +40,16 @@ void ui_pause(uint32_t score) BANKED {
         inc b
         bit 6,b
         jr z,00001$
+        ret
     __endasm;
+}
+
+void ui_pause(uint32_t score) BANKED {
+    char digits[8];
+    uint8_t ids[8];
+    road_raster_pause();
+    saved_lcdc=LCDC_REG | LCDCF_BG8000;
+    save_and_darken_colors();
     HIDE_SPRITES;
     LCDC_REG=(saved_lcdc & ~LCDCF_OBJON) | LCDCF_BG8000;
     SCX_REG=0;
