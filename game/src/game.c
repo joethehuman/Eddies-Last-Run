@@ -373,30 +373,51 @@ static const Event *draw_events(void) {
     return road_hazard;
 }
 
-static const char *lane_notice(const Event *ev) {
-    uint8_t rift = ev->kind==TEAR;
-    if (ev->lanes==(LEFT_LANE|CENTER_LANE)) return rift ? "RIFT   RIGHT CLEAR" : "VINE   RIGHT CLEAR";
-    if (ev->lanes==(CENTER_LANE|RIGHT_LANE)) return rift ? "RIFT   LEFT CLEAR" : "VINE   LEFT CLEAR";
-    if (ev->lanes==LEFT_LANE) return "RIFT IN LEFT LANE";
-    if (ev->lanes==RIGHT_LANE) return "RIFT IN RIGHT LANE";
-    return "RIFT IN CENTER LANE";
+static const char *approach_notice(const Event *ev) {
+    if (ev->kind==SWOOP) return "DEMOBATS AHEAD";
+    if (ev->kind==CREEPER) {
+        if (ev->lanes==(LEFT_LANE|CENTER_LANE)) return "LOW VINE  RIGHT OPEN";
+        if (ev->lanes==(CENTER_LANE|RIGHT_LANE)) return "LOW VINE   LEFT OPEN";
+        return "LOW VINES AHEAD";
+    }
+    if (ev->kind==ROOT) {
+        if (ev->lanes==(LEFT_LANE|CENTER_LANE)) return "HIGH VINE RIGHT OPEN";
+        if (ev->lanes==(CENTER_LANE|RIGHT_LANE)) return "HIGH VINE  LEFT OPEN";
+        return "HIGH VINES AHEAD";
+    }
+    switch (ev->lanes) {
+        case LEFT_LANE|CENTER_LANE: return "RIFT   RIGHT CLEAR";
+        case CENTER_LANE|RIGHT_LANE: return "RIFT   LEFT CLEAR";
+        case LEFT_LANE: return "RIFT IN LEFT LANE";
+        case RIGHT_LANE: return "RIFT IN RIGHT LANE";
+        case CENTER_LANE: return "RIFT IN CENTER LANE";
+        default: return "RIFT AHEAD";
+    }
 }
 
 static const char *hazard_notice(uint8_t *alert) {
     for (uint8_t i=0; i<route_count; ++i) {
         const Event *ev=route_event(i);
         int16_t ahead=ahead_of(ev);
-        if (ahead < 0 && (ev->kind!=TEAR || (ev->flags&EVENT_DONE))) continue;
-        if (ahead > 148) break;
-        if (ev->lanes!=ALL_LANES) {
-            *alert=ahead<54;
-            return lane_notice(ev);
+        if (ev->flags&EVENT_DONE) continue;
+        if (ahead<0 && ev->kind!=TEAR) continue;
+        if (ahead>148) break;
+        if (ev->kind==TAPES) return "< > COLLECT TAPES";
+        // A new jump is high enough on ticks 3 through 33. Limit the
+        // prompt by both lips so a tap at its first appearance clears the far edge.
+        uint8_t half=ev->kind==TEAR ? ev->rift_length*RIFT_HALF_LENGTH : 0u;
+        uint8_t start=(pace*24u>>8)+half;
+        if (half) {
+            uint8_t far_limit=(pace*33u>>8)-half;
+            if (start>far_limit) start=far_limit;
         }
+        if (ahead>start) return approach_notice(ev);
+        *alert=1;
+        if (ahead<=half+(pace>>8)*2u) return approach_notice(ev);
         if (ev->kind==TEAR) return "A   JUMP THE RIFT";
         if (ev->kind==ROOT) return "B   DUCK HIGH VINES";
-        if (ev->kind==CREEPER) return "A   JUMP VINES";
-        if (ev->kind==SWOOP) return "B   DUCK DEMOBATS";
-        if (ev->kind==TAPES) return "< > COLLECT TAPES";
+        if (ev->kind==CREEPER) return "A   JUMP LOW VINES";
+        return "B   DUCK DEMOBATS";
     }
     if (chase) {
         *alert=1;
