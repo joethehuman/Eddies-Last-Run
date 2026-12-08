@@ -14,15 +14,24 @@ class PlayerControls {
       for (const alias of aliases) keys.set(alias.toLowerCase(), button);
     }
     for (const type of ["keydown", "keyup"]) listen(window, type, event => {
-      if ((event.key === "[" || event.key === "]") && type === "keydown" && !event.repeat) {
+      const owner = "key:" + (event.code || event.key.toLowerCase());
+      if (type === "keyup") {
+        this.set(owner, []);
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey ||
+          event.target.isContentEditable || event.target.closest?.("input,textarea,select")) return;
+      const focusedControl = event.target.closest?.("button,a");
+      if (focusedControl && (event.key === "Enter" || event.key === " ")) return;
+      if ((event.key === "[" || event.key === "]") && !event.repeat) {
         changePalette(event.key === "]" ? 1 : -1);
         event.preventDefault();
         return;
       }
       const button = keys.get(event.key.toLowerCase());
-      if (!button || event.metaKey || event.ctrlKey || event.target.closest?.("button,a")) return;
-      if (type === "keydown") this.active = true;
-      this.set("key:" + (event.code || event.key), type === "keydown" ? [button] : []);
+      if (!button) return;
+      this.active = true;
+      this.set(owner, [button]);
       event.preventDefault();
     });
     for (const button of ["dpad","a","b","start","select"]) {
