@@ -153,6 +153,7 @@ const vm = new VM();
   let storage;
   try { storage = window.localStorage; } catch { /* Storage access can be denied at the getter. */ }
   const save = EddieSaves.load(k => storage.getItem(k), message => $("#saveStatus").textContent = message, storage);
+  await $("#opening-card").decode();
   Emulator.start(await binjgbPromise, romBuffer, save.bytes);
   vm.extRamUpdated = save.migrate;
   vm.updateExtRam();
@@ -476,6 +477,14 @@ class Video {
   constructor(module, e, el) {
     this.module = module;
     this.openingCard = $("#opening-card");
+    if (this.openingCard) {
+      const reference = document.createElement("canvas");
+      reference.width = SCREEN_WIDTH;
+      reference.height = SCREEN_HEIGHT;
+      const ctx = reference.getContext("2d");
+      ctx.drawImage(this.openingCard, 0, 0);
+      this.openingPixels = new Uint32Array(ctx.getImageData(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT).data.buffer);
+    }
     // Both iPhone and Desktop Safari dont't upscale using image-rendering: pixelated
     // on webgl canvases. See https://bugs.webkit.org/show_bug.cgi?id=193895.
     // For now, default to Canvas2D.
@@ -503,18 +512,20 @@ class Video {
 
   uploadTexture() {
     this.renderer.uploadTextures(this.buffer, this.sgbBuffer);
+    if (this.openingCard) {
+      // Compare the frame submitted to the renderer. The emulator can start
+      // writing the next frame into its buffer before the browser paints.
+      const pixels = new Uint32Array(this.buffer.buffer, this.buffer.byteOffset, this.buffer.byteLength / 4);
+      this.uploadedDedication = this.openingPixels.every((color, i) => pixels[i] === color);
+    }
   }
 
   renderTexture() {
     this.renderer.renderTextures();
-    if (this.openingCard) {
-      // Both renderers initially present solid reset frames. Keep the exact
-      // dedication in place until the ROM has drawn artwork onto the canvas.
-      const pixels = new Uint32Array(this.buffer.buffer, this.buffer.byteOffset, this.buffer.byteLength / 4);
-      if (pixels.some(pixel => pixel !== pixels[0])) {
-        this.openingCard.remove();
-        this.openingCard = null;
-      }
+    if (this.openingCard && this.uploadedDedication) {
+      this.openingCard.remove();
+      this.openingCard = null;
+      this.openingPixels = null;
     }
   }
 }
