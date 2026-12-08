@@ -128,13 +128,7 @@ class VM {
     if (!emulator || !this.extRamUpdated) return;
     try {
       const bytes = Array.from(emulator.getExtRam());
-      // A second tab may already have committed a larger score.
-      const prior = EddieSaves.load(k => localStorage.getItem(k), () => {});
-      if (!prior.bytes || EddieSaves.record(bytes) >= EddieSaves.record(Array.from(prior.bytes))) {
-        localStorage.setItem(EddieSaves.key, JSON.stringify(bytes));
-      } else if (prior.migrate) {
-        localStorage.setItem(EddieSaves.key, JSON.stringify(Array.from(prior.bytes)));
-      }
+      EddieSaves.publish(localStorage, bytes);
       this.extRamUpdated = false;
       $("#saveStatus").textContent = "";
     } catch {
@@ -156,7 +150,9 @@ const vm = new VM();
   const digest = await crypto.subtle.digest("SHA-256", romBuffer);
   const hex = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2,"0")).join("");
   if (hex !== webConfig.sha256) throw new Error("Cartridge digest mismatch");
-  const save = EddieSaves.load(k => localStorage.getItem(k), message => $("#saveStatus").textContent = message);
+  let storage;
+  try { storage = window.localStorage; } catch { /* Storage access can be denied at the getter. */ }
+  const save = EddieSaves.load(k => storage.getItem(k), message => $("#saveStatus").textContent = message, storage);
   Emulator.start(await binjgbPromise, romBuffer, save.bytes);
   vm.extRamUpdated = save.migrate;
   vm.updateExtRam();
