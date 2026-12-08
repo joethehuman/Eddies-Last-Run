@@ -291,7 +291,7 @@ static void tick(uint8_t pressed) {
     if (death_timer) {
         if (--death_timer == 0) {
             road_raster_off();
-            ui_results(score,best,new_record);
+            ui_results(score,best,new_record,fail_reason);
             screen=CAUGHT;
         }
         return;
@@ -513,7 +513,7 @@ static uint8_t pause_run(void) {
             sound_stop();
             NR51_REG=0xffu;
             register_record();
-            ui_results(score,best,new_record);
+            ui_results(score,best,new_record,END_QUIT);
             screen=CAUGHT;
             return 0;
         }
