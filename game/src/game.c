@@ -509,10 +509,11 @@ void main(void) {
     add_VBL(sample_controller);
     enable_interrupts();
     uint16_t last=sys_time;
+    uint8_t paused_elapsed=0;
     for (;;) {
         vsync();
         if (screen==TITLE) ui_title_frame();
-        if (screen==RUNNING) road_present();
+        if (screen==RUNNING && !paused_elapsed) road_present();
         // Capture edges even when a larger road map spans an extra VBlank.
         disable_interrupts();
         uint16_t now=sys_time;
@@ -521,10 +522,14 @@ void main(void) {
         enable_interrupts();
         uint8_t elapsed=(uint8_t)(now-last);
         last=now;
+        if (screen==RUNNING && paused_elapsed) {
+            elapsed=paused_elapsed;
+            paused_elapsed=0;
+        }
         if (screen==RUNNING) {
             if ((pressed&J_START) && !death_timer) {
-                sound_stop();
-                road_raster_off();
+                paused_elapsed=elapsed ? elapsed : 1u;
+                NR51_REG=0;
                 ui_pause(score);
                 screen=PAUSED;
             } else {
@@ -537,7 +542,7 @@ void main(void) {
                 if (screen==RUNNING) draw_run();
             }
         } else {
-            sound_tick(0,PACE_START);
+            if (screen!=PAUSED) sound_tick(0,PACE_START);
             if (screen==TITLE) {
                 if ((pressed & (J_B|J_SELECT)) || (first_run && (pressed & J_START) && !(pressed & J_A))) {
                     ui_guide();
@@ -548,11 +553,15 @@ void main(void) {
                 else if (pressed & (J_START|J_A)) begin_run();
             } else if (screen==PAUSED) {
                 if (pressed & J_SELECT) {
+                    paused_elapsed=0;
+                    road_raster_off();
+                    sound_stop();
+                    NR51_REG=0xffu;
                     register_record();
                     ui_results(score,best,new_record);
                     screen=CAUGHT;
                 }
-                else if (pressed & J_START) { present_road(); sound_start(); }
+                else if (pressed & J_START) { ui_resume(); NR51_REG=0xffu; screen=RUNNING; }
             }
             last=sys_time;
         }

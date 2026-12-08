@@ -154,6 +154,21 @@ static void raster_edge(void) {
     }
 }
 
+// Suspending for the illustrated panel keeps the current map, pan and OAM source.
+void road_raster_pause(void) {
+    raster_active=0;
+    IE_REG &= ~LCD_IFLAG;
+}
+
+void road_raster_resume(void) {
+    SCX_REG=0;
+    LYC_REG=15;
+    if (vine_display) restore_hud_inks();
+    raster_active=1;
+    IF_REG &= ~LCD_IFLAG;
+    IE_REG |= LCD_IFLAG;
+}
+
 void road_raster_off(void) {
     raster_active=0;
     vine_display=0;
