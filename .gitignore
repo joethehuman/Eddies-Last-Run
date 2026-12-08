@@ -4,3 +4,4 @@ __pycache__/
 *.sav
 *.gbstate.json
 save-states/
+/build/candidate/
