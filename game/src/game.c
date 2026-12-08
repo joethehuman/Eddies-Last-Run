@@ -38,8 +38,15 @@ static char hud_score[] = "SCORE 00000000    X1";
 
 static void sample_controller(void) {
     uint8_t keys=joypad();
-    pending_presses |= keys & ~sampled_keys;
+    uint8_t edges=keys & ~sampled_keys;
     sampled_keys=keys;
+    if (edges) {
+        // Keep the last distinct direction across refreshes. A fresh chord is neutral.
+        uint8_t horizontal=edges & (J_LEFT | J_RIGHT);
+        if (horizontal == (J_LEFT | J_RIGHT)) edges &= ~(J_LEFT | J_RIGHT);
+        else if (horizontal) pending_presses &= ~(J_LEFT | J_RIGHT);
+        pending_presses |= edges;
+    }
 }
 
 static uint8_t multiplier(void) { return 1u + streak/3u; }
@@ -434,9 +441,10 @@ static void draw_run(void) {
     if (death_timer && fail_reason==END_TURN) turn_ahead=0;
     uint8_t height=jump_height();
     uint8_t pose=ART_RUN;
-    if (hit || death_timer) pose=ART_HIT;
+    if (death_timer) pose=ART_HIT;
     else if (jump) pose=ART_JUMP;
     else if (slide) pose=ART_SLIDE;
+    else if (hit) pose=ART_HIT;
     else if (turning || armed) pose=direction<0 ? ART_LEFT : ART_RIGHT;
     else if (offset != lane*LANE_WIDTH) pose=offset<lane*LANE_WIDTH ? ART_RIGHT : ART_LEFT;
     update_hud(turn_ahead,direction);
