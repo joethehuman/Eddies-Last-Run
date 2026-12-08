@@ -49,7 +49,11 @@ static void queue(uint16_t at, uint8_t kind, uint8_t lane, int8_t direction,
     ev->last_tape_ahead = TAPE_LAST_DEFAULT;
     if (lane < NO_TAPE && (lanes & (1u<<lane))) {
         if (kind==TEAR) ev->last_tape_ahead=rift_trail_end(at,rift_length,level);
-        else if (lanes!=ALL_LANES) ev->last_tape_ahead=7u;
+        else if (lanes!=ALL_LANES && (kind==ROOT || kind==CREEPER)) {
+            // Leave time to clear two lane boundaries or use the matching action.
+            uint16_t approach=pace_at(at,level);
+            ev->last_tape_ahead=(approach*24u+255u)>>8;
+        }
     }
     ev->flags = 0;
     if (++tail == ROUTE_CAPACITY) tail = 0;
