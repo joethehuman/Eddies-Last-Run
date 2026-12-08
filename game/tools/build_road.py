@@ -4,8 +4,8 @@ import json
 import re
 from collections import Counter
 from functools import lru_cache
-from math import ceil, sin
-from PIL import Image, ImageDraw
+from math import ceil
+from PIL import Image
 
 from road_geometry import (
     ROOT, SRC, SKY, HORIZON, HEIGHT, FOCAL, FOOT_Z, WORLD_PER_DISTANCE,
@@ -14,6 +14,7 @@ from road_geometry import (
 )
 from road_sky import build_sky_assets
 from rift_art import paint_rift, rift_inks
+from vine_art import paint_vine, vine_inks
 from landmarks import draw_landmark
 from build_roadside import BUILDING, BRICK, WELCOME, pack as pack_roadside_art
 
@@ -26,128 +27,25 @@ PARTIAL_DISTANCES = (*range(FAR,60,-12), *range(60,20,-6), *range(20,NEAR-1,-4))
 # the left-side geometry and mirror its tilemap.
 LANE_BOUNDS = {1:(-1.10,-.25), 2:(-.23,.23), 3:(-1.10,.23)}
 RIFT = (GROUND[2], *rift_inks()[1])
-VINE = (GROUND[2], (29, 17, 34), (130, 65, 82), (216, 136, 123))
+VINE = (GROUND[2], *vine_inks()[1])
 TEXT = ((15, 18, 34), (51, 62, 79), (143, 176, 188), (235, 242, 218))
 NOTICE = (TEXT[0], (88, 37, 54), (170, 55, 75), (244, 80, 88))
 NOTICE_ALERT = (255, 117, 109)
 
 
-def root_buds(draw, point, line, path, indexes):
-    # Barbed, alternating growths along the dorsal ridge, with light just on their tips.
-    for j,i in enumerate(indexes):
-        x,h,z=path[i]
-        hand=-1 if j%2 else 1
-        tri=[(x-.045,h,z),(x+.045,h,z),(x+.105*hand,h+.13,z-.028)]
-        draw.polygon([point(*p) for p in tri],fill=1)
-        line([tri[1],tri[2]],2,.024)
-
-
-def draw_partial_hazard(draw, point, line, kind, lanes, length):
-    left, right = LANE_BOUNDS[lanes]
-    if kind=="creeper":
-        # An asphalt root climbs from the shoulder and frays before the clear lane.
-        root=[(-1.33,.024,.38),(-1.08,.078,.23),(-.84,.14,.07),
-              (-.65,.08,.16),(-.44,.10,.27),(-.27,.18,.08),
-              (-.10,.068,-.01),(.06,.11,-.13),(.21,.042,.01)]
-        line(root,1,.135)
-        line([(x,h+.033,z) for x,h,z in root],2,.049)
-        for index, direction in ((2,1),(3,-1),(5,1),(7,-1)):
-            x,h,z=root[index]
-            line([(x,h,z),(min(right,x+.13),.075,z+.20*direction),
-                  (min(right,x+.23),.02,z+.36*direction)],1,.051)
-        root_buds(draw,point,line,root,(2,5,7))
-        line(root[4:6],3,.032)
-        return
-
-    # One bank anchors the hanging growth. The other end hangs over the
-    # divider with an open corridor beside it.
-    trunk=[(-1.57,0,.56),(-1.30,.22,.44),(-1.43,.57,.27),
-           (-1.25,.84,.19),(-1.05,.91,.09),(-.85,.80,.03)]
-    canopy=[(-1.12,.84,.14),(-.88,.73,.04),(-.68,.58,-.03),
-            (-.50,.52,-.06),(-.32,.59,.01),(-.15,.57,.05),
-            (.02,.64,.11),(.18,.51,.15),(.20,.42,.13)]
-    knot=[(-1.37,.49,.25),(-1.13,.55,.12),(-.90,.67,.02),(-.70,.69,.06),
-          (-.52,.48,.10),(-.32,.46,.12),(-.12,.53,.17),(.05,.59,.16),
-          (.16,.49,.21)]
-    for growth, width in ((trunk,.147),(canopy,.110),(knot,.085)):
-        line(growth,1,width)
-        line([(x,h+.026,z) for x,h,z in growth],2,width*.43)
-    for index in (2,4,6):
-        x,h,z=canopy[index]
-        line([(x,h,z),(x+.05,h-.14,z+.04),(x-.03,h-.23,z+.06)],1,.056)
-        line([(x,h+.05,z),(x+.07,h+.12,z+.03)],3,.020)
-    root_buds(draw,point,line,knot,(2,5,7))
-
-
 def draw_hazard(ground, attrs, kind, ahead, lanes=7, length=1):
     depth = FOOT_Z + ahead * WORLD_PER_DISTANCE
     mask = Image.new("L", ground.size)
-    draw = ImageDraw.Draw(mask)
 
     def point(x, height=0, z=0):
         scale = FOCAL / max(.12, depth+z)
         return round(80+x*scale), round(HORIZON+(HEIGHT-height)*scale)-56
 
-    def line(points, ink, width):
-        draw.line([point(*p) for p in points], fill=ink,
-                  width=max(1, round(width*FOCAL/max(.12, depth))))
-
     if kind == "rift":
         left,right = (-1.10,1.10) if lanes==7 else LANE_BOUNDS[lanes]
         paint_rift(mask,point,left,right,length,WORLD_PER_DISTANCE)
-    elif lanes != 7:
-        draw_partial_hazard(draw,point,line,kind,lanes,length)
-    elif kind == "creeper":
-        path = [(-1.23,.035,.26),(-1.01,.065,.20),(-.79,.15,.06),(-.62,.09,.16),
-                (-.47,.061,.27),(-.24,.13,.11),(-.08,.069,-.02),(.13,.087,-.13),
-                (.33,.19,.03),(.53,.087,-.12),(.77,.095,.02),(1.01,.083,.16),
-                (1.23,.021,.18)]
-        line(path,1,.14)
-        line([(x,h+.033,z) for x,h,z in path],2,.052)
-        for i,direction in ((2,-1),(4,1),(7,-1),(9,1),(11,-1)):
-            x,h,z=path[i]
-            line([(x,h,z),(x+.12,.08,z+direction*.19),
-                  (x+.24,.025,z+direction*.40)],1,.062)
-            line([(x,h+.028,z),(x+.12,.10,z+direction*.19)],2,.025)
-        root_buds(draw,point,line,path,(2,5,8,10))
-        for i in (2,5,8,9):
-            line(path[i:i+2],3,.018)
     else:
-        # The arch is a knot of asymmetric growth, rooted at different depths
-        # on both banks. Crossed tendrils hang down into Eddie's line of travel.
-        left=[(-1.58,0,.65),(-1.27,.21,.51),(-1.44,.54,.33),(-1.26,.81,.20),
-              (-1.03,.91,.12),(-.86,.80,.04),(-.72,.68,.04)]
-        right=[(1.58,0,-.15),(1.29,.27,.00),(1.46,.47,.24),(1.27,.62,.38),
-               (1.37,.94,.46),(1.07,1.02,.33),(.84,.77,.19)]
-        bridge=[(-1.14,.85,.14),(-.91,.76,.03),(-.68,.59,-.01),(-.52,.56,-.05),
-                (-.31,.52,-.07),(-.08,.58,.01),(.17,.47,-.02),(.39,.51,-.02),
-                (.61,.65,.10),(.78,.64,.16),(1.05,.82,.26),(1.32,.84,.43)]
-        loop=[(-1.37,.44,.25),(-1.03,.53,.09),(-.79,.69,.07),(-.56,.64,.12),
-              (-.41,.50,.13),(-.18,.48,.12),(.04,.52,.15),(.27,.59,.17),
-              (.51,.53,.23),(.72,.66,.27),(.98,.73,.30),(1.36,.69,.38)]
-        for path in (left,right,loop,bridge):
-            line(path,1,.157 if path in (left,right) else .120)
-            line([(x,h+.028,z) for x,h,z in path],2,.065)
-        for path in (
-            [(-1.37,.52,.31),(-1.60,.51,.33),(-1.75,.63,.44)],
-            [(1.31,.32,.12),(1.66,.39,.09),(1.83,.52,.06)],
-            [(-.91,.76,.03),(-.95,1.02,.04),(-1.08,1.15,.10)],
-            [(1.07,1.02,.33),(.97,1.23,.36),(1.09,1.37,.41)],
-            [(-.68,.59,-.01),(-.62,.48,-.06),(-.68,.36,-.10)],
-            [(-.31,.52,-.07),(-.28,.36,-.04),(-.37,.29,.02)],
-            [(.17,.47,-.02),(.22,.37,.03),(.15,.29,.13)],
-            [(.61,.65,.10),(.67,.46,.08),(.78,.43,.04)],
-        ):
-            line(path,1,.058)
-            line(path[:2],2,.024)
-        for i in (2,5,8):
-            x,h,z=bridge[i]
-            tassel=[(x,h,z),(x+.045,h-.10,z-.03),(x+.018,h-.20,z-.06),
-                    (x-.040,h-.23,z-.03),(x-.065,h-.19,z-.01)]
-            line(tassel,1,.072)
-            line(tassel[:3],2,.033)
-        for p in (left[2:4],right[4:6],bridge[2:4],bridge[5:7],bridge[8:10],loop[5:7]):
-            line([(x,h+.058,z) for x,h,z in p],3,.020)
+        paint_vine(mask,point,depth,FOCAL,kind=="creeper",lanes!=7)
     box = mask.getbbox()
     if not box:
         return ground, attrs
