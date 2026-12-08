@@ -14,6 +14,7 @@ from road_geometry import (
 )
 from road_sky import build_sky_assets
 from landmarks import draw_landmark
+from build_roadside import BUILDING, BRICK, WELCOME, pack as pack_roadside_art
 
 TURN_ENTRY = 44
 FAR = 156
@@ -25,9 +26,6 @@ PARTIAL_DISTANCES = (*range(FAR,60,-12), *range(60,20,-6), *range(20,NEAR-1,-4))
 LANE_BOUNDS = {1:(-1.10,-.25), 2:(-.23,.23), 3:(-1.10,.23)}
 RIFT = (GROUND[2], (12, 6, 22), (177, 48, 76), (255, 160, 114))
 VINE = (GROUND[2], (29, 17, 34), (130, 65, 82), (216, 136, 123))
-BUILDING = ((16, 25, 38), (45, 65, 79), (90, 123, 133), (173, 200, 196))
-BRICK = ((28, 22, 34), (99, 56, 65), (173, 108, 89), (243, 202, 146))
-WELCOME = ((17, 38, 42), (39, 77, 71), (102, 146, 121), (249, 219, 161))
 TEXT = ((15, 18, 34), (51, 62, 79), (143, 176, 188), (235, 242, 218))
 NOTICE = (TEXT[0], (88, 37, 54), (170, 55, 75), (244, 80, 88))
 NOTICE_ALERT = (255, 117, 109)
@@ -442,6 +440,7 @@ def write_views(views, filename):
 
 
 def build():
+    pack_roadside_art()
     sky = Image.open(SKY)
     # Shift the opening palette toward a bruised crimson storm. All skyline
     # recipes still use the original material groups and their tile banks.

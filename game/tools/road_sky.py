@@ -1,5 +1,6 @@
 """Eight connected views of Forest Hills. The quarter-turn pans never flip lettering."""
 from collections import Counter
+from pathlib import Path
 from PIL import Image, ImageDraw
 
 
@@ -8,6 +9,14 @@ def road_vistas(sky):
     import random
     from math import sin
     vistas=[]
+    with Image.open(Path(__file__).resolve().parents[1] / 'art/distant-roadside.png') as source:
+        assert source.mode=='P' and source.size==(96,40) and source.info.get('transparency')==0
+        structures=[source.crop(box) for box in ((0,0,16,23),(20,0,31,33),(40,0,72,11),(40,20,79,32))]
+    def place(out, which, x, y):
+        native=structures[which]
+        mask=native.point([0]+[255]*255,mode='L')
+        inks=native.point([0,0,1,2,3]+[0]*251)
+        out.paste(inks,(x,y),mask)
     for scene in range(8):
         rng=random.Random(1691+scene*491)
         out=Image.new('P',(160,56),1)
@@ -60,22 +69,10 @@ def road_vistas(sky):
         # Keep the skyline contact line low. There is no stationary house row.
         ridge=[(x,50+round(2*sin(x*.033+scene))) for x in range(-4,166,5)]
         d.polygon(ridge+[(163,56),(-4,56)],fill=0)
-        # Distinct far-away civic landmarks stand *on* that ridge.
         if scene in (1,5):
-            x=111 if scene==1 else 37
-            d.line((x-6,49,x-4,34),fill=0,width=2)
-            d.line((x+6,49,x+4,34),fill=0,width=2)
-            d.line((x-5,43,x+5,36),fill=0)
-            d.polygon([(x-8,29),(x,25),(x+8,29),(x+8,34),(x+5,37),(x-6,37),(x-8,34)],fill=0)
-            d.line((x-6,30,x+5,30),fill=1)
+            place(out,0,(111 if scene==1 else 37)-8,28)
         if scene in (2,4):
-            x=47 if scene==2 else 122
-            d.line((x-6,51,x,15),fill=0,width=2)
-            d.line((x,15,x+6,51),fill=0,width=2)
-            for j in range(3):
-                y=23+7*j;w=(y-15)//5
-                d.line((x-w,y,x+w+1,y+6),fill=0)
-            d.point((x,13),fill=3)
+            place(out,1,(47 if scene==2 else 122)-5,18)
         # Silhouetted tendrils frame the distant roofs and utility structures.
         for side in (0, 1):
             nudge = 7*scene + 11*side
@@ -84,16 +81,8 @@ def road_vistas(sky):
             d.line([(x+2,47),(x+9,42),(x+11,35),(x+16,31)],fill=0,width=1)
             d.line([(x+1,43),(x-6,40),(x-8,35)],fill=0,width=1)
         if scene in (0, 3, 7):
-            for x, y, w in [(4, 49, 32), (120, 46, 39)]:
-                d.rectangle((x+3,y-1,x+w-5,55),fill=1)
-                d.rectangle((x+w-12,y-9,x+w-10,y-4),fill=0)
-                d.polygon([(x,y),(x+8,y-7),(x+17,y-6),(x+23,y-3),
-                           (x+w-8,y-3),(x+w-2,y+1),(x+15,y+1),(x+8,y-4)],fill=0)
-                d.line([(x+1,y-1),(x+8,y-7),(x+15,y-6)],fill=2)
-                d.rectangle((x+5,y+1,x+9,y+4),fill=2)
-                d.line((x+7,y+1,x+7,y+4),fill=1)
-                d.rectangle((x+15,y+2,x+17,y+5),fill=0)
-                d.line((x+w-12,y+2,x+w-9,y+2),fill=2)
+            place(out,2,4,45)
+            place(out,3,120,44)
         # The lower sky tile row and verge share almost-black ground tones.
         for y in range(56):
             for x in range(160):
@@ -118,6 +107,11 @@ def build_sky_assets(sky, tile, mirrored_tiles, pack_rows, bank_file):
         for y in (16,24,32):
             for x in range((bx-16)//8*8,bx+8,8):
                 landmarks.append(tile(vistas[scene],x,y))
+    for scene,structures_x in ((1,(96,120)),(5,(24,48)),(2,(32,56)),(4,(112,136)),
+                                (0,(0,40,112,160)),(3,(0,40,112,160)),(7,(0,40,112,160))):
+        top=8 if scene in (2,4) else 24 if scene in (1,5) else 40
+        for left,right in zip(structures_x[::2],structures_x[1::2]):
+            landmarks.extend(tile(vistas[scene],x,y) for y in range(top,56,8) for x in range(left,right,8))
     for t in landmarks+[t for t,_ in samples.most_common()]:
         if t in refs:continue
         if len(resident)>=168:continue

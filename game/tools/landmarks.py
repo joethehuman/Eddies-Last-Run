@@ -1,141 +1,149 @@
-"""Place the indexed roadside paintings in the road camera; letter their signs at native size."""
+"""Project the approved indexed lot art without re-drawing any building."""
 from functools import lru_cache
 from pathlib import Path
-
 from PIL import Image, ImageDraw
 from forest_hills_art import FONT, lettering
+from build_roadside import LOTS, source
 from road_geometry import HORIZON, FOCAL, HEIGHT
 
-# Atlas cels face the incoming runner, with the nearest edge of the lot at left.
-# Bounds also define the contact point at the base of each painting.
-CELS = {
-    "tower":   (0, 0, (13, 0, 81, 70)),
-    "school":  (1, 0, (0, 8, 96, 70)),
-    "lab":     (2, 0, (0, 2, 96, 71)),
-    "welcome": (3, 0, (5, 16, 80, 69)),
-    "house":   (0, 1, (0, 12, 92, 70)),
-    "trailer": (1, 1, (0, 19, 92, 67)),
-    "ranch":   (2, 1, (0, 24, 95, 70)),
+# These tight source-cell cuts contain only the actual letter pixels and their
+# plain backplate. Mirrored buildings keep the authored type left-to-right.
+LETTER_BOX={
+    "tower":(13,20,43,27), "school":(14,11,32,18),
+    "lab":(5,34,22,39), "welcome":(9,13,65,31),
 }
-# Sign face, paint, and typesettings from most descriptive to most compact.
-# Coordinates are native atlas-cell pixels, before the lot is positioned or flipped.
-SIGNS = {
-    "tower": ((22, 20, 69, 28), 8, 11, (("HAWKINS",), ("H",))),
-    "school": ((7, 27, 55, 44), 25, 27,
-               (("HAWKINS", "MIDDLE SCHOOL"), ("HAWKINS", "MIDDLE", "SCHOOL"),
-                ("MIDDLE", "SCHOOL"), ("SCHOOL",))),
-    "lab": ((4, 51, 50, 64), 8, 11,
-            (("HAWKINS LAB",), ("HAWKINS", "LAB"), ("LAB",))),
-    "welcome": ((12, 26, 73, 47), 25, 27,
-                (("WELCOME TO", "HAWKINS"), ("WELCOME", "TO HAWKINS"),
-                 ("WELCOME", "TO", "HAWKINS"), ("HAWKINS",))),
+# Keep the lettering legible instead of nearest-neighbor shrinking the small
+# bitmap font. Nothing may be inked outside the projected existing plate.
+SIGN_TYPE={
+    "tower":(8,11,(("HAWKINS",),("H",))),
+    "school":(24,27,(("HMS",),)),
+    "lab":(9,11,(("LAB",),)),
+    "welcome":(25,27,(("WELCOME TO","HAWKINS"),("HAWKINS",))),
 }
-# Each street is painted from back to front. Depths are shared with the pavement,
-# so the feet of the buildings move towards the screen edges as the runner passes.
-LOTS = (
-    (("house", -1, 3.7, .95, 3.45), ("tower", 1, 1.42, .45, 3.45),
-     ("welcome", -1, 1.24, .00, 4.35)),
-    (("ranch", 1, 2.7, .85, 3.30), ("trailer", 1, 1.52, .25, 3.12),
-     ("school", -1, 1.13, .00, 4.70)),
-    (("trailer", -1, 3.25, .72, 3.0), ("house", -1, 1.48, .20, 3.25),
-     ("lab", 1, 1.20, .00, 4.00)),
-    (("ranch", -1, 3.80, 1.00, 3.15), ("house", 1, 1.34, .49, 3.65),
-     ("trailer", -1, 1.29, .00, 3.95)),
+
+# The tower's 3×5 capitals are the same narrow shapes used in the master.
+# Narrow I saves two whole pixels rather than scaling away consecutive columns.
+TOWER_FONT={
+    "H":("101","101","111","101","101"), "A":("010","101","111","101","101"),
+    "W":("101","101","111","111","101"), "K":("101","101","110","101","101"),
+    "I":("1","1","1","1","1"), "N":("101","111","111","111","101"),
+    "S":("111","100","111","001","111"),
+}
+
+def measure(line, font):
+    return sum(len(font[c][0])+1 for c in line)-1
+
+def draw_tower_line(draw, x,y,line,ink):
+    for ch in line:
+        glyph=TOWER_FONT[ch]
+        for j,row in enumerate(glyph):
+            for i,mark in enumerate(row):
+                if mark=="1":
+                    draw.point((x+i,y+j),fill=ink)
+        x+=len(glyph[0])+1
+
+def sign_pose(im,box,name,out_size):
+    w,h=out_size
+    l,t,r,b=box
+    paper,ink,options=SIGN_TYPE[name]
+    subject=im.copy()
+    subject.paste(paper,box)
+    shot=subject.resize(out_size,Image.Resampling.NEAREST)
+    # Derive the true projected pixel coverage of the plate, including rounded
+    # edges from the exact nearest-neighbor operation used by the road camera.
+    mark=Image.new("L",im.size)
+    mark.paste(255,box)
+    bounds=mark.resize(out_size,Image.Resampling.NEAREST).getbbox()
+    if not bounds:
+        return shot,None
+    l,t,r,b=bounds
+    width,height=r-l,b-t
+    draw=ImageDraw.Draw(shot)
+    font=TOWER_FONT if name=="tower" else FONT
+    chosen=None
+    for lines in options:
+        for scales in ([(1,2),(1,1)] if len(lines)==2 else [(2,),(1,)]):
+            if name!="welcome" and scales[0]==2:
+                continue
+            line_gap=1
+            used=sum(5*k for k in scales)+line_gap*(len(lines)-1)
+            if used<=height and max(measure(line,font)*k for line,k in zip(lines,scales))<=width:
+                chosen=(lines,scales,used)
+                break
+        if chosen:
+            break
+    if chosen:
+        lines,scales,used=chosen
+        yy=t+(height-used)//2
+        for line,k in zip(lines,scales):
+            xx=l+(width-measure(line,font)*k)//2
+            if name=="tower":
+                draw_tower_line(draw,xx,yy,line,ink)
+            else:
+                lettering(draw,xx,yy,line,ink,k,spacing=k)
+            yy+=5*k+1
+    elif width>=6 and height>=2:
+        if name=="welcome":
+            draw.line((l+width//4,t+height//3,r-width//4-1,t+height//3),fill=ink)
+            draw.line((l+1,b-1,r-2,b-1),fill=ink)
+        else:
+            draw.line((l+width//4,t+height//2,r-width//4-1,t+height//2),fill=ink)
+    return shot,bounds
+
+STREETS=(
+    (("house",-1,3.7,.95,3.65),("tower",1,1.26,.45,4.15),
+     ("welcome",-1,1.24,.00,4.05)),
+    (("ranch",1,2.7,.85,3.7),("trailer",1,1.52,.25,3.55),
+     ("school",-1,1.13,.00,4.9)),
+    (("trailer",-1,3.25,.72,3.5),("house",-1,1.48,.20,4.2),
+     ("lab",1,1.20,.00,4.3)),
+    (("ranch",-1,3.80,1.00,3.7),("house",1,1.34,.49,4.4),
+     ("warm_trailer",-1,1.29,.00,4.45)),
 )
 
-
 @lru_cache(None)
-def art(name, opening):
-    col, row, (l, t, r, b) = CELS[name]
-    with Image.open(Path(__file__).resolve().parents[1] / "art/roadside.png") as atlas:
-        if atlas.mode != "P" or atlas.info.get("transparency") != 0 or atlas.size != (384, 144):
-            raise ValueError("Export the 384×144 indexed roadside atlas with color zero transparent")
-        cel=atlas.crop((96*col+l, 72*row+t, 96*col+r, 72*row+b))
-        if opening:
-            # The tower street shares its second architecture palette with
-            # the town sign. Use the cool masonry ramp for the cottage behind it.
-            cel=cel.point([i-8 if 32<=i<36 else i-16 if 24<=i<28 else i for i in range(256)])
-        return cel
-
-
-def letters(line):
-    return sum(len(FONT[c][0])+1 for c in line)-1
-
-
-def sign(image, name, box, side):
-    bounds, paper, ink, settings = SIGNS[name]
-    cel_left, cel_top, cel_right, cel_bottom = CELS[name][2]
-    x, y, width, height = box
-    u0, v0, u1, v1 = bounds
-    scale_x = width / (cel_right-cel_left)
-    scale_y = height / (cel_bottom-cel_top)
-    start, end = round((u0-cel_left)*scale_x), round((u1-cel_left)*scale_x)
-    left, right = (x+start, x+end) if side>0 else (x+width-end, x+width-start)
-    top, bottom = y+round((v0-cel_top)*scale_y), y+round((v1-cel_top)*scale_y)
-    if right<=0 or left>=160 or right<=left or bottom<=top:
-        return
-    inset=1 if right-left<45 else 2
-    visible_left,visible_right=max(0,left)+inset,min(160,right)-inset
-    available=visible_right-visible_left
-    fits=[lines for lines in settings if max(map(letters,lines))<=right-left-2*inset
-          and 6*len(lines)-1<=bottom-top]
-    d=ImageDraw.Draw(image)
-    d.rectangle((left,top,right-1,bottom-1),fill=paper)
-    if not fits:
-        # Below five pixels of type height, suggest the two lines of enamel
-        # lettering without scaling a reversed or incomplete word.
-        if right-left>=6 and bottom-top>=2:
-            mid=(left+right)//2
-            third=max(1,(right-left)//5)
-            line_y=(top+bottom)//2
-            d.line((mid-third,line_y-1,mid,line_y-1),fill=ink)
-            d.line((mid+2,line_y-1,mid+third,line_y-1),fill=ink)
-            if bottom-top>3:
-                d.line((mid-third+1,line_y+1,mid+third-1,line_y+1),fill=ink)
-        return
-    # Keep the full name once it resolves. When the sign leaves the viewport
-    # its last letters pass the edge along with the sign, instead of blinking off.
-    spelled="".join(fits[0]).replace(" ","")
-    full=[lines for lines in fits if "".join(lines).replace(" ","")==spelled]
-    lines=next((lines for lines in full if max(map(letters,lines))<=available),full[0])
-    widest=max(map(letters,lines))
-    scale=2 if 2*widest+4<=available and (6*len(lines)-1)*2+2<=bottom-top else 1
-    group=widest*scale
-    center=(left+right)//2
-    # Align toward the roadward end as the opposite end passes the frame.
+def art(name, opening, side):
+    file,x,y,_=LOTS[name]
+    w,h=source(file).size
+    with Image.open(Path(__file__).resolve().parents[1]/"art"/"roadside.png") as atlas:
+        assert atlas.size==(384,144) and atlas.info.get("transparency")==0 and atlas.mode=="P"
+        im=atlas.crop((x,y,x+w,y+h))
+    # In the opening, slot 6 is reserved for the welcome sign. Map its own
+    # explicit green inks there and use the purple ramp for the distant house.
+    if opening:
+        im=im.point([i-8 if 32<=i<36 else i-16 if 24<=i<28 else i for i in range(256)])
+    box=LETTER_BOX.get(name)
     if side<0:
-        center=min(right-inset-(group+1)//2, max(center,visible_left+group//2))
-    else:
-        center=max(left+inset+group//2, min(center,visible_right-(group+1)//2))
-    sy=top+(bottom-top-(6*len(lines)-1)*scale)//2
-    text_top=sy
-    for line in lines:
-        sx=center-letters(line)*scale//2
-        lettering(d,sx,sy,line,ink,scale,spacing=scale)
-        sy+=6*scale
-    return center-group//2,text_top,center+(group+1)//2,sy-scale
-
+        before=im
+        im=before.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        if box:
+            a,b,c,d=box
+            im.paste(before.crop((a,b,c,d)),(w-c,b))
+            box=(w-c,b,w-a,d)
+    return im,box
 
 def draw_landmark(image, kind, progress):
-    signs=[]
-    for name,side,setback,z,native_depth in LOTS[kind]:
+    protected=[]
+    for name,side,setback,z,scale_at in STREETS[kind]:
         distance=10.6-progress*(10.8/180)+z
         if distance<=.45:
             continue
         inner=round(80+side*setback*FOCAL/distance)
-        if inner<0 or inner>=160:
+        if not 0<=inner<160:
             continue
-        source=art(name,kind==0)
-        scale=native_depth/distance
-        w,h=round(source.width*scale),round(source.height*scale)
+        subject,box=art(name,kind==0,side)
+        scale=scale_at/distance
+        w,h=max(1,round(subject.width*scale)),max(1,round(subject.height*scale))
         x=inner if side>0 else inner-w
         y=round(HORIZON+HEIGHT*FOCAL/distance)-h
-        sprite=source.resize((w,h),Image.Resampling.NEAREST)
-        if side<0:
-            sprite=sprite.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-        image.paste(sprite,(x,y),sprite.point(lambda n: 255 if n else 0, mode="L"))
-        if name in SIGNS:
-            bounds=sign(image,name,(x,y,w,h),side)
+        # This is the existing perspective projection, not an art conversion.
+        # Every frame samples only whole indexed source pixels.
+        if box:
+            pose,bounds=sign_pose(subject,box,name,(w,h))
             if bounds:
-                signs.append(bounds)
-    return signs
+                l,t,r,b=bounds
+                protected.append((x+l,y+t,x+r,y+b))
+        else:
+            pose=subject.resize((w,h),Image.Resampling.NEAREST)
+        image.paste(pose,(x,y),pose.point([0]+[255]*255,mode="L"))
+    return protected

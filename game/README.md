@@ -32,7 +32,7 @@ This GBDK 4.5.0 project is a separate copy of **Eddie's Last Run - Endless**. Th
 
 - **src/game.c** handles steering, jumping, ducking, pursuit and scoring. **src/route.c** lays out the streets and bat formations.
 - **tools/build_road.py** and **tools/road_geometry.py** draw the missing pavement, vine arches, grounded roots and moving street.
-- **art/roadside.aseprite** has one layer per building or sign. Export **art/roadside.png** as a 384×144 indexed sheet with color zero transparent. **tools/landmarks.py** positions each 96×72 cel along the road and sets the sign lettering upright in screen pixels at each distance. The road packer keeps lettering tiles exact and shares the remaining tiles between the buildings and the pavement.
+- **art/roadside/** contains the twelve indexed Aseprite masters and their same-size PNGs. **tools/build_roadside.py** packs the approved pixels into **art/roadside.png** and **art/distant-roadside.png** without resampling. **tools/landmarks.py** projects each building into the road and keeps lettering upright and places it at whole-pixel sizes inside each sign. The road packer protects the letter tiles and shares the remaining tile slots between buildings and pavement.
 - **art/small-sprites.aseprite** contains separately layered pursuers, incoming demobats, cassettes and shadows. **tools/build_art.py** packs the indexed PNG export into CGB sprite tiles and generates the native type.
 - **tools/forest_hills_art.py** draws Eddie's poses at native resolution. **art/sprite-studies.png** shows the packed poses, mirrored banks and every small-sprite size.
 - **art/title-merged.aseprite** is the editable, one-layer trailer scene. Its indexed PNG export is **art/title-scene.png**. **tools/cover.py** adds the logo, menu and score glyphs. **tools/title_hardware.py** uses the palette and sprite assignments in **art/title-layout.json** to reproduce the illustration at native GBC color depth. The title selects background map rows and updates two palettes between scanlines. The sprite mask export is **art/title-overlays.png**.
@@ -72,3 +72,5 @@ Unofficial Stranger Things fan game. Eddie Munson, the Upside Down, the demobats
 The GBDK runtime notice is in **credits/GBDK-runtime.txt**.
 
 The current memorial uses the color study in `art/memorial-color-study.png`, native retouching, and three individually drawn bat poses. The previous portrait is credited in `credits/Portrait.txt`. To redraw the memorial, run `tools/paint_memorial_portrait.py`, `tools/paint_memorial_scene.py`, then `tools/build_panels.py` with Python and Pillow.
+
+Roadside editing: save each indexed Aseprite cel and export its same-size PNG with transparent index zero and up to four authored inks. The road build regenerates both atlases from these exports. The existing road camera projects copies for distance; retain the native master and do not repaint a packed frame.

@@ -2,6 +2,6 @@
 static const palette_color_t road_colors[] = {3105,5189,7309,8399,3105,6276,9449,13746,10503,2049,9430,15007,4161,6283,9429,11614,4162,8389,10503,20115,4162,6277,8396,11603,4162,8426,11699,18303,4161,9446,24273,28637};
 static const palette_color_t notice_alert_color = 13791;
 static const palette_color_t vine_colors[] = {10503,4163,10512,15931};
-static const palette_color_t building_colors[] = {4194,9477,16875,25397};
-static const palette_color_t brick_colors[] = {4163,8428,11701,19262};
-static const palette_color_t welcome_colors[] = {5250,8484,15948,21375};
+static const palette_color_t building_colors[] = {4162,8392,14703,20055};
+static const palette_color_t brick_colors[] = {4163,8394,12657,18008};
+static const palette_color_t welcome_colors[] = {4194,8484,16940,22397};
