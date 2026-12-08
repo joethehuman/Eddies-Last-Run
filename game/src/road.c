@@ -50,6 +50,11 @@ static const palette_color_t *roadside_colors(uint16_t frame) {
     return frame < ROAD_LANDMARK+LANDMARK_FRAMES ? welcome_colors : brick_colors;
 }
 
+static const palette_color_t *road_edge_colors(uint16_t frame) {
+    if (frame >= ROAD_LANDMARK) return building_colors;
+    return uses_vine_palette(frame) ? vine_curb_colors : road_colors+8;
+}
+
 // Only sky palette 0 changes. The HUD, road, characters and hazard palettes
 // keep their ordinary values through the strike and its two-stage decay.
 static const palette_color_t storm_sky[4][4] = {
@@ -76,9 +81,9 @@ void road_present(void) BANKED {
         VBK_REG = 1;
         dma(target,MAP_SIZE);
         buffer -= MAP_SIZE;
-        if ((visible >= ROAD_LANDMARK) != (view >= ROAD_LANDMARK)) {
-            set_bkg_palette(2,1,view >= ROAD_LANDMARK ? building_colors : road_colors+8);
-        }
+        const palette_color_t *next_edge = road_edge_colors(view);
+        if (road_edge_colors(visible) != next_edge)
+            set_bkg_palette(2,1,next_edge);
         if (roadside_colors(visible) != next_roadside)
             set_bkg_palette(6,1,next_roadside);
         if (visible_hud_alert != hud_alert) {

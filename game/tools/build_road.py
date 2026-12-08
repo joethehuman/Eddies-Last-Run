@@ -27,13 +27,16 @@ PARTIAL_DISTANCES = (*range(FAR,60,-12), *range(60,20,-6), *range(20,NEAR-1,-4))
 # the left-side geometry and mirror its tilemap.
 LANE_BOUNDS = {1:(-1.10,-.25), 2:(-.23,.23), 3:(-1.10,.23)}
 RIFT = (GROUND[2], *rift_inks()[1])
-VINE = (GROUND[2], *vine_inks()[1])
+# Retain the base inks around the native vine strokes. Road tiles with
+# pale paint get a separate palette; the verge keeps its original palette.
+VINE = (GROUND[2], GROUND[1], *vine_inks()[1][1:])
+VINE_CURB = (GROUND[2], GROUND[0], GROUND[3], vine_inks()[1][1])
 TEXT = ((15, 18, 34), (51, 62, 79), (143, 176, 188), (235, 242, 218))
 NOTICE = (TEXT[0], (88, 37, 54), (170, 55, 75), (244, 80, 88))
 NOTICE_ALERT = (255, 117, 109)
 
 
-def draw_hazard(ground, attrs, kind, ahead, lanes=7, length=1):
+def draw_hazard(ground, attrs, kind, ahead, lanes=7, length=1, protected=None):
     depth = FOOT_Z + ahead * WORLD_PER_DISTANCE
     mask = Image.new("L", ground.size)
 
@@ -57,28 +60,41 @@ def draw_hazard(ground, attrs, kind, ahead, lanes=7, length=1):
             if not mask.crop((x0, y0, x0+8, y0+8)).getbbox():
                 continue
             idx = ty*20+tx
-            attrs[idx] = 2 if kind == "rift" else 6
+            if protected is not None:
+                protected.add(idx)
+            if kind == "rift":
+                attrs[idx] = 2
+                backdrop, strand = (1,1,0,2), (0,1,2,3)
+            elif attrs[idx] == 5:
+                # Match existing roots at the two joins. All untouched verge
+                # pixels keep their exact original index and palette.
+                backdrop, strand = (0,1,2,3), (0,0,2,3)
+            elif any(ground.getpixel((x,y)) == 3 and not mask.getpixel((x,y))
+                     for y in range(y0,y0+8) for x in range(x0,x0+8)):
+                attrs[idx] = 2
+                backdrop, strand = (1,0,0,2), (0,1,3,3)
+            else:
+                attrs[idx] = 6
+                backdrop, strand = (1,1,0,0), (0,1,2,3)
             for y in range(y0, y0+8):
                 for x in range(x0, x0+8):
                     ink = mask.getpixel((x, y))
-                    original = ground.getpixel((x, y))
-                    if attrs[idx] == 6 and original == 3 and not ink:
-                        # Keep a dim curb underneath the root's four-color tile.
-                        original = 2
-                    result.putpixel((x,y), ink or (1,1,0,2)[original])
+                    result.putpixel((x,y), strand[ink] if ink else backdrop[ground.getpixel((x,y))])
     return result, attrs
 
 
-def packed_frame(image, attrs, mirror):
+def packed_frame(image, attrs, mirror, protected=frozenset()):
     tiles, lookup = [], {}
     ids, marked = [0]*220, [0]*220
     # Keep rift lips and the road in full fidelity. Any overflow is confined
     # to less distinct ground textures on the shoulders.
-    for i in sorted(range(220),key=lambda i: {2:0,6:0,4:1,5:2}[attrs[i]]):
+    for i in sorted(range(220),key=lambda i: -1 if i in protected else {2:0,6:0,4:1,5:2}[attrs[i]]):
         y,x=divmod(i,20)
         pixels=tile(image,x*8,y*8)
         if pixels not in lookup:
             if len(tiles)>=144:
+                if i in protected:
+                    raise ValueError("Authored obstacle tiles exceed the moving tile page")
                 needle=int.from_bytes(pixels,"big")
                 pixels=min(lookup,key=lambda k:(int.from_bytes(k,"big")^needle).bit_count())
             else:
@@ -293,6 +309,8 @@ def build():
         f"static const palette_color_t notice_alert_color = {cgb_color(NOTICE_ALERT)};\n"
         "static const palette_color_t vine_colors[] = {" +
         ",".join(str(cgb_color(p)) for p in VINE) + "};\n" +
+        "static const palette_color_t vine_curb_colors[] = {" +
+        ",".join(str(cgb_color(p)) for p in VINE_CURB) + "};\n" +
         "static const palette_color_t building_colors[] = {" +
         ",".join(str(cgb_color(p)) for p in BUILDING) + "};\n" +
         "static const palette_color_t brick_colors[] = {" +
@@ -311,7 +329,9 @@ def build():
     for kind in ("rift", "vine", "creeper"):
         for d in range(FAR, NEAR-1, -STEP):
             ground, attrs = straight[((-d)%36)//3]
-            views.append((kind, *packed_frame(*draw_hazard(ground, attrs, kind, d), False)))
+            protected = set() if kind != "rift" else None
+            painted, colors = draw_hazard(ground, attrs, kind, d, protected=protected)
+            views.append((kind, *packed_frame(painted, colors, False, protected or frozenset())))
     for length in (1,2,3):
         for lanes in (1,2,3):
             for d in PARTIAL_DISTANCES:
@@ -321,8 +341,9 @@ def build():
     for kind in ("vine","creeper"):
         for d in PARTIAL_DISTANCES:
             ground,attrs=straight[((-d)%36)//3]
-            img,colors=draw_hazard(ground,attrs,kind,d,3)
-            views.append(("partial_vine",*packed_frame(img,colors,True)))
+            protected = set()
+            img,colors=draw_hazard(ground,attrs,kind,d,3,protected=protected)
+            views.append(("partial_vine",*packed_frame(img,colors,True,protected)))
     lot_palettes = palettes.copy()
     lot_palettes[8:12] = BUILDING
     # Match the surrounding skyline at the three fixed opening encounters.
