@@ -1,6 +1,6 @@
 """Forest Hills road. Bake the view through a real right-angle junction onto CGB tiles."""
 from pathlib import Path
-from math import sin, cos, pi, hypot
+from math import sin, cos, pi, hypot, nextafter
 from bisect import bisect_left
 from functools import lru_cache
 from PIL import Image, ImageDraw
@@ -55,10 +55,11 @@ def road_frame(kind, step, entry=None):
         angle = t*pi/2
         cx,cz = bank_path(entry)[0][step]
     ca,sa=cos(angle),sin(angle)
+    near_plane = .12
     def project(x,z,height=0):
         dx,dz=x-cx,z-cz
         d=-dx*sa+dz*ca
-        if d<.12:return None
+        if d<near_plane:return None
         return (round(80+FOCAL*(dx*ca+dz*sa)/d),round(HORIZON+FOCAL*(HEIGHT-height)/d)-56)
     def inside(x,z):
         if kind=='straight': return abs(x)<=1
@@ -307,6 +308,12 @@ def road_frame(kind, step, entry=None):
             segment((x,front,0),(x,front,.79),2)
         bounds=(-.68,.39,1.36,1.03)
         l,b,r,t=bounds
+        # As the camera banks left, the right edge crosses the near plane
+        # before the left edge has cleared the LCD. Clip the board in world
+        # space so the original face and arrow continue past the screen edge.
+        if sa > 0 and project(l,front) and project(r,front) is None:
+            plane_x = cx + ((front-cz)*ca - near_plane) / sa
+            r = nextafter(plane_x, l)
         corners=[project(x,front,h) for x,h in ((l,b),(r,b),(r,t),(l,t))]
         if all(p is not None for p in corners):
             sign_draw.polygon(corners,fill=1)

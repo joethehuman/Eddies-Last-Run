@@ -493,7 +493,7 @@ static const RoadFrame frames[] = {
     {BANK(forest_road_14), forest_road_14+7936, 2016},
     {BANK(forest_road_15), forest_road_15+0, 2064},
     {BANK(forest_road_15), forest_road_15+4176, 2096},
-    {BANK(forest_road_15), forest_road_15+8384, 1936},
+    {BANK(forest_road_15), forest_road_15+8384, 2064},
     {BANK(forest_road_16), forest_road_16+0, 1936},
     {BANK(forest_road_16), forest_road_16+4048, 2016},
     {BANK(forest_road_16), forest_road_16+8176, 2048},
