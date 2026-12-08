@@ -278,6 +278,7 @@ def road_frame(kind, step, entry=None):
         segment((x-.055,z,.25),(x-.055,z,.34),0)
         segment((x+.10,z,.29),(x+.10,z,.43),3)
         segment((x+.10,z,.43),(x+.16,z,.43),3)
+    clipped_board = False
     if kind=='straight':
         for z in reversed([2.4*i for i in range(-1,16)]):
             bollard(-1.23,z)
@@ -311,7 +312,8 @@ def road_frame(kind, step, entry=None):
         # As the camera banks left, the right edge crosses the near plane
         # before the left edge has cleared the LCD. Clip the board in world
         # space so the original face and arrow continue past the screen edge.
-        if sa > 0 and project(l,front) and project(r,front) is None:
+        clipped_board = sa > 0 and project(l,front) is not None and project(r,front) is None
+        if clipped_board:
             plane_x = cx + ((front-cz)*ca - near_plane) / sa
             r = nextafter(plane_x, l)
         corners=[project(x,front,h) for x,h in ((l,b),(r,b),(r,t),(l,t))]
@@ -331,6 +333,18 @@ def road_frame(kind, step, entry=None):
             turf=5 if zones.crop(box).histogram()[1]==64 else 4
             if not sign.crop(box).getbbox():
                 attrs.append(turf)
+                continue
+            if clipped_board and turf == 5 and any(
+                    not sign_mask[col,row] and px[col,row] >= 2
+                    for row in range(y,y+8) for col in range(x,x+8)):
+                # At the near-plane exit two edge tiles share bright verge
+                # texture. Keep the original turf inks outside the board and
+                # pick up their brightest highlight along the board's rim.
+                attrs.append(turf)
+                for row in range(y,y+8):
+                    for col in range(x,x+8):
+                        if sign_mask[col,row] and px[col,row] == 2:
+                            px[col,row] = 3
                 continue
             attrs.append(6)
             # CGB palettes are shared by all 64 pixels in a tile. Amber
