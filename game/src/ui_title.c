@@ -66,13 +66,13 @@ void ui_title(uint32_t best) BANKED {
 
     screen_off();
     LCDC_REG |= LCDCF_BG8000;
-    set_bkg_data(0,TITLE_BANK0_TILES,title_tiles_bank0);
+    ui_upload_tiles(0,TITLE_BANK0_TILES,title_tiles_bank0);
     load_title_map(title_map);
     set_bkg_tiles(8,17,8,1,score_tiles);
     VBK_REG = 1;
-    set_bkg_data(0,TITLE_BANK1_TILES,title_tiles_bank1);
+    ui_upload_tiles(0,TITLE_BANK1_TILES,title_tiles_bank1);
     load_title_map(title_attrs);
-    set_sprite_data(TITLE_OBJ_FIRST_TILE,TITLE_OBJ_TILE_COUNT,title_obj_tiles);
+    ui_upload_tiles(TITLE_OBJ_FIRST_TILE,TITLE_OBJ_TILE_COUNT,title_obj_tiles);
     VBK_REG = 0;
     set_sprite_palette(0,8,title_obj_colors);
     SPRITES_8x16;

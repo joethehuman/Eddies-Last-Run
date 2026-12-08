@@ -35,6 +35,27 @@ void score_digits(char *out, uint32_t value) {
     }
 }
 
+// General-purpose DMA requires aligned source and destination blocks. Panel
+// art can start anywhere in ROM, so stage a group of tiles in aligned WRAM.
+void ui_upload_tiles(uint8_t first,uint8_t count,const uint8_t *source) {
+    static uint8_t storage[256u+15u];
+    uint8_t *block=(uint8_t *)(((uint16_t)storage+15u)&0xfff0u);
+    uint16_t dest=0x8000u+(uint16_t)first*16u;
+    while (count) {
+        uint8_t tiles=count>16u ? 16u : count;
+        uint16_t size=(uint16_t)tiles*16u;
+        memcpy(block,source,size);
+        HDMA1_REG=(uint16_t)block>>8;
+        HDMA2_REG=(uint8_t)(uint16_t)block;
+        HDMA3_REG=dest>>8;
+        HDMA4_REG=(uint8_t)dest;
+        HDMA5_REG=tiles-1u;
+        source+=size;
+        dest+=size;
+        count-=tiles;
+    }
+}
+
 void screen_off(void) {
     static const palette_color_t black[32]={0};
     if (LCDC_REG & LCDCF_ON) vsync();
@@ -48,7 +69,7 @@ void screen_off(void) {
 
 void ui_font(void) BANKED {
     VBK_REG = 1;
-    set_sprite_data(FONT_FIRST,FONT_COUNT,font_tiles);
+    ui_upload_tiles(FONT_FIRST,FONT_COUNT,font_tiles);
     VBK_REG = 0;
 }
 
@@ -64,7 +85,7 @@ void ui_panel_font(void) BANKED {
 void open_panel(const struct Panel *panel) {
     screen_off();
     LCDC_REG |= LCDCF_BG8000;
-    set_bkg_data(0,panel->count,panel->tiles);
+    ui_upload_tiles(0,panel->count,panel->tiles);
     set_bkg_tiles(0,0,20,18,panel->map);
     VBK_REG=1;
     set_bkg_tiles(0,0,20,18,panel->attrs);

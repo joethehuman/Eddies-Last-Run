@@ -8,6 +8,7 @@ enum Screen { TITLE, GUIDE, RUNNING, PAUSED, CAUGHT };
 enum RunEnd { END_BATS, END_TURN, END_RIFT, END_QUIT };
 
 uint8_t glyph_id(char ch);
+void ui_upload_tiles(uint8_t first,uint8_t count,const uint8_t *source);
 void screen_off(void);
 void ui_panel_font(void) BANKED;
 void ui_font(void) BANKED;

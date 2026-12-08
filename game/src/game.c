@@ -76,10 +76,10 @@ static void present_road(void) {
 }
 
 static void begin_run(void) {
-    if (!run_seed) run_seed=0x6731u;
     turn_length=road_turn_length();
-    run_seed ^= sys_time;
-    run_seed ^= (uint16_t)DIV_REG<<8;
+    uint16_t clock_bits=sys_time ^ ((uint16_t)DIV_REG<<8);
+    if (!run_seed) run_seed=0x6731u;
+    run_seed ^= clock_bits;
     route_reset(run_seed);
     run_seed=route_seed;
     score=0;

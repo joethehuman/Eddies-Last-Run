@@ -55,10 +55,10 @@ void art_restore_runner_tiles(void) BANKED {
 void art_init(void) BANKED {
     SPRITES_8x16;
     VBK_REG=0;
-    set_sprite_data(0,128,obj_tiles);
+    ui_upload_tiles(0,128,obj_tiles);
     VBK_REG=1;
-    set_sprite_data(0,(OBJ_PAIRS-64u)*2u,obj_tiles+2048);
-    set_sprite_data(124u,4u,bolt_tiles);
+    ui_upload_tiles(0,(OBJ_PAIRS-64u)*2u,obj_tiles+2048);
+    ui_upload_tiles(124u,4u,bolt_tiles);
     VBK_REG=0;
     set_sprite_palette(0,8,obj_palettes);
     bolt_bright = 0u;
