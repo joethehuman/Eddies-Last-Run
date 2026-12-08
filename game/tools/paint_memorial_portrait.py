@@ -65,7 +65,11 @@ jacket.line([(42,70),(46,67)],fill=coat[2])
 jacket.point((47,65),fill=coat[2])
 jacket.polygon([(52,65),(55,66),(59,68),(60,71),(57,71),(56,68)],fill=coat[1])
 out=tile_color(screen,families).convert('RGB')
-for tx,ty in [(3,5),(4,5),(5,5),(3,6),(4,6),(4,7)]:
+for tx,ty in [(3,5),(4,5),(3,6),(4,6),(4,7)]:
     box=(8*tx,8*ty,8*tx+8,8*ty+8)
     out.paste(tile_color(screen.crop(box),[face_inks]).convert('RGB'),box[:2])
+# The outer eye shares a tile with the curls. Use the hand-pixeled hair ramp
+# here so the lock can turn into the temple shadow against the lighter cheek.
+with Image.open(art / 'memorial-temple.png') as temple:
+    out.paste(temple.convert('RGB'), (40, 40, 48, 48))
 out.crop((3,24,61,72)).save(art/'eddie-memorial-portrait.png')
