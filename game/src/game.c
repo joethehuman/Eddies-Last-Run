@@ -64,23 +64,22 @@ static void clear_hazard(uint8_t is_turn) {
 }
 
 static void present_road(void) {
-    screen_off();
     road_hud(hud_score,"",0);
     road_init(district,turn_direction);
     art_init();
     art_eddie(80+offset,ROAD_FEET,0,ART_RUN,0);
-    SHOW_SPRITES;
-    DISPLAY_ON;
+    road_reveal();
     screen = RUNNING;
     hud_delay = 0;
     hud_notice = 0;
 }
 
 static void begin_run(void) {
-    if (!run_seed) run_seed=0x6731u;
     turn_length=road_turn_length();
-    run_seed ^= sys_time;
-    run_seed ^= (uint16_t)DIV_REG<<8;
+    uint16_t clock_bits=sys_time ^ ((uint16_t)DIV_REG<<8);
+    if (!run_seed) run_seed=0x6731u;
+    run_seed ^= clock_bits;
+    screen_off();
     route_reset(run_seed);
     run_seed=route_seed;
     score=0;
@@ -290,7 +289,6 @@ static void tick(uint8_t pressed) {
     sound_tick(chase ? 2u : 0u,pace);
     if (death_timer) {
         if (--death_timer == 0) {
-            road_raster_off();
             ui_results(score,best,new_record,fail_reason);
             screen=CAUGHT;
         }
@@ -509,7 +507,6 @@ static uint8_t pause_run(void) {
             pending_presses=0;
         }
         if (keys & J_SELECT) {
-            road_raster_off();
             sound_stop();
             NR51_REG=0xffu;
             register_record();

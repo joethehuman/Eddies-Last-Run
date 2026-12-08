@@ -9,6 +9,7 @@ enum Landmark { TOWER, SCHOOL, LABORATORY, HOMES };
 
 uint8_t road_turn_length(void) BANKED;
 void road_init(uint8_t district, int8_t direction) BANKED;
+void road_reveal(void) BANKED;
 void road_present(void) BANKED;
 void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
                uint8_t in_turn, uint8_t phase, const Event *hazard, int16_t ahead,

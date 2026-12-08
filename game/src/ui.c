@@ -4,6 +4,7 @@
 #include <string.h>
 #include "ui.h"
 #include "font_data.h"
+#include "road_copy.h"
 
 static const uint32_t decades[8] = {10000000ul,1000000ul,100000ul,
     10000ul,1000ul,100ul,10ul,1ul};
@@ -35,18 +36,43 @@ void score_digits(char *out, uint32_t value) {
     }
 }
 
+// General-purpose DMA requires aligned source and destination blocks. Panel
+// art can start anywhere in ROM, so stage a group of tiles in aligned WRAM.
+void ui_upload_tiles(uint8_t first,uint8_t count,const uint8_t *source) {
+    static uint8_t storage[256u+15u];
+    uint8_t *block=(uint8_t *)(((uint16_t)storage+15u)&0xfff0u);
+    uint16_t dest=0x8000u+(uint16_t)first*16u;
+    while (count) {
+        uint8_t tiles=count>16u ? 16u : count;
+        uint16_t size=(uint16_t)tiles*16u;
+        memcpy(block,source,size);
+        HDMA1_REG=(uint16_t)block>>8;
+        HDMA2_REG=(uint8_t)(uint16_t)block;
+        HDMA3_REG=dest>>8;
+        HDMA4_REG=(uint8_t)dest;
+        HDMA5_REG=0x80u | (tiles-1u);
+        while (!(HDMA5_REG & 0x80u)) {}
+        source+=size;
+        dest+=size;
+        count-=tiles;
+    }
+}
+
 void screen_off(void) {
-    DISPLAY_OFF;
+    static const palette_color_t black[32]={0};
+    if (LCDC_REG & LCDCF_ON) vsync();
+    road_raster_off();
+    set_bkg_palette(0,8,black);
     HIDE_SPRITES;
     SCX_REG = SCY_REG = 0;
     VBK_REG = 0;
-    LCDC_REG = LCDCF_BGON;
+    LCDC_REG = LCDCF_ON | LCDCF_BGON;
     for (uint8_t i = 0; i < 40u; ++i) hide_sprite(i);
 }
 
 void ui_font(void) BANKED {
     VBK_REG = 1;
-    memcpy((void *)(0x8000u + FONT_FIRST*16u), font_tiles, sizeof(font_tiles));
+    ui_upload_tiles(FONT_FIRST,FONT_COUNT,font_tiles);
     VBK_REG = 0;
 }
 
@@ -62,12 +88,12 @@ void ui_panel_font(void) BANKED {
 void open_panel(const struct Panel *panel) {
     screen_off();
     LCDC_REG |= LCDCF_BG8000;
-    set_bkg_data(0,panel->count,panel->tiles);
+    ui_upload_tiles(0,panel->count,panel->tiles);
     set_bkg_tiles(0,0,20,18,panel->map);
     VBK_REG=1;
     set_bkg_tiles(0,0,20,18,panel->attrs);
     VBK_REG=0;
-    set_bkg_palette(0,6,panel_palette);
+
 }
 void panel_numbers(uint8_t x,uint8_t y,uint32_t score,uint8_t palette) {
     char digits[8]; uint8_t ids[8];
