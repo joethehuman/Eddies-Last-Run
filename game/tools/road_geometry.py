@@ -310,7 +310,7 @@ def road_frame(kind, step, entry=None):
         corners=[project(x,front,h) for x,h in ((l,b),(r,b),(r,t),(l,t))]
         if all(p is not None for p in corners):
             sign_draw.polygon(corners,fill=1)
-            paint_turn_sign(px,sign,(ca,sa,cx,front-cz,FOCAL,HORIZON,HEIGHT),bounds)
+            paint_turn_sign(px,sign,corners)
     attrs=[]
     sign_mask=sign.load()
     neutral_inks = {

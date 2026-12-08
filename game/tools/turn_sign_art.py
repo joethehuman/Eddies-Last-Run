@@ -1,4 +1,4 @@
-"""Read the authored indexed sign cels and select one for the road camera."""
+"""Fit a hand-pixeled arrow to the visible plaque without warping its shape."""
 
 from functools import lru_cache
 from pathlib import Path
@@ -6,73 +6,85 @@ from pathlib import Path
 from PIL import Image
 
 SOURCE = Path(__file__).resolve().parents[1] / "art" / "turn-sign.png"
-# The three arrow cels are drawn individually. The camera only projects
-# their existing indexed inks; it does not use the generated reference.
-CELS = ((0, 0, 13, 5), (0, 5, 29, 14), (0, 14, 61, 33))
 INKS = ((18, 21, 33), (41, 33, 49), (112, 120, 130), (253, 200, 104))
+HEIGHTS = tuple(range(3, 26, 2))
+WIDTH = 32
 
 
 @lru_cache(maxsize=1)
-def turn_cels():
+def arrow_rows():
+    """Read authored native spans. Never sample them through the camera."""
     art = Image.open(SOURCE)
-    if art.mode != "P" or art.size != (61, 33) or art.getextrema() != (0, 3):
-        raise ValueError("Turn sign source must remain 61 × 33 and indexed")
-    palette = art.getpalette()
-    if tuple(palette[:12]) != tuple(v for ink in INKS for v in ink):
-        raise ValueError("Turn sign palette order must be dark, shadow, gray, amber")
-    return tuple(art.crop(box).load() for box in CELS)
+    if art.mode != "P" or art.size != (WIDTH, sum(HEIGHTS)):
+        raise ValueError("Turn sign source must be 32 × 168 indexed")
+    if tuple(art.getpalette()[:12]) != tuple(v for ink in INKS for v in ink):
+        raise ValueError("Turn sign source has the wrong palette")
+    cels={}
+    offset=0
+    for height in HEIGHTS:
+        rows=[]
+        for y in range(offset,offset+height):
+            xs=[x for x in range(WIDTH) if art.getpixel((x,y))==3]
+            if not xs or len(xs)!=xs[-1]-xs[0]+1:
+                raise ValueError("Arrow rows must be one unbroken span")
+            rows.append((xs[0],xs[-1]))
+        if rows!=rows[::-1] or [x for x,_ in rows] != [
+                abs(i-height//2) for i in range(height)]:
+            raise ValueError("Arrowhead must have symmetric one-pixel steps")
+        cels[height]=rows
+        offset+=height
+    return cels
 
 
-def paint_turn_sign(pixels, mask, camera, bounds):
-    """Project the hand-drawn arrow and keep the gray inline exactly one pixel."""
-    ca, sa, cx, dz, focal, horizon, eye = camera
-    left, bottom, right, top = bounds
-    # Determine detail by screen-space size, before near-plane/viewport clipping.
-    near_depth = max(.12, dz * ca - (.34-cx)*sa)
-    projected_height = focal*(top-bottom)/near_depth
-    size = 0 if projected_height < 7 else 1 if projected_height < 13 else 2
-    source = turn_cels()[size]
-    x0,y0,x1,y1 = CELS[size]
-    width,height = x1-x0,y1-y0
-    marked = mask.load()
-    x0,y0,x1,y1 = mask.getbbox() or (0,0,0,0)
-    full_border = y1-y0 >= 7 and projected_height >= 7
-
-    def uv(x,y):
-        t=(x-80)/focal
-        q=ca+t*sa
-        if abs(q)<1e-7:
-            return -1., -1.
-        dx=dz*(t*ca-sa)/q
-        depth=dz*ca-dx*sa
-        if depth < .12:
-            return -1., -1.
-        h=eye-(y+56-horizon)*depth/focal
-        return (cx+dx-left)/(right-left), (top-h)/(top-bottom)
-
-    def inside(x,y):
-        if 0<=x<160 and 0<=y<88:
-            return bool(marked[x,y])
-        u,v=uv(x,y)
-        return 0<=u<=1 and 0<=v<=1
-
+def paint_turn_sign(pixels, mask, corners):
+    """Keep the board in perspective; lay a symmetric glyph over its face."""
+    if not (box := mask.getbbox()):
+        return
+    x0,y0,x1,y1=box
+    projected_left=min(x for x,y in corners)
+    projected_right=max(x for x,y in corners)
+    span=projected_right-projected_left+1
+    margin=max(1,min(10,round(span*.11)))
+    left,right=projected_left+margin,projected_right-margin
+    middle=(y0+y1-1)//2
+    marked=mask.load()
+    border=set()
     for y in range(y0,y1):
         for x in range(x0,x1):
             if not marked[x,y]:
                 continue
-            u,v=uv(x,y)
-            col=max(0,min(width-1,int(u*width)))
-            row=max(0,min(height-1,int(v*height)))
-            # Keep a dark padded rim on the arrow at all sizes. Only the
-            # contact edge can be gray, never the inside of the plaque.
-            edge=not all(inside(x+a,y+b) for a,b in ((-1,0),(1,0),(0,-1),(0,1)))
-            # The sky layer occludes a few top pixels on the approach.
-            # Close the visible outline there once there is room for both
-            # the border and the signal; don't frame a distant one-line cue.
-            if full_border and (edge or y==0):
-                ink=2
-            elif source[col,row]==3:
-                ink=3
+            edge=any(0<=a<160 and 0<=b<88 and not marked[a,b]
+                     for a,b in ((x-1,y),(x+1,y),(x,y-1),(x,y+1)))
+            if y1-y0>=7 and (edge or y==0):
+                border.add((x,y))
+                pixels[x,y]=2
             else:
-                ink=0
-            pixels[x,y]=ink
+                pixels[x,y]=0
+    cels=arrow_rows()
+    for height in reversed(HEIGHTS):
+        # Leave comfortable padding for the silhouette. No partial height
+        # arrows while the plaque is still behind the skyline.
+        if height>max(3,round((y1-y0)*.70)) or height>y1-y0:
+            continue
+        shape=cels[height]
+        head=max(r for l,r in shape if r<WIDTH-1)
+        if right-left < head+2:
+            continue
+        for tail_trim in range(0,max(1,min(13,span//5))):
+            for shift in (0,-1,1,-2,2):
+                start=left+shift
+                end=right+shift-tail_trim
+                if start<0 or start>=160 or end-start < head+2:
+                    continue
+                for dy in (0,-1,1,-2,2,-3,3,-4,4):
+                    top=middle-height//2+dy
+                    if top<y0 or top+height>y1:
+                        continue
+                    rows=[(start+l,min(159,end if r==WIDTH-1 else start+r))
+                          for l,r in shape]
+                    if all(marked[x,top+j] and (x,top+j) not in border
+                           for j,(a,b) in enumerate(rows) for x in range(a,b+1)):
+                        for j,(a,b) in enumerate(rows):
+                            for x in range(a,b+1):
+                                pixels[x,top+j]=3
+                        return
