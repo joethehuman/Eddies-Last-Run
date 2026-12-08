@@ -161,6 +161,7 @@ const vm = new VM();
 })().catch((error) => {
   console.error(error);
   $("#status").textContent = "The cartridge could not load. Reload or download the ROM below.";
+  $("#status").hidden = false;
 });
 
 function makeWasmBuffer(module, ptr, size) {
@@ -474,6 +475,7 @@ Audio.ctx = new AudioContext();
 class Video {
   constructor(module, e, el) {
     this.module = module;
+    this.openingCard = $("#opening-card");
     // Both iPhone and Desktop Safari dont't upscale using image-rendering: pixelated
     // on webgl canvases. See https://bugs.webkit.org/show_bug.cgi?id=193895.
     // For now, default to Canvas2D.
@@ -505,6 +507,15 @@ class Video {
 
   renderTexture() {
     this.renderer.renderTextures();
+    if (this.openingCard) {
+      // Both renderers initially present solid reset frames. Keep the exact
+      // dedication in place until the ROM has drawn artwork onto the canvas.
+      const pixels = new Uint32Array(this.buffer.buffer, this.buffer.byteOffset, this.buffer.byteLength / 4);
+      if (pixels.some(pixel => pixel !== pixels[0])) {
+        this.openingCard.remove();
+        this.openingCard = null;
+      }
+    }
   }
 }
 

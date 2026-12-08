@@ -3,6 +3,7 @@
 #include <gb/gb.h>
 
 #define FONT_FIRST 78u
+#define DEDICATION_FIRST_TILE 192u
 #define SCORE_MAX 99999999ul
 enum Screen { TITLE, GUIDE, RUNNING, PAUSED, CAUGHT };
 enum RunEnd { END_BATS, END_TURN, END_RIFT, END_QUIT };
@@ -13,6 +14,8 @@ void screen_off(void);
 void ui_panel_font(void) BANKED;
 void ui_font(void) BANKED;
 void ui_dedication(void) BANKED;
+void ui_prepare_title(uint32_t best) BANKED;
+void ui_reveal_title(void) BANKED;
 void ui_title(uint32_t best) BANKED;
 void ui_title_frame(void) BANKED;
 void ui_guide(void) BANKED;

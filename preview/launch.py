@@ -1,5 +1,6 @@
 """Assemble an explicit cartridge and serve only its private player directory."""
 import argparse
+import base64
 import hashlib
 import json
 import re
@@ -24,6 +25,11 @@ rom = args.rom.read_bytes()
 digest = hashlib.sha256(rom).hexdigest()
 name = f"rom/eddies-last-run-{digest[:12]}.gbc"
 shutil.copytree(source, args.output)
+# Include the native-color dedication in the first document paint, even if
+# the ROM, emulator, or additional image requests are still waiting.
+card = base64.b64encode((source / "dedication.png").read_bytes()).decode("ascii")
+index = args.output / "index.html"
+index.write_text(index.read_text().replace('src="dedication.png"', f'src="data:image/png;base64,{card}"'))
 (args.output / "rom").mkdir()
 (args.output / name).write_bytes(rom)
 manifest = args.output / "gbstudio.json"

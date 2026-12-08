@@ -533,16 +533,22 @@ static uint8_t pause_run(void) {
 void main(void) {
     cpu_fast();
     ENABLE_OAM_DMA;
-    sound_init();
-    best=load_record();
-    first_run=1;
     ui_dedication();
-    ui_title(best);
-    screen=TITLE;
+    uint16_t opening_start=sys_time;
     disable_interrupts();
     sampled_keys=joypad();
     add_VBL(sample_controller);
     enable_interrupts();
+    sound_init();
+    best=load_record();
+    first_run=1;
+    ui_prepare_title(best);
+    while ((uint16_t)(sys_time-opening_start)<150u && !(pending_presses & (J_A|J_START))) {
+        vsync();
+    }
+    ui_reveal_title();
+    __critical { pending_presses=0; }
+    screen=TITLE;
     uint16_t last=sys_time;
     for (;;) {
         vsync();

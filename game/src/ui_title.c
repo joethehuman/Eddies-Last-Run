@@ -3,6 +3,10 @@
 #include "ui.h"
 #include "title_data.h"
 
+#if TITLE_BANK0_TILES > DEDICATION_FIRST_TILE
+#error "Title staging would overwrite the visible dedication tiles"
+#endif
+
 // Called after VBlank while the title bank is mapped. The GBC already runs
 // at double speed. Prepare each packet during drawing, then change the map
 // and upload two palettes in HBlank and the following OAM search period.
@@ -58,14 +62,12 @@ static void load_title_map(const uint8_t *rows) {
 #endif
 }
 
-void ui_title(uint32_t best) BANKED {
+void ui_prepare_title(uint32_t best) BANKED {
     char digits[8];
     uint8_t score_tiles[8];
     score_digits(digits,best);
     for (uint8_t i = 0; i < 8u; ++i) score_tiles[i] = digits[i] - '0';
 
-    screen_off();
-    LCDC_REG |= LCDCF_BG8000;
     ui_upload_tiles(0,TITLE_BANK0_TILES,title_tiles_bank0);
     load_title_map(title_map);
     set_bkg_tiles(8,17,8,1,score_tiles);
@@ -74,16 +76,28 @@ void ui_title(uint32_t best) BANKED {
     load_title_map(title_attrs);
     ui_upload_tiles(TITLE_OBJ_FIRST_TILE,TITLE_OBJ_TILE_COUNT,title_obj_tiles);
     VBK_REG = 0;
-    set_sprite_palette(0,8,title_obj_colors);
-    SPRITES_8x16;
+    // The dedication uses object palette 7 while the title is staged.
+    set_sprite_palette(0,7,title_obj_colors);
     const uint8_t *piece = title_obj_positions;
     for (uint8_t sprite = 0; sprite < TITLE_OBJ_COUNT; ++sprite, piece += 4) {
         set_sprite_tile(sprite,TITLE_OBJ_FIRST_TILE + piece[2]);
         set_sprite_prop(sprite,S_BANK | piece[3]);
         move_sprite(sprite,piece[0],piece[1]);
     }
+}
+
+void ui_reveal_title(void) BANKED {
+    ENABLE_OAM_DMA;
     vsync();
+    set_sprite_palette(7,1,title_obj_colors+28);
     set_bkg_palette(0,8,title_colors);
-    SHOW_SPRITES;
+    LCDC_REG = LCDCF_ON | LCDCF_BGON | LCDCF_BG8000 | LCDCF_OBJON | LCDCF_OBJ16;
     draw_title_lines();
+}
+
+void ui_title(uint32_t best) BANKED {
+    screen_off();
+    LCDC_REG |= LCDCF_BG8000;
+    ui_prepare_title(best);
+    ui_reveal_title();
 }
