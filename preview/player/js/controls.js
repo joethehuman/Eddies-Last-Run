@@ -19,6 +19,7 @@ class PlayerControls {
         this.set(owner, []);
         return;
       }
+      if (event.repeat && !this.owners.has(owner)) return;
       if (event.metaKey || event.ctrlKey || event.altKey ||
           event.target.isContentEditable || event.target.closest?.("input,textarea,select")) return;
       const focusedControl = event.target.closest?.("button,a");
