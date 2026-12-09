@@ -7,7 +7,7 @@ enum Encounter { TAPES = 1, TEAR, ROOT, TURN, SWOOP, CREEPER };
 enum LaneMask { LEFT_LANE = 1, CENTER_LANE = 2, RIGHT_LANE = 4, ALL_LANES = 7 };
 #define RIFT_HALF_LENGTH 4u
 #define PACE_START 296u
-#define PACE_MAX 696u
+#define PACE_MAX 736u
 #define PACE_STEP 20u
 #define PACE_INTERVAL 490u
 #define PACE_UPGRADES ((PACE_MAX-PACE_START)/PACE_STEP)

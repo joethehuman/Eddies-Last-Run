@@ -20,7 +20,7 @@ Cropped vines reach across two adjacent lanes. Rifts can fill one lane or two ad
 
 Cassette tapes add points. Clean jumps, ducks and turns raise the multiplier as high as ×5. The multiplier applies to cassettes and clean moves. New high scores are saved in battery-backed cartridge RAM.
 
-The opening follows the same order every run. The welcome sign stands across from the Hawkins water tower. Look for Hawkins Middle School before the first junction and Hawkins Lab after the turn. Bungalows, ranch houses and Forest Hills trailers line the route. After the opening, each seed generates a different sequence of hazards, cassette trails and junctions. The run continues after it reaches the 21st speed level.
+The welcome sign stands across from the Hawkins water tower. The first hazard arrives about three seconds into the run. Each group of four hazards includes one rift, one low vine, one hanging vine and one bat wave in shuffled order. Cassette trails, lane coverage and junction directions vary. Shorter rifts give Eddie time to clear both edges at the opening pace. Look for Hawkins Middle School before the first junction and Hawkins Lab after the turn. Bungalows, ranch houses and Forest Hills trailers line the route. The run continues after it reaches the 23rd speed level.
 
 ## Red Storm study
 

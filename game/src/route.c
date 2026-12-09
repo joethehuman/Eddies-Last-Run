@@ -1,7 +1,8 @@
 #pragma bank 2
 #include "route.h"
 
-static const uint16_t first_turn = 1134u;
+// At the starting pace the first hazard is announced after about one second.
+#define FIRST_HAZARD_AT 224u
 #define TAPE_LAST_DEFAULT 22u
 // Last jump_arc frame in game.c that is high enough to clear a rift.
 #define JUMP_LAST_CLEAR_FRAME 33u
@@ -9,14 +10,44 @@ Event route[ROUTE_CAPACITY];
 uint8_t route_head, route_count;
 uint16_t route_seed;
 static uint8_t tail, street_beats, prior_kind;
+static uint8_t hazard_bag[4], hazards_left;
 static uint16_t next_at;
 
 // Period-65535 Galois LFSR. The run supplies a new starting seed.
 static uint8_t random_byte(void) {
-    uint8_t low = route_seed & 1u;
-    route_seed >>= 1;
-    if (low) route_seed ^= 0xb400u;
+    // Advance a full byte between draws for spacing, lane and shape.
+    for (uint8_t i=0; i<8u; ++i) {
+        uint8_t low = route_seed & 1u;
+        route_seed >>= 1;
+        if (low) route_seed ^= 0xb400u;
+    }
     return (uint8_t)(route_seed ^ (route_seed>>8));
+}
+
+// Draw each hazard once per group of four, in a new order each time.
+static uint8_t next_hazard(void) {
+    if (!hazards_left) {
+        hazard_bag[0]=TEAR;
+        hazard_bag[1]=ROOT;
+        hazard_bag[2]=SWOOP;
+        hazard_bag[3]=CREEPER;
+        hazards_left=4u;
+        // Reserve the last slot for the previous hazard so the first draw
+        // can skip it without biasing the other three.
+        for (uint8_t i=0; i<4u; ++i) {
+            if (hazard_bag[i]==prior_kind) {
+                hazard_bag[i]=hazard_bag[3];
+                hazard_bag[3]=prior_kind;
+                break;
+            }
+        }
+    }
+    uint8_t choices=hazards_left;
+    if (choices==4u && hazard_bag[3]==prior_kind) --choices;
+    uint8_t slot=random_byte()%choices;
+    prior_kind=hazard_bag[slot];
+    hazard_bag[slot]=hazard_bag[--hazards_left];
+    return prior_kind;
 }
 
 static uint16_t pace_at(uint16_t distance, uint8_t current_level) {
@@ -76,21 +107,12 @@ Event *route_event(uint8_t index) NONBANKED {
 void route_reset(uint16_t seed) BANKED {
     route_seed = seed ? seed : 0x92d1u;
     route_head = route_count = tail = 0;
-    queue(178u,TAPES,0,0,ALL_LANES,1,0);
-    queue(378u,TEAR,NO_TAPE,0,ALL_LANES,1,0);
-    queue(614u,ROOT,NO_TAPE,0,ALL_LANES,1,0);
-    queue(826u,SWOOP,NO_TAPE,0,ALL_LANES,1,0);
-    queue(first_turn,TURN,NO_TAPE,-1,ALL_LANES,1,0);
-    queue(first_turn+384u,CREEPER,2,0,CENTER_LANE|RIGHT_LANE,1,0);
-    queue(first_turn+580u,SWOOP,1,0,ALL_LANES,1,0);
-    queue(first_turn+762u,TEAR,1,0,LEFT_LANE|CENTER_LANE,3,0);
-    next_at = first_turn+950u;
-    street_beats = 3u + (random_byte()&1u);
-    prior_kind = SWOOP;
+    next_at = FIRST_HAZARD_AT;
+    street_beats = 4u + (random_byte()&1u);
+    hazards_left = prior_kind = 0;
 }
 
 void route_update(uint16_t distance, uint8_t level) BANKED {
-    static const uint8_t hazards[] = {TEAR,ROOT,SWOOP,CREEPER};
     // Differences stay well within 32768 units, including across clock wrap.
     while (route_count && (int16_t)(route[route_head].at-distance) < -32) {
         if (++route_head == ROUTE_CAPACITY) route_head = 0;
@@ -103,11 +125,9 @@ void route_update(uint16_t distance, uint8_t level) BANKED {
             // Leave space to see the next landmark before the hazards resume.
             next_at += 380u + ((roll>>1)&31u);
             street_beats = 4u + ((roll>>6)&3u);
-            prior_kind = TURN;
             continue;
         }
-        uint8_t kind = hazards[(roll>>3)&3u];
-        if (kind==prior_kind) kind=hazards[((roll>>3)+1u)&3u];
+        uint8_t kind = next_hazard();
         uint8_t lane = roll%3u;
         if (!(roll&4u)) lane=NO_TAPE;
         uint8_t lanes = ALL_LANES;
@@ -119,7 +139,10 @@ void route_update(uint16_t distance, uint8_t level) BANKED {
             };
             uint8_t shape = random_byte();
             lanes = widths[shape%5u];
-            rift_length = 1u+(shape>>3)%3u;
+            // At the slow opening pace a three-length rift leaves too
+            // little margin to clear the far lip on the third-tape cue.
+            uint8_t lengths = pace_at(next_at,level)<PACE_START+3u*PACE_STEP ? 2u : 3u;
+            rift_length = 1u+(shape>>3)%lengths;
         } else if ((kind==CREEPER || kind==ROOT) && (roll&3u)) {
             lanes = CENTER_LANE | (roll&0x20u ? LEFT_LANE : RIGHT_LANE);
         }
@@ -133,7 +156,6 @@ void route_update(uint16_t distance, uint8_t level) BANKED {
             }
         }
         queue(next_at,kind,lane,0,lanes,rift_length,level);
-        prior_kind = kind;
         --street_beats;
         if (!street_beats) next_at += 256u + (roll&35u);
         else next_at += (level<3u ? 174u : 152u) + (random_byte()&39u);
