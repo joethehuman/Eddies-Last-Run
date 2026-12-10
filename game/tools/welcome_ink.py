@@ -7,7 +7,7 @@ from PIL import Image
 # cover the sign until line 98, then switch back before either actor appears.
 OBJ_INKS = ((24, 25, 26), (25, 26, 27))
 OBJ_SLOTS = (3, 5)
-MIXED_INKS = {3: (20, 21, 22, 24), 7: (20, 24, 25, 26)}
+MIXED_INKS = {3: (20, 21, 22, 24), 7: (21, 24, 25, 26)}
 
 
 def pack_cell(cell, base, colors, costs, accent, x, y):

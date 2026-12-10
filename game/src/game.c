@@ -246,6 +246,7 @@ static void steer(uint8_t pressed) {
             turning=0;
             district=(district+8+turn_direction)&7u;
             landmark_start=distance;
+            road_phase=road_turn_exit_phase()+arc-turn_length;
             offset=lane=0;
             return;
         }
@@ -472,6 +473,10 @@ static void draw_run(void) {
     update_hud(turn_ahead,direction);
     if (!turning && turn_ahead<=TURN_LEAD && turn_ahead>=0)
         pan_target=direction>0 ? 0u : 160u;
+    // A streaming road can carry the draw across VBlank. Keep the last full
+    // actor list on the LCD while standard OAM is being assembled.
+    uint8_t actor_page=_shadow_OAM_base;
+    if (actor_page==(uint8_t)((uint16_t)shadow_OAM>>8)) { DISABLE_OAM_DMA; }
     if (death_timer && fail_reason==END_RIFT && road_fall_ready())
         art_fall(80+offset,38u-death_timer);
     else
@@ -481,6 +486,7 @@ static void draw_run(void) {
     const Event *road_hazard=draw_events(&landmark);
     int16_t road_ahead=road_hazard ? ahead_of(road_hazard) : 0;
     art_bats(80+offset,chase || (death_timer && fail_reason!=END_RIFT),rhythm);
+    _shadow_OAM_base=actor_page;
     // Poses take up to three VBlanks to stream into the hidden map.
     int16_t preview=road_ahead-((pace>>8)+1u)*2u;
     if (preview < -20 && road_ahead >= -20) preview=-20;
@@ -490,7 +496,8 @@ static void draw_run(void) {
     if (landmark_age <= 180u)
         landmark_age += (road_phase + 36u - (uint8_t)(landmark_age % 36u)) % 36u;
     if (landmark_age > 180u) landmark=NO_LANDMARK;
-    road_draw(district,direction,turn_ahead,turning,road_phase/3u,
+    uint8_t arc_step=turning ? 1u+(uint8_t)(distance-turn_start) : 0u;
+    road_draw(district,direction,turn_ahead,arc_step,road_phase,
               road_hazard,preview,landmark,(uint8_t)landmark_age);
 }
 

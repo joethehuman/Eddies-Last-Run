@@ -1,4 +1,4 @@
-#pragma bank 2
+#pragma bank 4
 #include "route.h"
 
 // Vary the approach around the sprite build's three-second opening.
