@@ -1,7 +1,9 @@
 #pragma bank 3
 #include <gb/gb.h>
 #include <gb/cgb.h>
+#include <string.h>
 #include "art.h"
+#include "road.h"
 #include "ui.h"
 #include "road_copy.h"
 
@@ -10,6 +12,21 @@ struct art_cel { uint8_t start, count; };
 #include "sprite_data.h"
 #include "sound.h"
 #include "storm_bolt.h"
+
+struct FallPiece { uint8_t column, y, palette; };
+#include "fall_data.h"
+#define FALL_TOP (128u-41u)
+#define FALL_ROWS (144u-FALL_TOP)
+#define FALL_FIRST ((OBJ_PAIRS-64u)*2u)
+#define FALL_SLOTS (FALL_COUNT>9u ? FALL_COUNT : 9u)
+#if FALL_FIRST+2u*FALL_COUNT > FONT_FIRST
+#error "Rift fall patterns overlap the HUD"
+#endif
+static uint8_t fall_cut[sizeof(fall_columns)][FALL_ROWS];
+static uint8_t fall_storage[sizeof(fall_source)+15u], *fall_buffer;
+static OAM_item_t fall_objects[FALL_SLOTS];
+static uint8_t fall_pending, runner_slots;
+
 
 #if (OBJ_PAIRS-64u)*2u > FONT_FIRST
 #error "Sprite pairs overlap the gameplay HUD."
@@ -54,6 +71,9 @@ void art_restore_runner_tiles(void) BANKED {
 
 void art_init(void) BANKED {
     SPRITES_8x16;
+    runner_slots=9u;
+    fall_pending=0;
+    fall_buffer=(uint8_t*)(((uint16_t)fall_storage+15u)&0xfff0u);
     VBK_REG=0;
     ui_upload_tiles(0,128,obj_tiles);
     VBK_REG=1;
@@ -75,7 +95,64 @@ void art_eddie(int16_t x, uint8_t ground, uint8_t height, uint8_t pose, uint8_t 
     draw(38,2,CEL_SHADOW+(height <= 12u),x,ground+1u,0);
 }
 
-void art_roadside_begin(void) BANKED { roadside_slot = 9; }
+void art_start_fall(int16_t x, const Event *rift, int16_t ahead) BANKED {
+    uint8_t edge[32];
+    road_freeze_rift(rift,ahead,(uint8_t)(x-16),edge);
+    for (uint8_t col=0;col<sizeof(fall_columns);++col) {
+        uint8_t *cut=fall_cut[col];
+        for (uint8_t y=0;y<FALL_ROWS;++y) cut[y]=0xffu;
+        for (uint8_t j=0;j<8u;++j) {
+            uint8_t boundary=edge[fall_columns[col]+j];
+            uint8_t first=boundary>FALL_TOP ? boundary-FALL_TOP : 0u;
+            uint8_t keep=~(0x80u>>j);
+            for (uint8_t y=first;y<FALL_ROWS;++y) cut[y]&=keep;
+        }
+    }
+}
+
+void art_fall(int16_t x, uint8_t age) BANKED {
+    uint8_t drop=((uint16_t)age*(age+12u))>>5;
+    uint8_t used=0;
+    runner_slots=FALL_SLOTS;
+    for (uint8_t i=0;i<FALL_COUNT;++i) {
+        const struct FallPiece *p=&fall_pieces[i];
+        uint8_t row=p->y+drop;
+        const uint8_t *cut=fall_cut[p->column];
+        const uint8_t *src=fall_source+(uint16_t)i*32u;
+        uint8_t *dst=fall_buffer+(uint16_t)i*32u;
+        uint8_t visible=0;
+        for (uint8_t j=0;j<16u;++j,++row) {
+            uint8_t mask=row<FALL_ROWS ? cut[row] : 0u;
+            uint8_t lo=*src++ & mask, hi=*src++ & mask;
+            *dst++=lo; *dst++=hi;
+            visible|=lo|hi;
+        }
+        if (visible) {
+            OAM_item_t *piece=&fall_objects[used++];
+            piece->tile=FALL_FIRST+i*2u;
+            piece->prop=S_BANK|p->palette;
+            piece->x=x-16+fall_columns[p->column]+8;
+            piece->y=FALL_TOP+drop+p->y+16u;
+        }
+    }
+    while (used<FALL_SLOTS) fall_objects[used++].y=0;
+    fall_pending=1;
+}
+
+// The clipping loop can span a refresh. Keep the last complete pose live
+// until early VBlank can publish the new patterns and positions together.
+void art_present_fall(void) BANKED {
+    if (!fall_pending || LY_REG<144u || LY_REG>148u) return;
+    VBK_REG=1;
+    road_dma(CURRENT_BANK,fall_buffer,0x8000u+FALL_FIRST*16u,2u*FALL_COUNT-1u);
+    VBK_REG=0;
+    memcpy((void*)shadow_OAM,fall_objects,sizeof(fall_objects));
+    hide_range(38,2);
+    road_refresh_objects();
+    fall_pending=0;
+}
+
+void art_roadside_begin(void) BANKED { roadside_slot=runner_slots; }
 
 static void roadside(uint8_t cel, int16_t x, int16_t y) {
     uint8_t count = obj_cels[cel].count;

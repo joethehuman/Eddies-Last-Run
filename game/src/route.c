@@ -1,15 +1,15 @@
 #pragma bank 2
 #include "route.h"
 
-// At the starting pace the first hazard is announced after about one second.
-#define FIRST_HAZARD_AT 224u
+// Vary the approach around the sprite build's three-second opening.
+#define OPENING_MIN 205u
 #define TAPE_LAST_DEFAULT 22u
 // Last jump_arc frame in game.c that is high enough to clear a rift.
 #define JUMP_LAST_CLEAR_FRAME 33u
 Event route[ROUTE_CAPACITY];
 uint8_t route_head, route_count;
 uint16_t route_seed;
-static uint8_t tail, street_beats, prior_kind;
+static uint8_t tail, street_beats, prior_kind, free_trail;
 static uint8_t hazard_bag[4], hazards_left;
 static uint16_t next_at;
 
@@ -78,12 +78,12 @@ static void queue(uint16_t at, uint8_t kind, uint8_t lane, int8_t direction,
     ev->lanes = lanes;
     ev->rift_length = rift_length;
     ev->last_tape_ahead = TAPE_LAST_DEFAULT;
-    if (lane < NO_TAPE && (lanes & (1u<<lane))) {
+    if (kind==TAPES) ev->last_tape_ahead=0;
+    else if (lane < NO_TAPE) {
         if (kind==TEAR) ev->last_tape_ahead=rift_trail_end(at,rift_length,level);
-        else if (lanes!=ALL_LANES && (kind==ROOT || kind==CREEPER)) {
-            // Leave time to clear two lane boundaries or use the matching action.
-            uint16_t approach=pace_at(at,level);
-            ev->last_tape_ahead=(approach*24u+255u)>>8;
+        else {
+            uint8_t frames=kind==CREEPER ? 20u : 16u;
+            ev->last_tape_ahead=(pace_at(at,level)*frames+255u)>>8;
         }
     }
     ev->flags = 0;
@@ -94,7 +94,7 @@ static void queue(uint16_t at, uint8_t kind, uint8_t lane, int8_t direction,
 uint8_t tape_distance(const Event *event, uint8_t index) NONBANKED {
     uint8_t last = event->last_tape_ahead;
     if (index==2u) return last;
-    if (last<TAPE_LAST_DEFAULT) last=TAPE_LAST_DEFAULT;
+    if (event->kind!=TAPES && last<TAPE_LAST_DEFAULT) last=TAPE_LAST_DEFAULT;
     return last+(2u-index)*TAPE_SPACING;
 }
 
@@ -107,8 +107,9 @@ Event *route_event(uint8_t index) NONBANKED {
 void route_reset(uint16_t seed) BANKED {
     route_seed = seed ? seed : 0x92d1u;
     route_head = route_count = tail = 0;
-    next_at = FIRST_HAZARD_AT;
-    street_beats = 4u + (random_byte()&1u);
+    next_at = OPENING_MIN + (random_byte() & 31u);
+    street_beats = 2u + (random_byte()&1u);
+    free_trail=0;
     hazards_left = prior_kind = 0;
 }
 
@@ -122,42 +123,48 @@ void route_update(uint16_t distance, uint8_t level) BANKED {
         uint8_t roll = random_byte();
         if (!street_beats) {
             queue(next_at,TURN,NO_TAPE,roll&1u ? 1 : -1,ALL_LANES,1,level);
-            // Leave space to see the next landmark before the hazards resume.
-            next_at += 380u + ((roll>>1)&31u);
-            street_beats = 4u + ((roll>>6)&3u);
+            street_beats=2u+random_byte()%3u;
+            free_trail=(roll & 6u)==0;
+            // Finish the 33-unit bank and leave both lane changes before the first tape.
+            next_at+=(free_trail ? 144u : 199u)+(random_byte()&15u);
             continue;
         }
-        uint8_t kind = next_hazard();
-        uint8_t lane = roll%3u;
-        if (!(roll&4u)) lane=NO_TAPE;
-        uint8_t lanes = ALL_LANES;
-        uint8_t rift_length = 1u;
-        if (kind==TEAR && (roll&3u)) {
-            static const uint8_t widths[] = {
-                LEFT_LANE,CENTER_LANE,RIGHT_LANE,
-                LEFT_LANE|CENTER_LANE,CENTER_LANE|RIGHT_LANE,
-            };
-            uint8_t shape = random_byte();
-            lanes = widths[shape%5u];
-            // At the slow opening pace a three-length rift leaves too
-            // little margin to clear the far lip on the third-tape cue.
-            uint8_t lengths = pace_at(next_at,level)<PACE_START+3u*PACE_STEP ? 2u : 3u;
-            rift_length = 1u+(shape>>3)%lengths;
-        } else if ((kind==CREEPER || kind==ROOT) && (roll&3u)) {
-            lanes = CENTER_LANE | (roll&0x20u ? LEFT_LANE : RIGHT_LANE);
+        if (free_trail) {
+            queue(next_at,TAPES,roll%3u,0,0,1,level);
+            free_trail=0;
+            next_at+=192u+(random_byte()&15u);
+            continue;
         }
-        if (lanes!=ALL_LANES && (roll&0x80u)) {
-            // Put some trails in the obstructed path, including both of the
-            // two blocked lanes on a wider hazard.
-            uint8_t preferred = roll%3u;
-            for (uint8_t track=0; track<3u; ++track) {
-                lane = (preferred+track)%3u;
-                if (lanes & (1u<<lane)) break;
+        uint8_t kind=next_hazard();
+        uint8_t lanes=ALL_LANES, length=1u;
+        if (kind==TEAR || kind==CREEPER) {
+            if ((roll&3u)!=0) lanes=(roll&4u) ? LEFT_LANE|CENTER_LANE : CENTER_LANE|RIGHT_LANE;
+            if (kind==TEAR) {
+                uint8_t depths=pace_at(next_at,level)<PACE_START+3u*PACE_STEP ? 2u : 3u;
+                length=1u+random_byte()%depths;
             }
         }
-        queue(next_at,kind,lane,0,lanes,rift_length,level);
+        uint8_t lane=NO_TAPE;
+        if ((roll>>5)<5u) {
+            uint8_t choice=random_byte();
+            if (lanes==ALL_LANES) lane=choice%3u;
+            else lane=(lanes==(LEFT_LANE|CENTER_LANE) ? 0u : 1u)+(choice&1u);
+        }
+        if (lane<NO_TAPE && route_count) {
+            const Event *previous=&route[tail ? tail-1u : ROUTE_CAPACITY-1u];
+            // Protect collection after a jump and a two-lane move. Reserve the
+            // faster pace in case delaying this trail crosses a speed increase.
+            uint16_t speed=pace_at(next_at+64u,level);
+            uint8_t settle=(previous->kind==TEAR || previous->kind==CREEPER) ? 22u : 15u;
+            uint8_t lead=(speed*(kind==ROOT || kind==SWOOP ? 16u : 20u)+255u)>>8;
+            if (kind==TEAR) lead+=length*RIFT_HALF_LENGTH;
+            if (lead<TAPE_LAST_DEFAULT) lead=TAPE_LAST_DEFAULT;
+            uint16_t earliest=previous->at+((speed*settle+255u)>>8)+lead+2u*TAPE_SPACING;
+            if ((int16_t)(earliest-next_at)>0) next_at=earliest;
+        }
+        queue(next_at,kind,lane,0,lanes,length,level);
         --street_beats;
-        if (!street_beats) next_at += 256u + (roll&35u);
-        else next_at += (level<3u ? 174u : 152u) + (random_byte()&39u);
+        uint8_t gap=street_beats ? (level<3u ? 132u : 122u) : 156u;
+        next_at+=gap+(random_byte()&15u);
     }
 }

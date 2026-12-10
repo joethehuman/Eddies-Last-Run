@@ -79,9 +79,9 @@ def boundary_inks(kind, material, uncovered, counts):
     return best[1:]
 
 
-def draw_hazard(ground, attrs, kind, ahead, lanes=7, length=1, protected=None, mirror=False, accent=None):
+def hazard_mask(kind, ahead, lanes, length, mirror):
     depth = FOOT_Z + ahead * WORLD_PER_DISTANCE
-    mask = Image.new("L", ground.size)
+    mask = Image.new("L", (160, 88))
 
     def point(x, height=0, z=0):
         scale = FOCAL / max(.12, depth+z)
@@ -94,6 +94,11 @@ def draw_hazard(ground, attrs, kind, ahead, lanes=7, length=1, protected=None, m
         paint_vine(mask,point,depth,FOCAL,kind=="creeper",lanes!=7)
     if mirror:
         mask = mask.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    return mask
+
+
+def draw_hazard(ground, attrs, kind, ahead, lanes=7, length=1, protected=None, mirror=False, accent=None):
+    mask = hazard_mask(kind, ahead, lanes, length, mirror)
     box = mask.getbbox()
     if not box:
         return ground, attrs
@@ -381,6 +386,23 @@ def cgb_color(rgb):
     return (r>>3) | ((g>>3)<<5) | ((b>>3)<<10)
 
 
+def bake_rift_edges():
+    # A fall freezes one of the same 4-unit road poses used at the collision
+    # plane. The last rift pixel in each column is its foreground lip.
+    edges = bytearray()
+    for length in (1, 2, 3):
+        for lanes, mirror in ((7, False), (3, False), (3, True)):
+            for ahead in range(-12, 13, 4):
+                mask = hazard_mask("rift", ahead, lanes, length, mirror)
+                for x in range(160):
+                    box = mask.crop((x, 0, x + 1, 88)).getbbox()
+                    if not box:
+                        edges.append(128)  # Intact pavement beside a partial rift.
+                    else:
+                        edges.append(144 if box[3] == 88 else 55 + box[3])
+    bank_file("rift_near_edges", bytes(edges), 254)
+
+
 def road_bank(index):
     # Guide/pause and results occupy banks 200 and 201; title uses 255.
     return index + (5 if index < 195 else 7)
@@ -396,7 +418,7 @@ def write_views(views, filename):
         descriptors.append((label,len(banks)-1,len(banks[-1]),tiles))
         banks[-1].extend(record)
     names = [f"forest_road_{i:02}" for i in range(len(banks))]
-    if road_bank(len(banks)-1) >= min(255, json.loads((ROOT/"build.json").read_text())["romBanks"]):
+    if road_bank(len(banks)-1) >= min(254, json.loads((ROOT/"build.json").read_text())["romBanks"]):
         raise ValueError(f"Road assets require {len(banks)+5} ROM banks")
     for index, (name, data) in enumerate(zip(names, banks)):
         bank_file(name, data, road_bank(index))
@@ -412,6 +434,7 @@ def write_views(views, filename):
         out.write(f"#define TURN_ARC_LENGTH {bank_path(TURN_ENTRY)[1]}u\n")
         out.write("#define LANDMARK_STEP 3u\n#define LANDMARK_FRAMES 61u\n")
         out.write(f"#define PARTIAL_POSES {len(PARTIAL_DISTANCES)}u\n")
+        out.write(f"#define FULL_RIFT_POSES {(FAR-NEAR)//STEP+1}u\n")
         indices = [min(range(len(PARTIAL_DISTANCES)),
                        key=lambda i:abs(d-PARTIAL_DISTANCES[i]))
                    for d in range(FAR,NEAR-1,-1)]
@@ -551,6 +574,15 @@ def build():
         for name, inks in [(f"welcome_mix_{slot}", inks) for slot,inks in welcome_ink.MIXED_INKS.items()] + [
                 (f"welcome_obj_{slot}",(0,*inks)) for slot,inks in zip(welcome_ink.OBJ_SLOTS,welcome_ink.OBJ_INKS)]:
             out.write("static const palette_color_t "+name+"[] = {"+",".join(str(cgb_color(lot_palettes[i])) for i in inks)+"};\n")
+    # Extend the accepted road sheets with full-width double and triple
+    # trenches, using their actual collision length and the same native inks.
+    for length in (2, 3):
+        for d in range(FAR, NEAR - 1, -STEP):
+            ground, attrs = straight[(-d % 36) // 3]
+            protected = set()
+            img, colors = draw_hazard(ground, attrs, "rift", d, length=length, protected=protected)
+            views.append(("long_rift", *packed_frame(img, colors, False, protected, (), resident)))
+    bake_rift_edges()
     banks = write_views(views, "road_frames.h")
     print(f"{len(views)} road, bank and hazard views in {banks} ROM banks")
 

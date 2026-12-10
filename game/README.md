@@ -4,11 +4,11 @@ Run through the Upside Down, stay ahead of the demobats, and beat your best scor
 
 Open the exact candidate you built below or the approved review ROM identified by its SHA-256 in the review note. The original guitar-pick dedication, “Built for G by Dad”, appears for 2½ seconds at power-on. Press A or Start to skip it. Its editable artwork is in **art/dedication.png**.
 
-Press A on the title screen to start a run or B to open the guide. Return opens the guide on first boot, then starts a run.
+Press A or Start on the title screen to start a run. B or Select opens the guide.
 
 | Cartridge | Action | Mac launcher |
 | --- | --- | --- |
-| Left or Right | Change lanes for tapes and open pavement. Tap the indicated direction at a junction. | Left or Right arrow |
+| Left or Right | Change lanes for tapes and open pavement. Tap the indicated direction when the junction cue changes to TAP. | Left or Right arrow |
 | A | Start a run from the title screen. A or D-pad Up jumps rifts and vines during a run. | A or Up arrow during a run |
 | B or Down | Open the guide with B on the title screen. Duck oncoming demobats and hanging vines during a run. | S or Down arrow |
 | Start | Start, pause, resume, or retry. | Return |
@@ -16,11 +16,11 @@ Press A on the title screen to start a run or B to open the guide. Return opens 
 
 A rift is a gap in the road. Stay airborne until both edges pass beneath Eddie. Incoming demobats swoop in waves of three, one per lane. Duck below them or below an arch of hanging vines. The demobats behind Eddie move in after he clips a hazard. Clear hazards to put space between him and the flock. Falling into a rift, missing a turn, or getting hit again while the flock is close ends the run.
 
-Cropped vines reach across two adjacent lanes. Rifts can fill one lane or two adjacent lanes, and those partial rifts can be one, two or three times the length of the full-width gap. Follow the open pavement until the far edge has passed. Some cassette trails lead toward a hazard in their own lane. When a trail leads into a rift, listen for the third pickup and jump on that cue. Cassettes are picked up near the road surface.
+Rifts and low vines block two adjacent lanes or the full street. Every hanging vine and bat wave spans all three lanes. Rifts have three possible depths. On a two-lane rift Eddie can also stay on open pavement until the far edge passes. A trail of three cassettes either leads into a hazard blocking that lane or leaves clear road after the last pickup. When a trail leads into a rift, listen for the third pickup and jump on that cue. Cassettes are picked up near the road surface.
 
 Cassette tapes add points. Clean jumps, ducks and turns raise the multiplier as high as ×5. The multiplier applies to cassettes and clean moves. New high scores are saved in battery-backed cartridge RAM.
 
-The welcome sign stands across from the Hawkins water tower. The first hazard arrives about three seconds into the run. Each group of four hazards includes one rift, one low vine, one hanging vine and one bat wave in shuffled order. Cassette trails, lane coverage and junction directions vary. Shorter rifts give Eddie time to clear both edges at the opening pace. Look for Hawkins Middle School before the first junction and Hawkins Lab after the turn. Bungalows, ranch houses and Forest Hills trailers line the route. The run continues after it reaches the 23rd speed level.
+The starting district, opening distance, first hazard and first corner vary between runs. The first hazard arrives about three seconds in. Each group of four hazards includes one rift, one low vine, one hanging vine and one bat wave in shuffled order. Cassette trails, lane coverage and junction directions vary. Shorter rifts give Eddie time to clear both edges at the opening pace. The Hawkins water tower and welcome sign, middle school, lab, and residential lots appear in different districts. Two or three hazards lead to the first junction. Later streets contain two to four hazards. A fresh steering tap in the final 34 ticks counts toward the turn, with three ticks of grace after the junction. Eddie starts at 296/256 road units per tick and gains 20/256 every 570 road units. A clean run reaches the 25th tier at 776/256 after about two minutes and continues at that speed.
 
 ## Red Storm study
 
@@ -38,6 +38,7 @@ This GBDK 4.5.0 project is a separate copy of **Eddie's Last Run - Endless**. Th
 - **art/roadside/** contains the twelve indexed Aseprite masters and their same-size PNGs. **tools/build_roadside.py** packs the approved pixels into **art/roadside.png** and **art/distant-roadside.png** without resampling. **tools/landmarks.py** projects each building into the road and keeps lettering upright and places it at whole-pixel sizes inside each sign. The road packer protects the letter tiles and shares the remaining tile slots between buildings and pavement.
 - **art/small-sprites.aseprite** contains separately layered pursuers, incoming demobats, cassettes and shadows. **tools/build_art.py** packs the indexed PNG export into CGB sprite tiles and generates the native type.
 - **art/eddie-runner.aseprite** is the editable 128×144 indexed sheet for Eddie. Export to **art/eddie-runner.png** with palette order intact and color zero transparent. Its four columns by three rows hold the straight run, left bank, and the four action poses (rise/land, jump tuck, duck/slide, stumble). **tools/runner_art.py** packs the same pixels without resampling. The GBC mirrors the left-bank cels for right banks. **art/sprite-studies.png** shows the packed runner and every small-sprite size.
+- **art/eddie-rift-fall.png** is the indexed 32×48 loss pose. The road packer derives each rift’s foreground edge from its painted shape. During the fall the renderer clips Eddie to that edge.
 - **art/rooftop/** holds the native title and strum frame, four title-bat poses, guide controls, pause cassette, memorial, record label, font and panel palettes. **tools/build_panels.py** packs them without resampling. The title alternates two background maps while its flock turns toward the guitar. The pause borrows the lower 128 tile patterns in bank zero and restores them on resume.
 - **src/sound.c** contains the four-bar score and action cues. **src/save.c** saves the record across two checksummed SRAM slots.
 
@@ -57,6 +58,8 @@ python3 preview/launch.py build/candidate/eddies-last-run.gbc "$(git rev-parse H
 ```
 
 To play that cartridge in the ModRetro plugin’s handheld frame, add `--assemble-only` to the launcher command above, then run `node preview/chromatic.mjs build/candidate/player`. Open the printed local URL in Codex. The player displays the native-color dedication during startup and hands over on the first matching emulator frame.
+
+Run `python3 game/tools/check_routes.py` with a host C compiler to check the actual route scheduler across all opening seeds and through distance wrap.
 
 Generic replay receipts measure sampled screen/input response. To verify gameplay, observe the native state move from title or guide into a run and the distance advance. For sound, capture varying PCM during a known game cue. A dedication skip or silent buffers alone do not establish either result.
 

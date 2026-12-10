@@ -226,6 +226,37 @@ def sprites():
     print(f"{len(graphics)} of 103 available sprite tile pairs")
 
 
+def fall_tiles():
+    # The loss animation masks a column at a time with the foreground lip.
+    # Keep unflipped patterns and native palette numbers for the masked copies.
+    source = Image.open(ART / "eddie-rift-fall.png")
+    runner = Image.open(ART / "eddie-runner.png")
+    if (source.mode != "P" or source.size != (32, 48) or source.info.get("transparency") != 0
+            or source.getextrema()[1] > 9 or source.getpalette()[:30] != runner.getpalette()[:30]):
+        raise ValueError("The fall pose must use the runner's native cell and palette")
+    pieces, patterns, columns = [], [], []
+    for y in range(0, source.height, 16):
+        band = source.crop((0, y, 32, y + 16))
+        for palette in range(3):
+            first = palette * 3 + 1
+            local = band.point(lambda v: v - first + 1 if first <= v < first + 3 else 0)
+            while (box := local.getbbox()):
+                x = min(box[0], 24)
+                if x not in columns:
+                    columns.append(x)
+                pieces.append((columns.index(x), y, palette))
+                patterns.extend(pack(local.crop((x, 0, x + 8, 16))))
+                local.paste(0, (x, 0, x + 8, 16))
+    with (SRC / "fall_data.h").open("w") as out:
+        out.write("/* Packed from the native rift loss pose by tools/build_art.py. */\n")
+        carray(out, "static uint8_t", "fall_columns", columns)
+        out.write("static const struct FallPiece fall_pieces[] = {\n")
+        for column, y, palette in pieces:
+            out.write(f"    {{{column},{y},{palette}}},\n")
+        out.write(f"}};\n#define FALL_COUNT {len(pieces)}u\n")
+        carray(out, "static uint8_t", "fall_source", patterns)
+
+
 def dedication():
     with Image.open(ART / "dedication.png") as image:
         if image.mode != "P" or image.size != (160, 144) or image.getextrema()[1] > 3:
@@ -264,4 +295,5 @@ def dedication():
 if __name__ == "__main__":
     font_tiles()
     sprites()
+    fall_tiles()
     dedication()
