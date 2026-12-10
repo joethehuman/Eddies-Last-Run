@@ -41,6 +41,7 @@ def bank_path(entry):
 GROUND = [(18,21,33),(43,52,67),(61,70,85),(154,165,158)]
 VERGE  = [GROUND[0],(41,33,49),(99,50,69),(157,80,90)]
 ARROW = INKS
+PAVEMENT_SIGN = (GROUND[0], GROUND[2], ARROW[2], ARROW[3])
 
 def road_frame(kind, step, entry=None):
     angle = 0
@@ -333,6 +334,24 @@ def road_frame(kind, step, entry=None):
             turf=5 if zones.crop(box).histogram()[1]==64 else 4
             if not sign.crop(box).getbbox():
                 attrs.append(turf)
+                continue
+            if turf == 4 and any(
+                    not sign_mask[col,row] and zp[col,row] == 0
+                    for row in range(y,y+8) for col in range(x,x+8)):
+                # The sign face shares the road's darkest ink. A distant
+                # sliver with no visible glyph can keep every pavement shade.
+                face = img.crop(box).histogram(mask=sign.crop(box))
+                if not face[2] and not face[3]:
+                    attrs.append(4)
+                    continue
+                # Slot 2 keeps asphalt, the plaque rim and the arrow distinct.
+                # Preserve the sign's indices and map only the background.
+                attrs.append(2)
+                pavement_inks = (0,1,1,2)
+                for row in range(y,y+8):
+                    for col in range(x,x+8):
+                        if not sign_mask[col,row]:
+                            px[col,row] = pavement_inks[px[col,row]]
                 continue
             if clipped_board and turf == 5 and any(
                     not sign_mask[col,row] and px[col,row] >= 2

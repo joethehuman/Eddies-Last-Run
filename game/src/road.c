@@ -119,6 +119,7 @@ static const palette_color_t *roadside_colors(uint16_t frame) {
 }
 
 static const palette_color_t *road_edge_colors(uint16_t frame) {
+    if (frame >= ROAD_APPROACH && frame < ROAD_RIFT) return pavement_sign_colors;
     if (frame >= ROAD_LANDMARK) return building_colors;
     return uses_vine_palette(frame) ? vine_curb_colors : road_colors+8;
 }

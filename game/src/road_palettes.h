@@ -2,6 +2,7 @@
 static const palette_color_t road_colors[] = {3105,5189,7309,8399,3105,6276,9449,13746,10503,3105,8401,13759,4161,6283,9429,11614,4162,8389,10503,20115,4162,6277,8396,11603,4162,6277,16878,14143,4161,9446,24273,28637};
 static const palette_color_t notice_alert_color = 13791;
 static const palette_color_t rift_curb_colors[] = {4162,10503,20115,8401};
+static const palette_color_t pavement_sign_colors[] = {4162,10503,16878,14143};
 static const palette_color_t vine_colors[] = {10503,4162,9424,14844};
 static const palette_color_t vine_curb_colors[] = {10503,4162,20115,9424};
 static const palette_color_t building_colors[] = {4162,8392,14703,20055};

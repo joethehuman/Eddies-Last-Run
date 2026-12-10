@@ -9,7 +9,7 @@ from PIL import Image
 
 from road_geometry import (
     ROOT, SRC, SKY, HORIZON, HEIGHT, FOCAL, FOOT_Z, WORLD_PER_DISTANCE,
-    GROUND, VERGE, ARROW, APPROACH_Z, bank_path, road_frame,
+    GROUND, VERGE, ARROW, PAVEMENT_SIGN, APPROACH_Z, bank_path, road_frame,
     tile, mirrored_tiles, pack_rows, bank_file,
 )
 from road_sky import build_sky_assets
@@ -451,6 +451,8 @@ def build():
         f"static const palette_color_t notice_alert_color = {cgb_color(NOTICE_ALERT)};\n"
         "static const palette_color_t rift_curb_colors[] = {" +
         ",".join(str(cgb_color(p)) for p in RIFT_CURB) + "};\n" +
+        "static const palette_color_t pavement_sign_colors[] = {" +
+        ",".join(str(cgb_color(p)) for p in PAVEMENT_SIGN) + "};\n" +
         "static const palette_color_t vine_colors[] = {" +
         ",".join(str(cgb_color(p)) for p in VINE) + "};\n" +
         "static const palette_color_t vine_curb_colors[] = {" +
