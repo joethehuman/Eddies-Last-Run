@@ -24,7 +24,7 @@ The starting district, opening distance, first hazard and first corner vary betw
 
 ## Red Storm study
 
-The slate asphalt, plum shoulders, fractured rift walls, water tower, and pursuing bats are native artwork. The projected junction uses a hand-pixeled turn arrow on the original fence. The illustrated title, guide, pause and results pages are packed from the PNGs in **art/rooftop**. Storm strikes follow an independent clock seeded when the run starts. The sky lights in stages and some bolts strike twice. Thunder uses the noise channel for a crack and low roll. **tools/build_bolt.py** packs the editable **art/storm-bolt.png** into two 8×16 object pairs. **src/art.c** assembles these above the treeline and **src/road.c** colors the cloud shelf.
+The slate asphalt, plum shoulders, fractured rift walls, water tower, and pursuing bats are native artwork. Reflectors follow both curbs through each junction. The hand-pixeled turn arrow stands on a single mast behind the outer fence. The illustrated title, guide, pause and results pages are packed from the PNGs in **art/rooftop**. Storm strikes follow an independent clock seeded when the run starts. The sky lights in stages and some bolts strike twice. Thunder uses the noise channel for a crack and low roll. **tools/build_bolt.py** packs the editable **art/storm-bolt.png** into two 8×16 object pairs. **src/art.c** assembles these above the treeline and **src/road.c** colors the cloud shelf.
 
 ## Editable source
 

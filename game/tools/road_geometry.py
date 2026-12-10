@@ -1,10 +1,11 @@
 """Forest Hills road. Bake the view through a real right-angle junction onto CGB tiles."""
 from functools import lru_cache
 from pathlib import Path
+from typing import NamedTuple
 from math import sin, cos, pi, nextafter
 from PIL import Image, ImageDraw
 from turn_sign_art import INKS, paint_turn_sign
-from road_surface import BEND_RADIUS, GROUND, VERGE, paint_surface
+from road_surface import BEND_RADIUS, GROUND, VERGE, REPEAT, ROAD_HALF_WIDTH, paint_surface, road_coordinates
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
@@ -12,13 +13,60 @@ SKY = ROOT / 'art' / 'skyline.png'
 HORIZON, FOCAL, HEIGHT = 53, 78, 1.09
 # One repeat is 36 road units. A turn covers the same 33 units at every pace.
 ROAD_REPEAT = 36
-WORLD_PER_DISTANCE = 2.4 / ROAD_REPEAT
+WORLD_PER_DISTANCE = REPEAT / ROAD_REPEAT
 APPROACH_LENGTH = 220
 APPROACH_STEP = 2.5
 APPROACH_LAST = round(APPROACH_LENGTH / APPROACH_STEP)
 TURN_ARC_LENGTH = round(BEND_RADIUS*pi/2 / WORLD_PER_DISTANCE)
 TURN_EXIT_PHASE = round(BEND_RADIUS*(pi/2-1) / WORLD_PER_DISTANCE) % ROAD_REPEAT
 FOOT_Z = HEIGHT * FOCAL / (128 - HORIZON)
+
+
+# Each reflector stands 0.23 world units beyond the edge of the road.
+POST_OFFSET = ROAD_HALF_WIDTH + .23
+
+
+def bend_point(angle, across=0.):
+    """Point on the quarter circle at a signed offset from its centerline."""
+    ca, sa = cos(angle), sin(angle)
+    return BEND_RADIUS*(ca-1) + across*ca, BEND_RADIUS*(sa-1) + across*sa
+
+
+@lru_cache(maxsize=1)
+def junction_posts():
+    """Fixed ground anchors for the reflector rows and the outer fence."""
+    posts = []
+    # Match the repeat on both straight sections, including the ground phase
+    # that the renderer selects when Eddie exits the bend.
+    exit_x = -BEND_RADIUS + TURN_EXIT_PHASE*WORLD_PER_DISTANCE
+    for across in (-POST_OFFSET,POST_OFFSET):
+        posts.extend((across,i*REPEAT) for i in range(-10,0))
+        posts.extend((exit_x-i*REPEAT,across) for i in range(1,16))
+    # There is room for a single marker on the tight inside apex. Space the
+    # outer fence evenly along its own, much longer arc.
+    posts.append(bend_point(pi/4,-POST_OFFSET))
+    outer = tuple(bend_point(i*pi/8,POST_OFFSET) for i in range(5))
+    return (*posts,*outer), outer
+
+
+class ProjectedPost(NamedTuple):
+    x: int
+    foot_y: int
+    top_y: int
+    wire_y: int
+
+
+def verge_pixel(x, y, side, zones):
+    """Place a projected foot on its own shoulder at native resolution."""
+    col,row=round(x),round(y)
+    if not (0<=col<zones.width and 0<=row<zones.height) or zones.getpixel((col,row))==side:
+        return col,row
+    # On the far side of a bend a fraction of a pixel in screen Y can cross
+    # the entire pavement. Only use a neighboring sample on this same verge.
+    nearby=((u,v) for v in range(max(0,row-1),min(zones.height,row+2))
+            for u in range(max(0,col-1),min(zones.width,col+2))
+            if zones.getpixel((u,v))==side)
+    return min(nearby,key=lambda p:(p[0]+.5-x)**2+(p[1]+.5-y)**2,default=None)
 
 
 def camera_pose(kind, step):
@@ -30,7 +78,8 @@ def camera_pose(kind, step):
     if kind != "turn":
         raise ValueError(f"Unknown road pose {kind}")
     angle = step*pi/(2*TURN_ARC_LENGTH)
-    return BEND_RADIUS*(cos(angle)-1), BEND_RADIUS*(sin(angle)-1), angle
+    x,z = bend_point(angle)
+    return x,z,angle
 
 
 # The sign uses only face, rim and arrow ink. Its spare color also carries
@@ -63,11 +112,17 @@ def road_frame(kind, step, accent=None):
     cx,cz,angle = camera_pose(kind, step)
     ca,sa=cos(angle),sin(angle)
     near_plane = .12
+    def depth(point):
+        x,z=point
+        return -(x-cx)*sa+(z-cz)*ca
+    def projected(x,z,height=0):
+        distance=depth((x,z))
+        if distance<near_plane:return None
+        side=(x-cx)*ca+(z-cz)*sa
+        return 80+FOCAL*side/distance, HORIZON+FOCAL*(HEIGHT-height)/distance-56
     def project(x,z,height=0):
-        dx,dz=x-cx,z-cz
-        d=-dx*sa+dz*ca
-        if d<near_plane:return None
-        return (round(80+FOCAL*(dx*ca+dz*sa)/d),round(HORIZON+FOCAL*(HEIGHT-height)/d)-56)
+        point=projected(x,z,height)
+        return (round(point[0]),round(point[1])) if point is not None else None
     img,zones=paint_surface(kind,cx,cz,ca,sa,HORIZON,FOCAL,HEIGHT)
     px,zp=img.load(),zones.load()
     d=ImageDraw.Draw(img)
@@ -77,14 +132,24 @@ def road_frame(kind, step, accent=None):
         aa,bb=project(*a),project(*b)
         if aa is None or bb is None:return
         d.line((aa,bb),fill=color,width=w)
-    def bollard(x,z):
-        base=project(x,z)
-        tip=project(x,z,.23)
-        if not base or not tip or base[0]<-4 or base[0]>164:return
-        width=max(1,min(4,(base[1]-tip[1])//4))
-        # Test post pixels against the actual projected edge. A one-pixel
-        # outline near the horizon must stay on the shoulder as well.
-        color=Image.new('L',(width+6,max(1,base[1]-tip[1]+1)),255)
+    def post_view(x,z):
+        base=projected(x,z)
+        if base is None:return None
+        foot=tuple(map(round,base))
+        if kind!='straight':
+            side=1 if road_coordinates(x,z,False)[0]<0 else 2
+            foot=verge_pixel(*base,side,zones)
+            if foot is None:return None
+        shift=foot[1]-round(base[1])
+        return ProjectedPost(foot[0],foot[1],project(x,z,.23)[1]+shift,project(x,z,.13)[1]+shift)
+
+    def bollard(view):
+        if view is None or not -4<=view.x<=164:return
+        col,bottom,top=view.x,view.foot_y,view.top_y
+        width=max(1,min(4,(bottom-top)//4))
+        # The straight uses its original verge mask. On the inside of a bend
+        # an upright can legitimately silhouette against the pavement beyond it.
+        color=Image.new('L',(width+6,max(1,bottom-top+1)),255)
         patch=ImageDraw.Draw(color);mid=color.width//2
         patch.line((mid,0,mid,color.height),fill=0,width=width+2)
         patch.line((mid,0,mid,color.height-1),fill=1,width=width)
@@ -92,12 +157,12 @@ def road_frame(kind, step, accent=None):
         if width>1:
             patch.line((mid-1,width+2,mid-1,color.height-2),fill=2)
         for dy in range(color.height):
-            yy=tip[1]+dy
+            yy=top+dy
             if yy<0 or yy>=88:continue
             for dx in range(color.width):
-                xx=base[0]-mid+dx
+                xx=col-mid+dx
                 value=color.getpixel((dx,dy))
-                if value!=255 and 0<=xx<160 and zp[xx,yy]==1:
+                if value!=255 and 0<=xx<160 and (kind!="straight" or zp[xx,yy]):
                     px[xx,yy]=value
     def mailbox(x,z):
         # A rounded rural mailbox, its flag and leaning post share a silhouette.
@@ -114,33 +179,22 @@ def road_frame(kind, step, accent=None):
         segment((x+.10,z,.29),(x+.10,z,.43),3)
         segment((x+.10,z,.43),(x+.16,z,.43),3)
     if kind=='straight':
-        for z in reversed([2.4*i for i in range(-1,16)]):
-            bollard(-1.23,z)
-            bollard(1.23,z)
+        for i in range(15,-2,-1):
+            bollard(post_view(-POST_OFFSET,i*REPEAT))
+            bollard(post_view(POST_OFFSET,i*REPEAT))
     else:
-        for z in reversed([2.4*i for i in range(-10,1)]):
-            if z < -1.5:
-                bollard(-1.23,z)
-                bollard(1.23,z)
-        for i in range(15,0,-1):
-            # Same two reflector rows, rotated onto the outbound road.
-            x=-i*2.4
-            bollard(x,-1.23)
-            bollard(x,1.23)
+        posts,outer = junction_posts()
+        views={p:post_view(*p) for p in posts}
+        for a,b in zip(outer,outer[1:]):
+            va,vb=views[a],views[b]
+            if va is not None and vb is not None:
+                d.line(((va.x,va.wire_y),(vb.x,vb.wire_y)),fill=2)
+        for point in sorted(posts,key=depth,reverse=True):
+            bollard(views[point])
         mailbox(1.53,-2.90)
-        # A rusted post-and-wire barrier visually closes the straight route.
-        fence=[(.7*k,1.22) for k in range(-4,3)]
-        # Segment short lines so near-plane clipping is stable during the camera swing.
-        for (x,z),(x2,z2) in zip(fence[:-1],fence[1:]):
-            for height,col in [(.13,1),(.25,2)]:
-                segment((x,z,height),(x2,z2,height),col)
-            segment((x,z,0),(x,z,.32),0,2)
-            segment((x,z,.29),(x,z,.34),3)
-        # Same board, fence posts, and camera as the previous chevrons.
+
+        # Keep the front-facing arrow at its established size and position.
         front=1.16
-        for x in (-.48,1.15):
-            segment((x,front,0),(x,front,.86),0,3)
-            segment((x,front,0),(x,front,.79),2)
         bounds=(-.68,.39,1.36,1.03)
         l,b,r,t=bounds
         # As the camera banks left, the right edge crosses the near plane
@@ -153,13 +207,19 @@ def road_frame(kind, step, accent=None):
         corners=[project(x,front,h) for x,h in ((l,b),(r,b),(r,t),(l,t))]
         if all(p is not None for p in corners):
             sign_draw.polygon(corners,fill=1)
-            paint_turn_sign(px,sign,corners)
+            if sign.getbbox():
+                # A single mast belongs to the sign. The curb reflectors below
+                # it keep their own spacing as the arrow passes out of view.
+                mast=(bounds[0]+bounds[2])/2
+                segment((mast,front,0),(mast,front,.86),0,3)
+                segment((mast,front,0),(mast,front,.79),2)
+                paint_turn_sign(px,sign,corners)
     attrs=[]
     sign_mask=sign.load()
     for y in range(0,88,8):
         for x in range(0,160,8):
             box = (x,y,x+8,y+8)
-            turf = 5 if zones.crop(box).histogram()[1] == 64 else 4
+            turf = 5 if zones.crop(box).getextrema()[0] else 4
             mask = sign.crop(box)
             if not mask.getbbox():
                 attrs.append(turf)

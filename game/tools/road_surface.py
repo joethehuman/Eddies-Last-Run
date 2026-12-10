@@ -10,6 +10,7 @@ SOURCE = Path(__file__).resolve().parents[1] / "art/road-surface.png"
 STRIP = 128
 REPEAT = 2.4
 BEND_RADIUS = 1.40
+ROAD_HALF_WIDTH = 1.0
 LANE_DIVIDER = .247
 # Height of the distant earth bank at sixteen bearings around the horizon,
 # in native screen rows below the vanishing point.
@@ -92,10 +93,10 @@ def paint_surface(kind, cx, cz, ca, sa, horizon, focal, height):
             side = (x-79.5)*pixel
             dx, dz = side*ca-depth*sa, side*sa+depth*ca
             across, travel, nx, nz = road_coordinates(cx+dx, cz+dz, straight)
-            edge = 1-abs(across)
+            edge = ROAD_HALF_WIDTH-abs(across)
             row = int((travel % REPEAT)*(length/REPEAT))
             if edge < 0:
-                outside[x,y] = 1
+                outside[x,y] = 1 if across < 0 else 2
                 # Outside the authored verge use its soil tone. Both sides
                 # have their own artwork and meet the same continuous lip.
                 column = int((-edge)*width/2)
@@ -134,8 +135,9 @@ def paint_surface(kind, cx, cz, ca, sa, horizon, focal, height):
     # share their soil and shadow exactly. Keep warm roots outside a smooth
     # seven-pixel margin, the farthest a verge pixel can share an 8×8 cell
     # with the pavement in either axis. This margin follows the actual road.
-    colored_verge = zones.filter(ImageFilter.MinFilter(15))
+    verge = zones.point([0,1,1] + [0]*253)
+    colored_verge = verge.filter(ImageFilter.MinFilter(15))
     muted = ground.point([0, 1, 1, 0] + [0]*252)
-    shoulder = ImageChops.subtract(zones, colored_verge).point([0,255]+[0]*254)
+    shoulder = ImageChops.subtract(verge, colored_verge).point([0,255]+[0]*254)
     ground.paste(muted, mask=shoulder)
     return ground, zones
