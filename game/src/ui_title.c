@@ -1,103 +1,61 @@
 #pragma bank 255
-#include <gb/cgb.h>
 #include "ui.h"
+#include "ui_panels.h"
+#include "sound.h"
 #include "title_data.h"
 
-#if TITLE_BANK0_TILES > DEDICATION_FIRST_TILE
-#error "Title staging would overwrite the visible dedication tiles"
-#endif
-
-// Called after VBlank while the title bank is mapped. The GBC already runs
-// at double speed. Prepare each packet during drawing, then change the map
-// and upload two palettes in HBlank and the following OAM search period.
-static void draw_title_lines(void) __naked {
-    __asm
-        ld hl,#_title_raster
-        ld b,#TITLE_RASTER_LINES
-        ld c,#0x69              ; BG palette data port
-001$:
-        ldh a,(_LY_REG)
-        cp #28                  ; first packet takes effect on line 29
-        jr nz,001$
-002$:
-        ld a,(hl+)
-        ld d,a                  ; vertical scroll for the next line
-        ld a,(hl+)
-        ld e,a                  ; LCD control including the map select bit
-        ld a,(hl+)
-        ldh (_BCPS_REG),a
-003$:
-        ldh a,(_STAT_REG)
-        and #3
-        cp #3
-        jr nz,003$
-004$:
-        ldh a,(_STAT_REG)
-        and #2
-        jr nz,004$
-        ld a,d
-        ldh (_SCY_REG),a
-        ld a,e
-        ldh (_LCDC_REG),a
-        .rept 16
-            ld a,(hl+)
-            ldh (c),a
-        .endm
-        dec b
-        jr nz,002$
-        ret
-    __endasm;
-}
-
-void ui_title_frame(void) BANKED {
-    draw_title_lines();
-}
-
-static void load_title_map(const uint8_t *rows) {
-#if TITLE_MAP_ROWS > 32
-    set_tiles(0,0,20,32,(uint8_t *)0x9800u,rows);
-    set_tiles(0,0,20,TITLE_MAP_ROWS-32u,(uint8_t *)0x9c00u,rows+32u*20u);
-#else
-    set_tiles(0,0,20,TITLE_MAP_ROWS,(uint8_t *)0x9800u,rows);
-#endif
-}
+static uint8_t title_age;
+static const palette_color_t wing_inks[]={0,RGB8(24,8,24),RGB8(160,56,80),RGB8(248,160,136)};
 
 void ui_prepare_title(uint32_t best) BANKED {
-    char digits[8];
-    uint8_t score_tiles[8];
-    score_digits(digits,best);
-    for (uint8_t i = 0; i < 8u; ++i) score_tiles[i] = digits[i] - '0';
-
-    ui_upload_tiles(0,TITLE_BANK0_TILES,title_tiles_bank0);
-    load_title_map(title_map);
-    set_bkg_tiles(8,17,8,1,score_tiles);
-    VBK_REG = 1;
-    ui_upload_tiles(0,TITLE_BANK1_TILES,title_tiles_bank1);
-    load_title_map(title_attrs);
-    ui_upload_tiles(TITLE_OBJ_FIRST_TILE,TITLE_OBJ_TILE_COUNT,title_obj_tiles);
-    VBK_REG = 0;
-    // The dedication uses object palette 7 while the title is staged.
-    set_sprite_palette(0,7,title_obj_colors);
-    const uint8_t *piece = title_obj_positions;
-    for (uint8_t sprite = 0; sprite < TITLE_OBJ_COUNT; ++sprite, piece += 4) {
-        set_sprite_tile(sprite,TITLE_OBJ_FIRST_TILE + piece[2]);
-        set_sprite_prop(sprite,S_BANK | piece[3]);
-        move_sprite(sprite,piece[0],piece[1]);
-    }
+    uint8_t *rest=(uint8_t *)0x9800u, *strum=(uint8_t *)0x9c00u;
+    panel_tiles(&title_panel);
+    panel_rows(0,18,title_map,title_attrs,rest);
+    panel_rows(0,18,strum_map,strum_attrs,strum);
+    panel_number(9,17,best,rest);
+    panel_number(9,17,best,strum);
+    // Bank-zero tiles 192 and above still display the cold-boot dedication.
+    ui_upload_tiles(160,sizeof(title_wings)/16,title_wings);
+    set_sprite_palette(0,1,wing_inks);
+    for (uint8_t i=0;i<40u;++i) hide_sprite(i);
+    title_age=0;
 }
 
 void ui_reveal_title(void) BANKED {
     ENABLE_OAM_DMA;
     vsync();
-    set_sprite_palette(7,1,title_obj_colors+28);
+    LCDC_REG=LCDCF_ON|LCDCF_BGON|LCDCF_BG8000|LCDCF_OBJ16|LCDCF_OBJON;
     set_bkg_palette(0,8,title_colors);
-    LCDC_REG = LCDCF_ON | LCDCF_BGON | LCDCF_BG8000 | LCDCF_OBJON | LCDCF_OBJ16;
-    draw_title_lines();
 }
 
 void ui_title(uint32_t best) BANKED {
     screen_off();
-    LCDC_REG |= LCDCF_BG8000;
     ui_prepare_title(best);
     ui_reveal_title();
+}
+
+void ui_title_frame(void) BANKED {
+    if (title_age<120u) {
+        // The first notes catch the flock heading away. It banks, then closes in.
+        for (uint8_t bat=0;bat<2u;++bat) {
+            int16_t time=(int16_t)title_age-(int16_t)bat*10;
+            uint8_t pose=time<24 ? 0u : time<36 ? 1u : 2u+(((uint8_t)time>>3)&1u);
+            int16_t x=131+bat*9+(time<24 ? time/4 : 6-(time-24)/3);
+            int16_t y=40+bat*10+(time>32 ? (time-32)/10 : 0);
+            for (uint8_t part=0;part<2u;++part) {
+                uint8_t i=bat*2u+part;
+                set_sprite_tile(i,160u+pose*4u+part*2u);
+                set_sprite_prop(i,0u);
+                move_sprite(i,x+part*8u+8u,y+16u);
+            }
+        }
+        if (!(title_age&7u)) sound_title_note(title_age>>3);
+        if ((title_age&7u)<3u) LCDC_REG|=LCDCF_BG9C00;
+        else LCDC_REG&=~LCDCF_BG9C00;
+        ++title_age;
+        if (title_age==120u) {
+            LCDC_REG&=~LCDCF_BG9C00;
+            sound_stop();
+        }
+    }
 }

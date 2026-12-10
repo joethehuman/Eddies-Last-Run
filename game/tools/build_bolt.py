@@ -1,31 +1,24 @@
-"""Pack the lightning trunk and tip into two free 8x16 CGB object pairs."""
-from pathlib import Path
-from PIL import Image
-from forest_hills_art import pack, carray
+"""Pack the editable lightning trunk and tip into two 8×16 CGB object pairs."""
 
-root = Path(__file__).resolve().parents[1]
-# The trunk descends seven pixels to the left. It meets the next cell at x=0.
-trunk = [
-    '......23','.....232','.....32.','....23..',
-    '...132..','..123...','..23332.','...123..',
-    '.12.32..','12.23...','...32...','..23....',
-    '..32....','.23.....','.32.....','23......',
-]
-tip = [
-    '.......3','......32','.....23.','.....32.',
-    '....23..','...23..1','..23322.','....32..',
-    '...23...','...32...','..23....','.23.....',
-    '..2.....','.2......','1.......','........',
-]
-im=Image.new('P',(16,16))
-im.putpalette([0,0,0,153,35,63,237,57,74,255,153,130])
-pixels=[]
-for index,rows in enumerate((trunk,tip)):
-    for y,row in enumerate(rows):
-        for x,ch in enumerate(row):
-            im.putpixel((index*8+x,y),0 if ch=='.' else int(ch))
-    for y in (0,8):
-        pixels.extend(pack(im.crop((index*8,y,index*8+8,y+8))))
-im.save(root/'art/storm-bolt.png',transparency=0)
-with (root/'src/storm_bolt.h').open('w') as out:
-    carray(out,'static uint8_t','bolt_tiles',pixels)
+from pathlib import Path
+
+from PIL import Image
+
+from forest_hills_art import carray, pack
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def build():
+    with Image.open(ROOT / "art/storm-bolt.png") as image:
+        if (image.mode != "P" or image.size != (16, 16)
+                or image.info.get("transparency") != 0 or image.getextrema()[1] > 3):
+            raise ValueError("Export the indexed 16×16 lightning master with transparent ink zero")
+        trunk = image.crop((0, 0, 8, 16))
+        tip = image.crop((8, 0, 16, 16))
+        with (ROOT / "src/storm_bolt.h").open("w") as out:
+            carray(out, "static uint8_t", "bolt_tiles", pack(trunk) + pack(tip))
+
+
+if __name__ == "__main__":
+    build()

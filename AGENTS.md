@@ -5,7 +5,7 @@ A Game Boy Color fan game inspired by Stranger Things, made by Joe DeSapio for h
 ## How it plays
 
 - A seeded route varies hazards from the first street. Leave time to see the opening obstacle, and keep cassette trails and junctions readable among the Hawkins landmarks. The run continues even after the last speed tier.
-- Left and Right change lanes or take a marked junction; A jumps; B or Down ducks. Start pauses, resumes, or retries. Select on the pause screen ends the run and records the score. B on the title opens the guide.
+- Left and Right change lanes or take a marked junction. A or Up jumps. B or Down ducks. Start pauses, resumes, or retries. Select on the pause screen ends the run and records the score. B on the title opens the guide.
 - Cassettes award 25 points times the current multiplier. Clean hazard clears and turns build the streak, raising the multiplier every three clears up to ×5. Clipping a hazard brings the bats closer. Make it clear whether to change lanes, jump a rift, or duck a bat wave. When a cassette trail leads to a rift, the third pickup's sound must leave time to jump even at top speed.
 - The cold boot opens with the guitar-pick dedication, “Built for G by Dad.” It advances after about 2½ seconds; A and Start skip it without starting a run. The results screen doubles as Eddie's memorial. Preserve these beats and persistent high scores.
 

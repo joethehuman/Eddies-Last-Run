@@ -259,3 +259,14 @@ void sound_tick(uint8_t pressure, uint16_t pace) BANKED {
         }
     }
 }
+
+void sound_title_note(uint8_t index) BANKED {
+    // The fifteen picked notes end before the title settles on its final pose.
+    static const uint16_t phrase[]={1046,1379,1546,1379,1297,1452,1673,1452,
+                                    1348,1546,1700,1546,1379,1640,1775};
+    uint16_t f=phrase[index];
+    NR21_REG=(index&1u) ? 0x40 : 0x80;
+    NR22_REG=(index&3u) ? 0x62 : 0x82;
+    NR23_REG=(uint8_t)f;
+    NR24_REG=0x80u|(f>>8);
+}

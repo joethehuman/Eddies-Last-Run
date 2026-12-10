@@ -18,8 +18,8 @@ struct art_cel { uint8_t start, count; };
 #error "The storm needs the last two sprite pairs of VRAM bank 1."
 #endif
 static const palette_color_t bolt_palette[][4] = {
-    {0, RGB8(93,30,52), RGB8(171,42,67), RGB8(210,69,85)},
-    {0, RGB8(146,33,58), RGB8(242,55,74), RGB8(255,160,135)},
+    {0, RGB8(88,32,56), RGB8(168,48,72), RGB8(216,80,88)},
+    {0, RGB8(152,40,64), RGB8(240,64,80), RGB8(248,168,136)},
 };
 static uint8_t bolt_bright;
 
@@ -120,11 +120,11 @@ void art_roadside_end(void) BANKED {
 
 void art_bats(int16_t x, uint8_t pursuit, uint8_t flap) BANKED {
     int8_t sway = flap_offsets[(flap>>2)&15u];
-    uint8_t y = pursuit ? 118u : 132u;
+    uint8_t y = pursuit ? 132u : 131u;
     uint8_t wing = (flap>>2)&1u;
     uint8_t width = pursuit ? 31u : 55u;
     uint8_t cel = CEL_CHASE+(pursuit ? 2u : 0u);
     int8_t nudge = (int8_t)(x - 80) / (pursuit ? 2 : 4);
     draw(32,3,cel+wing,80-width+nudge+sway,y+sway,0);
-    draw(35,3,cel+(wing^1u),80+width+nudge-sway,y-5-sway,1);
+    draw(35,3,cel+(wing^1u),80+width+nudge-sway,y-22-sway,1);
 }

@@ -219,7 +219,7 @@ static void check_events(void) {
 static void handle_actions(uint8_t pressed) {
     if (jump) --jump;
     if (slide) --slide;
-    if (pressed & J_A) jump_buffer=7u;
+    if (pressed & (J_A|J_UP)) jump_buffer=7u;
     if (pressed & (J_DOWN|J_B)) slide_buffer=7u;
     if (!jump && hit < 13u && !turning) {
         if (jump_buffer) {
@@ -334,11 +334,15 @@ static void project(int16_t ahead, uint8_t track, uint8_t *x, uint8_t *y) {
 
 static void draw_wave(int16_t ahead) {
     // Offset their height enough to keep the three wings readable at contact.
-    static const int8_t flight_height_offsets[] = {10,-11,3};
+    static const int8_t flight_height_offsets[] = {23,-29,-3};
     uint8_t depth = 1260u/(uint8_t)(ahead+17);
     uint8_t size = depth<11 ? 0u : depth<20 ? 1u : depth<37 ? 2u : depth<57 ? 3u : 4u;
     int16_t y = 54u+(uint16_t)depth*56u/100u;
     int16_t spacing = (uint16_t)depth*LANE_WIDTH/74u;
+    // The far formation clears the treeline before diving. Give each distant
+    // head its own silhouette while the three lane centers still converge.
+    if (depth<20u) y-=(20u-depth)*3u/4u;
+    if (spacing<7) spacing=7;
     for (uint8_t track=0; track<3u; ++track) {
         int16_t x = 80+((int8_t)track-1)*spacing;
         int16_t stagger = (int16_t)flight_height_offsets[track]*depth/74;

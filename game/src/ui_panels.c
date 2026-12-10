@@ -6,9 +6,17 @@
 #include "road_copy.h"
 #include "ui_panels.h"
 #include "menu_panel_data.h"
-extern const palette_color_t panel_palette[];
+#include "sound.h"
 
-void ui_guide(void) BANKED { open_panel(&panels[0]); vsync(); set_bkg_palette(0,6,panel_palette); }
+void ui_guide(void) BANKED {
+    sound_stop();
+    screen_off();
+    LCDC_REG |= LCDCF_BG8000;
+    panel_tiles(&guide_panel);
+    panel_rows(0,18,guide_map,guide_attrs,(uint8_t *)0x9800u);
+    vsync();
+    set_bkg_palette(0,8,guide_colors);
+}
 
 // The illustrated panel borrows one map rectangle and the static bank-zero
 // runner tiles. The alternate map, road tiles, object lists and HUD font stay
@@ -45,8 +53,6 @@ static void save_and_darken_colors(void) __naked {
 }
 
 void ui_pause(uint32_t score) BANKED {
-    char digits[8];
-    uint8_t ids[8];
     road_raster_pause();
     saved_lcdc=LCDC_REG | LCDCF_BG8000;
     save_and_darken_colors();
@@ -56,18 +62,14 @@ void ui_pause(uint32_t score) BANKED {
     for (uint8_t bank=0;bank<2;++bank) {
         VBK_REG=bank;
         get_bkg_tiles(0,0,20,18,saved_map[bank]);
-        set_bkg_tiles(0,0,20,18,bank ? attrs1 : map1);
+        set_bkg_tiles(0,0,20,18,bank ? pause_attrs : pause_map);
     }
     VBK_REG=0;
-    set_bkg_data(0,sizeof(data1)/16,data1);
-    score_digits(digits,score);
-    for (uint8_t i=0;i<8;++i) ids[i]=FONT_FIRST+1u+digits[i]-'0';
-    set_bkg_tiles(11,8,8,1,ids);
-    VBK_REG=1;
-    fill_bkg_rect(11,8,8,1,S_BANK);
-    VBK_REG=0;
+    // This panel occupies exactly the first 128 tiles in bank zero.
+    set_bkg_data(0,pause_panel.count,pause_tiles);
+    panel_number(11,8,score,(saved_lcdc & LCDCF_BG9C00) ? (uint8_t *)0x9c00u : (uint8_t *)0x9800u);
     vsync();
-    set_bkg_palette(0,6,panel_palette);
+    set_bkg_palette(0,8,pause_colors);
 }
 
 void ui_resume(void) BANKED {

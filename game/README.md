@@ -9,7 +9,7 @@ Press A on the title screen to start a run or B to open the guide. Return opens 
 | Cartridge | Action | Mac launcher |
 | --- | --- | --- |
 | Left or Right | Change lanes for tapes and open pavement. Tap the indicated direction at a junction. | Left or Right arrow |
-| A | Start a run from the title screen. Jump rifts and vines during a run. | A |
+| A | Start a run from the title screen. A or D-pad Up jumps rifts and vines during a run. | A or Up arrow during a run |
 | B or Down | Open the guide with B on the title screen. Duck oncoming demobats and hanging vines during a run. | S or Down arrow |
 | Start | Start, pause, resume, or retry. | Return |
 | Select while paused | End the run and save a record. | Backspace |
@@ -24,7 +24,7 @@ The welcome sign stands across from the Hawkins water tower. The first hazard ar
 
 ## Red Storm study
 
-The two verge root beds, fractured rift walls, revised water tower, and larger pursuing bats are native artwork. The projected junction uses a hand-pixeled turn arrow on the original fence. The illustrated guide, pause and results pages are packed from the PNGs in **art/panels**. Storm strikes follow an independent clock seeded when the run starts. The sky lights in stages and some bolts strike twice. Thunder uses the noise channel for a crack and low roll. **tools/build_bolt.py** packs the editable bolt pattern into two 8×16 object pairs. **src/art.c** assembles these above the treeline and **src/road.c** colors the cloud shelf.
+The two verge root beds, fractured rift walls, revised water tower, and larger pursuing bats are native artwork. The projected junction uses a hand-pixeled turn arrow on the original fence. The illustrated title, guide, pause and results pages are packed from the PNGs in **art/rooftop**. Storm strikes follow an independent clock seeded when the run starts. The sky lights in stages and some bolts strike twice. Thunder uses the noise channel for a crack and low roll. **tools/build_bolt.py** packs the editable **art/storm-bolt.png** into two 8×16 object pairs. **src/art.c** assembles these above the treeline and **src/road.c** colors the cloud shelf.
 
 ## Editable source
 
@@ -38,7 +38,7 @@ This GBDK 4.5.0 project is a separate copy of **Eddie's Last Run - Endless**. Th
 - **art/roadside/** contains the twelve indexed Aseprite masters and their same-size PNGs. **tools/build_roadside.py** packs the approved pixels into **art/roadside.png** and **art/distant-roadside.png** without resampling. **tools/landmarks.py** projects each building into the road and keeps lettering upright and places it at whole-pixel sizes inside each sign. The road packer protects the letter tiles and shares the remaining tile slots between buildings and pavement.
 - **art/small-sprites.aseprite** contains separately layered pursuers, incoming demobats, cassettes and shadows. **tools/build_art.py** packs the indexed PNG export into CGB sprite tiles and generates the native type.
 - **art/eddie-runner.aseprite** is the editable 128×144 indexed sheet for Eddie. Export to **art/eddie-runner.png** with palette order intact and color zero transparent. Its four columns by three rows hold the straight run, left bank, and the four action poses (rise/land, jump tuck, duck/slide, stumble). **tools/runner_art.py** packs the same pixels without resampling. The GBC mirrors the left-bank cels for right banks. **art/sprite-studies.png** shows the packed runner and every small-sprite size.
-- **art/title-merged.aseprite** is the editable, one-layer trailer scene. Its indexed PNG export is **art/title-scene.png**. **tools/cover.py** adds the logo, menu and score glyphs. **tools/title_hardware.py** uses the palette and sprite assignments in **art/title-layout.json** to reproduce the illustration at native GBC color depth. The title selects background map rows and updates two palettes between scanlines. The sprite mask export is **art/title-overlays.png**.
+- **art/rooftop/** holds the native title and strum frame, four title-bat poses, guide controls, pause cassette, memorial, record label, font and panel palettes. **tools/build_panels.py** packs them without resampling. The title alternates two background maps while its flock turns toward the guitar. The pause borrows the lower 128 tile patterns in bank zero and restores them on resume.
 - **src/sound.c** contains the four-bar score and action cues. **src/save.c** saves the record across two checksummed SRAM slots.
 
 From the extracted source folder on the original Mac, build the candidate into a separate ROM with the installed GBDK helper.
@@ -64,15 +64,15 @@ To regenerate the tiles after editing the art recipes, use Python with Pillow.
 
 ```sh
 python3 -B game/tools/build_art.py
+python3 -B game/tools/build_bolt.py
 python3 -B game/tools/build_road.py
 python3 -B game/tools/build_panels.py
 ```
 
-For a title edit, save the flat Aseprite master and export its indexed PNG with the original palette order. Regenerate the tiles, build a candidate, then compare the running title to the artwork with the Python environment that has PyBoy and Pillow. The packer reports a pixel location if the current hardware layout needs adjusting.
+Edit **art/rooftop/title.png** and **title-strum.png** for the two guitar poses. Keep their 160×144 canvas and title palette. Repack both maps together, then check the running title against both illustrations with the Python environment that has PyBoy and Pillow.
 
 ```sh
-aseprite -b game/art/title-merged.aseprite --save-as game/art/title-scene.png
-python3 -B game/tools/build_art.py
+python3 -B game/tools/build_panels.py
 python3 "$STUDIO" build game build/title-review.gbc
 python3 game/tools/check_title.py build/title-review.gbc
 ```
@@ -81,10 +81,10 @@ For small-sprite edits in Aseprite, keep the sheet indexed with color zero trans
 
 ## Credits
 
-Unofficial Stranger Things fan game. Eddie Munson, the Upside Down, the demobats, and the Hawkins settings are from the series. Eddie's poses, the cover composition, the rear bats, the road projection and the original chase score carry over from the local Eddie's Last Run projects. The cassettes, road rifts, vines, diving bats and landmark renderings were drawn for this pass.
+Unofficial Stranger Things fan game. Eddie Munson, the Upside Down, the demobats, and the Hawkins settings are from the series. The rooftop performance and illustrated panels come from the local Night Chase review. The runner, both bat families, cassettes, shadows and lightning were redrawn for the accepted three-lane road.
 
 The GBDK runtime notice is in **credits/GBDK-runtime.txt**.
 
-The current memorial uses the color study in `art/memorial-color-study.png`, native retouching, and three individually drawn bat poses. The previous portrait is credited in `credits/Portrait.txt`. To redraw the memorial, run `tools/paint_memorial_portrait.py`, `tools/paint_memorial_scene.py`, then `tools/build_panels.py` with Python and Pillow.
+The current memorial is **art/rooftop/memorial.png**. Its gold record label is a separate editable image. The earlier portrait is credited in **credits/Portrait.txt**.
 
 Roadside editing: save each indexed Aseprite cel and export its same-size PNG with transparent index zero and up to four authored inks. The road build regenerates both atlases from these exports. The existing road camera projects copies for distance; retain the native master and do not repaint a packed frame.

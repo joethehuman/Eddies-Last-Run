@@ -1,10 +1,9 @@
-"""Build the original Eddie art and native demobat, cassette and menu tiles."""
+"""Pack the gameplay sprites, HUD type and cold-boot dedication."""
 
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-from title_hardware import build_title
-from forest_hills_art import carray, color_img, lettering, pack, palette555, pairs
+from forest_hills_art import carray, color_img, lettering, pack, pairs, rgb
 from runner_art import runner_art
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -104,7 +103,7 @@ def small_art(runner_palettes):
         cell=cell.point(lookup)
         if cell.width>24 or cell.height>16:
             raise ValueError("Keep small objects within three 8x16 hardware sprites")
-        return cell
+        return cell, box
 
     return get,palettes
 
@@ -175,9 +174,20 @@ def sprites():
     starts={}
     def add_small(family,column,row,palette,dy,label):
         starts.setdefault(family,len(groups))
-        im=get(column,row,palette)
-        parts=[(-(im.width//2),dy(im),im,palette)]
-        add(parts)
+        im,box=get(column,row,palette)
+        # Wing joints share a flight line in the editable 32×16 cell.
+        # A moving wingtip must never move the body when the packer trims it.
+        dx=box[0]-16
+        top=box[1]-8 if family in ("CHASE","SWOOP") else dy(im)
+        packed=im
+        if family == "CASSETTE" or (family == "SWOOP" and column < 2):
+            # Empty rows sit above the distant wings and grounded tapes.
+            # Rows below them would compete with the welcome sign or vine arch.
+            padding=16-im.height
+            packed=Image.new("P",(im.width,16))
+            packed.paste(im,(0,padding))
+            top-=padding
+        add([(dx,top,packed,palette)])
         # Objects use different pivots in play, so center all small frame
         # samples near the middle of the source-proof cell.
         panels.append((label,[(-(im.width//2),-30-im.height//2,im,palette)],False))
@@ -194,10 +204,15 @@ def sprites():
         for flap in range(2):
             add_small("SWOOP",size,1+flap,6,lambda im:-(im.height//2),
                       f"Front {size+1} {('up','down')[flap]}")
-    assert 64<len(graphics)<=126 and len(entries)<256, "Sprite tile or piece budget exceeded"
+    # Bank zero holds 64 pairs. Bank one holds 39 below HUD tile 78.
+    assert 64 < len(graphics) <= 103 and len(entries) < 256, "Sprite tiles overlap the HUD or exceed the piece table"
     with (SRC/"sprite_data.h").open("w") as out:
         carray(out,"uint8_t","obj_tiles",[b for g in graphics for b in g])
-        carray(out,"uint16_t","obj_palettes",palette555(palettes))
+        # All actor swatches are authored on the native RGB555 grid.
+        colors = [rgb(ink) for palette in palettes for ink in palette]
+        if any(channel % 8 for color in colors for channel in color):
+            raise ValueError("Sprite palette colors must use native eight-step channels")
+        carray(out,"uint16_t","obj_palettes",[(r>>3) | ((g>>3)<<5) | ((b>>3)<<10) for r,g,b in colors])
         out.write("static const struct art_piece obj_pieces[] = {\n")
         for x,y,idx,attrs in entries:
             out.write(f"    {{{x},{y},{idx},{attrs}}},\n")
@@ -208,7 +223,7 @@ def sprites():
         for family,index in starts.items():
             out.write(f"#define CEL_{family} {index}u\n")
     sprite_studies(panels,palettes)
-    print(f"{len(graphics)} of 126 available sprite tile pairs")
+    print(f"{len(graphics)} of 103 available sprite tile pairs")
 
 
 def dedication():
@@ -246,12 +261,7 @@ def dedication():
         carray(out, "palette_color_t", "dedication_colors", colors)
 
 
-def title():
-    build_title(ART, SRC, FONT)
-
-
 if __name__ == "__main__":
     font_tiles()
     sprites()
     dedication()
-    title()

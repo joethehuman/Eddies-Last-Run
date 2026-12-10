@@ -1,57 +1,134 @@
-"""Pack the native menu illustrations into banked backgrounds."""
+"""Pack each rooftop and menu tile into its native four-color palette."""
+
+import json
 from pathlib import Path
-from PIL import Image, ImageChops
-from forest_hills_art import tile_color, pack, carray, palette555
-from build_art import FONT
-from cover import score_digits
-root=Path(__file__).resolve().parents[1]
-palettes=[
- ['#0c101c','#333e51','#92acb6','#e5e5d5'],
- ['#0c101c','#76334c','#92acb6','#f4daae'],
- ['#25243a','#76334c','#92acb6','#f4daae'],
- ['#0c101c','#76334c','#ab5960','#f1bd94'],
- ['#0c101c','#342531','#eba960','#f4daae'],
-]
-title_palette = ['#0c101c','#76334c','#ef5365','#f4daae']
-menu_palettes = palettes + [title_palette]
-# Results uses the unused cassette palette and two additional hardware slots.
-result_palettes = menu_palettes.copy()
-result_palettes[4] = ['#333e51','#92acb6','#ef5365','#f4daae']
-from memorial_inks import hair_inks, face_inks
-result_palettes += [hair_inks, face_inks]
-for group,names in [('menu',['guide','pause']),('result',['results'])]:
- with (root/'src'/(group+'_panel_data.h')).open('w') as out:
 
-  for index,name in enumerate(names):
-   source = Image.open(root/'art/panels'/(name+'.png')).convert('RGB')
-   im = tile_color(source, menu_palettes)
-   if group == 'menu':
-    changed = ImageChops.difference(source, im.convert('RGB')).getbbox()
-    if changed:
-     raise ValueError(f'{name} artwork exceeds its tile palettes in {changed}')
-   if group == 'result':
-    # Only the illustration uses the portrait inks. Keep footer and score tiles exact.
-    bounds = (0,16,160,72)
-    art = tile_color(source.crop(bounds), result_palettes)
-    # A legal native painting must survive packing with every color intact.
-    if ImageChops.difference(source.crop(bounds),art.convert("RGB")).getbbox():
-     raise ValueError("Memorial artwork exceeds its tile palettes")
-    im.putpalette(art.getpalette())
-    im.paste(art, bounds[:2])
-   tiles={};ids=[];attrs=[]
-   for y in range(0,144,8):
-    for x in range(0,160,8):
-     t=im.crop((x,y,x+8,y+8));attrs.append(t.getpixel((0,0))//4)
-     ids.append(tiles.setdefault(pack(t.point(lambda n:n%4)),len(tiles)))
-   limit = 255  # Backgrounds use bank 0 and score glyphs use bank 1.
-   assert len(tiles)<=limit,(name,len(tiles))
-   carray(out,'static uint8_t',f'data{index}',[b for t in tiles for b in t])
-   carray(out,'static uint8_t',f'map{index}',ids);carray(out,'static uint8_t',f'attrs{index}',attrs)
-  if group=='result':
-   carray(out,'static uint16_t','memorial_colors',palette555(result_palettes[4:]))
-  out.write('static const struct Panel panels[] = {\n')
-  for index in range(len(names)):out.write(f'    {{sizeof(data{index})/16,data{index},map{index},attrs{index}}},\n')
-  out.write('};\n')
+from PIL import Image, ImageChops, ImageOps
 
-with (root/'src/panel_colors.h').open('w') as out:
- carray(out,'uint16_t','panel_palette',palette555(palettes+[title_palette]))
+from forest_hills_art import carray, pack
+
+ROOT = Path(__file__).resolve().parents[1]
+ART = ROOT / "art" / "rooftop"
+SRC = ROOT / "src"
+GLYPHS = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-./!><'"
+REASONS = ("CAUGHT BY BATS!", "MISSED THE TURN!", "FELL IN THE RIFT!", "RUN ENDED!")
+
+
+def sheet(name):
+    return Image.open(ART / (name + ".png"))
+
+
+def glyphs():
+    image = sheet("type")
+    return [
+        image.crop((x, y, x + 8, y + 8))
+        for y in range(0, image.height, 8)
+        for x in range(0, image.width, 8)
+    ]
+
+
+def ink_mask(image):
+    return Image.frombytes("L", image.size, image.tobytes()).point(lambda n: 255 if n else 0)
+
+
+def guide():
+    image = sheet("guide").convert("RGB")
+    controls = sheet("guide-controls")
+    masks = [ink_mask(controls.crop((x, 0, x + 8, 8))) for x in range(0, controls.width, 8)]
+    arrow = masks[0].crop((0, 0, 7, 7))
+    for i, angle in enumerate((0, 180, 90, 270)):
+        if ImageChops.difference(arrow.rotate(angle), masks[i].crop((0, 0, 7, 7))).getbbox():
+            raise ValueError("Guide arrows must share the same pivot")
+    layouts = (
+        ((2, 13), (3, 31)),
+        ((4, 12), (6, 22), (0, 31)),
+        ((5, 12), (6, 22), (1, 31)),
+    )
+    for row, layout in enumerate(layouts):
+        for glyph, x in layout:
+            key = ImageOps.colorize(masks[glyph], "#081018", "#e0e0d0")
+            image.paste(key, (x, 35 + row * 30))
+    return image
+
+
+def reason_strip(master, glyph_images, phrase):
+    text = Image.new("L", (len(phrase) * 8, 8))
+    for i, char in enumerate(phrase):
+        ink = ink_mask(glyph_images[GLYPHS.index(char)])
+        text.paste(ink, (i * 8, 0))
+    text = text.crop(text.getbbox())
+    strip = master.crop((0, 96, 160, 128))
+    x = (strip.width - text.width) // 2
+    y = (strip.height - text.height) // 2 - 1
+    strip.paste((248, 40, 64), (x, y, x + text.width, y + text.height), text)
+    return strip
+
+
+def write_panel(out, name, choices, font):
+    palettes = [[tuple(bytes.fromhex(color)) for color in row] for row in choices[name]]
+    tiles = {bytes(pack(glyph)): i for i, glyph in enumerate(font[:11])}
+    if len(tiles) != 11:
+        raise ValueError("Live digits must occupy the first eleven tiles")
+
+    def write_map(label, image):
+        ids, attrs = [], []
+        for y in range(0, image.height, 8):
+            for x in range(0, image.width, 8):
+                patch = image.crop((x, y, x + 8, y + 8))
+                pixels = [patch.getpixel((col, row)) for row in range(8) for col in range(8)]
+                colors = set(pixels)
+                slot = next((i for i, row in enumerate(palettes) if colors.issubset(row)), None)
+                if slot is None:
+                    raise ValueError(f"Unrepresentable {label} tile at ({x}, {y})")
+                local = Image.new("P", (8, 8))
+                local.putdata([palettes[slot].index(color) for color in pixels])
+                key = bytes(pack(local))
+                number = tiles.setdefault(key, len(tiles))
+                ids.append(number % 160)
+                attrs.append(slot | (8 if number >= 160 else 0))
+        carray(out, "uint8_t", label + "_map", ids)
+        carray(out, "uint8_t", label + "_attrs", attrs)
+
+    master = guide() if name == "guide" else sheet(name).convert("RGB")
+    write_map(name, master)
+    if name == "title":
+        write_map("strum", sheet("title-strum").convert("RGB"))
+        bats = sheet("title-bats")
+        wings = []
+        for x in range(0, bats.width, 8):
+            wings.extend(pack(bats.crop((x, 0, x + 8, 16))))
+        carray(out, "uint8_t", "title_wings", wings)
+    if name == "memorial":
+        for i, reason in enumerate(REASONS):
+            write_map(f"reason{i}", reason_strip(master, font, reason))
+        label = master.crop((0, 72, 160, 88))
+        label.paste(sheet("memorial-record").convert("RGB"), (80, 4))
+        write_map("record", label)
+        for suffix in ("map", "attrs"):
+            maps = ",".join(f"reason{i}_{suffix}" for i in range(len(REASONS)))
+            out.write(f"const uint8_t * const reasons_{suffix}[] = {{{maps}}};\n")
+    if len(tiles) > (128 if name == "pause" else 320):
+        raise ValueError(f"{name} tile budget exceeded ({len(tiles)})")
+    carray(out, "uint8_t", name + "_tiles", b"".join(tiles))
+    words = [(r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10) for row in palettes for r, g, b in row]
+    carray(out, "uint16_t", name + "_colors", words)
+    out.write(f'const struct Panel {name}_panel = {{{len(tiles)}, {name}_tiles, {name}_map, {name}_attrs, {name}_colors}};\n')
+
+
+def build():
+    choices = json.loads((ART / "panel-palettes.json").read_text())
+    font = glyphs()
+    banks = (
+        ("title_data.h", ("title",)),
+        ("menu_panel_data.h", ("guide", "pause")),
+        ("result_panel_data.h", ("memorial",)),
+    )
+    for filename, names in banks:
+        with (SRC / filename).open("w") as out:
+            out.write("/* Generated from art/rooftop by tools/build_panels.py. */\n")
+            for name in names:
+                write_panel(out, name, choices, font)
+
+
+if __name__ == "__main__":
+    build()
