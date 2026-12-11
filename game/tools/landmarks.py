@@ -37,7 +37,7 @@ FRONTAGES = (
 )
 WELCOME_LENGTH = 120
 PASS_LENGTH = 144
-WELCOME_STEP = 3
+WELCOME_STEP = 2
 
 @lru_cache(None)
 def town_sign():

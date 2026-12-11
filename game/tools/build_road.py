@@ -17,6 +17,7 @@ from obstacle_tiles import draw_hazard
 from obstacle_art import FAR, NEAR, STEP, FULL_DISTANCES, PARTIAL_DISTANCES, hazard_mask, sheet
 from landmarks import WELCOME_STEP, WELCOME_LENGTH, draw_landmark
 import welcome_ink
+import road_patches
 from frontage_tiles import pack_frontages
 from build_roadside import BUILDING, BRICK, WELCOME, pack as pack_roadside_art
 
@@ -354,7 +355,12 @@ def write_views(views, filename):
     prior_banks=set(re.findall(r"^BANKREF_EXTERN\((forest_road_\d+)\)$",header.read_text(),re.M)) if header.exists() else set()
     descriptors, banks = [], [bytearray()]
     for label, tiles, record in views:
-        if len(banks[-1])+len(record) > 15700:
+        if not record:
+            # A sparse pose resolves through patch_index instead of a full
+            # road record. Keep a stable pose ID for cue and collision logic.
+            descriptors.append((label,0,0,0))
+            continue
+        if len(banks[-1])+len(record) > 16384:
             banks.append(bytearray())
         descriptors.append((label,len(banks)-1,len(banks[-1]),tiles))
         banks[-1].extend(record)
@@ -378,12 +384,12 @@ def write_views(views, filename):
         out.write(f"#define APPROACH_LENGTH {APPROACH_LENGTH}u\n")
         out.write(f"#define WELCOME_STEP {WELCOME_STEP}u\n")
         out.write(f"#define WELCOME_FRAMES {WELCOME_LENGTH//WELCOME_STEP}u\n")
-        out.write(f"#define PARTIAL_POSES {len(PARTIAL_DISTANCES)}u\n")
-        out.write(f"#define FULL_RIFT_POSES {(FAR-NEAR)//STEP+1}u\n")
-        indices = [min(range(len(PARTIAL_DISTANCES)),
-                       key=lambda i:abs(d-PARTIAL_DISTANCES[i]))
-                   for d in range(FAR,NEAR-1,-1)]
-        out.write("static const uint8_t partial_pose[] = {" + ",".join(map(str,indices)) + "};\n")
+        for lanes,name in ((3,"partial"),(7,"full")):
+            n=len(road_patches.distances(lanes))
+            define="PARTIAL_POSES" if lanes==3 else "FULL_RIFT_POSES"
+            out.write(f"#define {define} {n}u\n")
+            out.write(f"static const uint8_t {name}_pose[] = {{" +
+                      ",".join(map(str,road_patches.pose_table(lanes)))+"};\n")
         out.write("static const RoadFrame frames[] = {\n")
         for _, bank, offset, tiles in descriptors:
             name = names[bank]
@@ -445,13 +451,18 @@ def build():
             ground, attrs = road_frame(kind, step, accent)
             views.append((kind, ground, attrs, True, (), ink_pieces(accent)))
     hazard_palettes = {}
+    sparse=set()
 
     def add_hazard(label, kind, lanes, length=1):
-        distances = FULL_DISTANCES if lanes == 7 else PARTIAL_DISTANCES
-        for d in distances:
+        for d in road_patches.distances(lanes):
             ground, attrs = straight[(-d)%ROAD_REPEAT]
+            if d>=road_patches.FIRST_DISTANCE:
+                sparse.add(len(views))
+                views.append((label,ground,attrs,False,(),()))
+                continue
+            pose=road_patches.silhouette(lanes,d)
             painted, colors, protected, pieces, palette = draw_hazard(
-                ground, attrs, hazard_mask(kind,d,lanes,length), sheet(kind)[1])
+                ground, attrs, hazard_mask(kind,pose,lanes,length), sheet(kind)[1])
             hazard_palettes[len(views)] = palette
             views.append((label, painted, colors, False, protected, pieces))
 
@@ -483,7 +494,12 @@ def build():
         out.write("static const uint8_t turn_positions[] = {" + ",".join(map(str,positions)) + "};\n")
     packed = []
     for i,(name,img,attrs,mirror,protected,pieces) in enumerate(views):
+        if i in sparse:
+            packed.append((name,0,b""))
+            continue
         size,record = packed_frame(img,attrs,mirror,protected,pieces,resident)
+        if name=="straight":
+            assert size<=16*road_patches.BASE, "Floor overlaps sparse patterns"
         if i in hazard_palettes:
             # RoadPaint, followed by count and x/y pairs in hardware coordinates.
             tail = bytearray()
@@ -506,6 +522,7 @@ def build():
         ground,attrs=straight[progress%ROAD_REPEAT]
         full=scene_base(vistas[0],ground,attrs)
         signs=draw_landmark(full,0,progress)
+        assert full.crop((0,0,160,40)).tobytes()==vistas[0].crop((0,0,160,40)).tobytes()
         size,record,pieces=pack_landmark(full,vistas[0],resident,lot_palettes,signs,sky_changes)
         views.append(("landmark",size,record))
         welcome_offsets.append(len(welcome_positions))
@@ -529,6 +546,7 @@ def build():
     bake_rift_edges()
     banks = write_views(views, "road_frames.h")
     pack_frontages(vistas,road_bank(banks-1))
+    road_patches.build(road_bank(banks-1))
     print(f"{len(views)} road, bank and hazard views in {banks} ROM banks")
 
 

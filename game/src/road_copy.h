@@ -9,6 +9,12 @@ typedef struct {
     palette_color_t bg[16], obj[4];
     uint8_t count, positions[46];
 } RoadPaint;
+typedef struct {
+    const uint8_t *patterns;
+    uint8_t bank, count;
+} RoadPatch;
+void patch_hazard(RoadPatch *patch, uint16_t index, uint8_t *map,
+                  RoadPaint *paint, uint8_t page) NONBANKED;
 extern const RoadPaint *active_road_paint;
 extern volatile uint8_t road_ink, welcome_display, notice_alert;
 void road_save_actor_colors(const palette_color_t *colors) NONBANKED;
@@ -16,6 +22,13 @@ void road_welcome_palette(uint8_t active) NONBANKED;
 extern uint8_t roadside_slot, runner_slots;
 void road_bolt_color(const palette_color_t *colors) NONBANKED;
 void road_refresh_objects(void);
+// Publish the request last. The VBlank handler clears it after the copy.
+typedef struct {
+    const uint8_t *src;
+    uint8_t bank, dest, blocks;
+    volatile uint8_t pending, sent;
+} PageLoad;
+extern PageLoad page_load;
 void road_raster_on(void);
 void road_raster_off(void);
 void road_raster_pause(void);

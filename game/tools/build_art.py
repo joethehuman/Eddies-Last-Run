@@ -224,15 +224,37 @@ def sprites():
         if any(channel % 8 for color in colors for channel in color):
             raise ValueError("Sprite palette colors must use native eight-step channels")
         carray(out,"uint16_t","obj_palettes",[(r>>3) | ((g>>3)<<5) | ((b>>3)<<10) for r,g,b in colors])
-        out.write("static const struct art_piece obj_pieces[] = {\n")
-        for x,y,idx,attrs in entries:
-            out.write(f"    {{{x},{y},{idx},{attrs}}},\n")
-        out.write("};\nstatic const struct art_cel obj_cels[] = {\n")
+        # Store both facings in hardware order, including screen bias, tile
+        # number and bank. Drawing only adds the actor origin to Y and X.
+        for name,mirror in (("obj_pieces",False),("obj_mirrored",True)):
+            out.write(f"static const struct art_piece {name}[] = {{\n")
+            for x,y,idx,attrs in entries:
+                dx=-x if mirror else x+8
+                flags=(attrs ^ (32 if mirror else 0)) | (8 if idx>=64 else 0)
+                out.write(f"    {{{y+16},{dx},{(idx%64)*2},{flags}}},\n")
+            out.write("};\n")
+        out.write("static const struct art_cel obj_cels[] = {\n")
         for i,n in groups:
             out.write(f"    {{{i},{n}}},\n")
         out.write(f"}};\n#define OBJ_PAIRS {len(graphics)}u\n")
         for family,index in starts.items():
             out.write(f"#define CEL_{family} {index}u\n")
+        # Perspective divisions are constant for a given distance. Resolve
+        # the screen position and artwork once, including signed truncation.
+        out.write("static const struct pickup_pose pickup_poses[] = {\n")
+        for ahead in range(149):
+            depth=1260//(ahead+17)
+            y=54+depth
+            size=sum(y>=n for n in (73,88,108))
+            out.write(f"    {{{depth*34//74},{y-2},{size}}},\n")
+        out.write("};\nstatic const struct flight_pose flight_poses[] = {\n")
+        for ahead in range(-8,151):
+            depth=1260//(ahead+17)
+            y=54+depth*56//100-max(0,20-depth)*3//4
+            size=sum(depth>=n for n in (11,20,37,57))
+            ys=[y+int(v*depth/74) for v in (23,-29,-3)]
+            out.write(f"    {{{max(7,depth*34//74)},{ys[0]},{ys[1]},{ys[2]},{size}}},\n")
+        out.write("};\n")
     sprite_studies(panels,palettes)
     print(f"{len(graphics)} of 103 available sprite tile pairs")
 

@@ -14,6 +14,29 @@ void copy_from_rom(uint8_t bank, const uint8_t *src, uint8_t *dst, uint16_t len)
     SWITCH_ROM(saved);
 }
 
+// Resolve one floor-specific patch while its bank is mapped. The directory
+// and graphics live together. Only the mixed cells and object inks change.
+void patch_hazard(RoadPatch *patch, uint16_t index, uint8_t *map,
+                  RoadPaint *paint, uint8_t page) NONBANKED {
+    uint8_t saved=CURRENT_BANK;
+    SWITCH_ROM(patch->bank);
+    const uint8_t *data=((const uint8_t *const *)0x4000u)[index];
+    uint8_t pieces=data[40];
+    uint8_t header=41u+pieces*2u;
+    memcpy(paint,data,header);
+    const uint8_t *cells=data+header;
+    uint8_t count=*cells++;
+    patch->patterns=data+*cells++;
+    patch->count=count+pieces*2u;
+    uint8_t id=224u+pieces*2u;
+    while (count--) {
+        uint8_t offset=*cells++;
+        map[offset]=id++;
+        map[576u+offset]=page | *cells++;
+    }
+    SWITCH_ROM(saved);
+}
+
 // The descending street on a turn crosses the *back* of a near lot.
 // It must not cut out a row of the facade. Only the actual hazard and
 // sign tiles take precedence. The panorama moves separately from ground.
@@ -30,7 +53,9 @@ uint8_t patch_frontage(uint8_t bank,const uint8_t *data,uint8_t *buffer,uint8_t 
             if (terrain!=4u && terrain!=5u) continue;
         }
         buffer[index]=96u+i;
-        buffer[576u+index]=1u;
+        // Lightning ends in the skyline. Keep solid roof inks in front
+        // of its tip, including the last pixel of a small chimney.
+        buffer[576u+index]=index<224u ? 0x81u : 1u;
     }
     SWITCH_ROM(saved);
     return count;
@@ -66,7 +91,7 @@ void copy_sky_strip(const uint8_t *strip, uint8_t offset, uint8_t width, uint8_t
     SWITCH_ROM(saved);
 }
 
-// Copy marked cells in one 20x7 plane. The original attributes determine
+// Copy marked cells in the two 20-tile roof rows. The original attributes determine
 // which cells belong to the sky on both passes. Keep all three cursors in
 // registers so sampling the mask does not compete with the road streamer.
 static void copy_marked_sky(const uint8_t *source, uint8_t *dest,
@@ -85,7 +110,7 @@ static void copy_marked_sky(const uint8_t *source, uint8_t *dest,
         ld a,(hl+)
         ld h,(hl)
         ld l,a
-        ld a,#7
+        ld a,#2
 00742$:
         push af
         .rept 20
@@ -193,8 +218,25 @@ static void restore_hud_inks(void) {
 static uint8_t raster_installed, raster_active;
 static volatile uint8_t pan_frozen;
 
+PageLoad page_load;
+
 static void hud_vblank(void) {
     if (raster_active) {
+        // In the middle refresh only, feed the inactive tile bank while
+        // the main thread prepares its maps. No active graphics are shared.
+        if (page_load.pending) {
+            uint8_t line=LY_REG;
+            uint8_t sent=0;
+            if (line>=144u && line<152u) {
+                sent=(152u-line)*12u;
+                if (sent>page_load.blocks) sent=page_load.blocks;
+                VBK_REG=page_load.dest;
+                road_dma(page_load.bank,page_load.src,0x8800u,sent-1u);
+                VBK_REG=0;
+            }
+            page_load.sent=sent;
+            page_load.pending=0;
+        }
         if (fall_pending) art_present_fall();
         if (pan_step && !pan_frozen) {
             uint8_t travel=pan_fraction+pan_step;

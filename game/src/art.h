@@ -13,8 +13,8 @@ void art_fall(int16_t x, uint8_t age) BANKED;
 extern volatile uint8_t fall_pending;
 void art_present_fall(void) BANKED;
 void art_roadside_begin(void) BANKED;
-void art_swoop(int16_t x, int16_t y, uint8_t size, uint8_t flap) BANKED;
-void art_cassette(int16_t x, int16_t y, uint8_t size) BANKED;
+void art_wave(uint8_t index, uint8_t rhythm) BANKED;
+void art_pickup(uint8_t distance, uint8_t lane) BANKED;
 void art_roadside_end(void) BANKED;
 void art_bats(int16_t x, uint8_t pursuit, uint8_t flap) BANKED;
 

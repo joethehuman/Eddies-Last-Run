@@ -61,7 +61,21 @@ static uint8_t multiplier(void) { return 1u + streak/3u; }
 
 static void add_score(uint16_t value) {
     uint32_t sum = score + value;
-    score = sum > SCORE_MAX ? SCORE_MAX : sum;
+    if (sum >= SCORE_MAX) {
+        score=SCORE_MAX;
+        for (uint8_t i=6;i<14;++i) hud_score[i]='9';
+        return;
+    }
+    score=sum;
+    // Increment the decimal mirror in place. Most updates change one digit.
+    char *digit=hud_score+13;
+    while (value) {
+        uint8_t add;
+        if (value<10u) { add=value; value=0; }
+        else { add=value%10u; value/=10u; }
+        if ((*digit+=add)>'9') { *digit-=10; ++value; }
+        --digit;
+    }
 }
 
 static void clear_hazard(uint8_t is_turn) {
@@ -366,32 +380,6 @@ static void tick(uint8_t pressed) {
     check_events();
 }
 
-static void project(int16_t ahead, uint8_t track, uint8_t *x, uint8_t *y) {
-    uint8_t depth = 1260u/(uint8_t)(ahead+17);
-    int8_t displacement = ((int8_t)track-1)*((uint16_t)depth*LANE_WIDTH/74u);
-    *x = 80 + displacement;
-    *y = 54u + depth;
-}
-
-static void draw_wave(int16_t ahead) {
-    // Offset their height enough to keep the three wings readable at contact.
-    static const int8_t flight_height_offsets[] = {23,-29,-3};
-    uint8_t depth = 1260u/(uint8_t)(ahead+17);
-    uint8_t size = depth<11 ? 0u : depth<20 ? 1u : depth<37 ? 2u : depth<57 ? 3u : 4u;
-    int16_t y = 54u+(uint16_t)depth*56u/100u;
-    int16_t spacing = (uint16_t)depth*LANE_WIDTH/74u;
-    // The far formation clears the treeline before diving. Give each distant
-    // head its own silhouette while the three lane centers still converge.
-    if (depth<20u) y-=(20u-depth)*3u/4u;
-    if (spacing<7) spacing=7;
-    for (uint8_t track=0; track<3u; ++track) {
-        int16_t x = 80+((int8_t)track-1)*spacing;
-        int16_t stagger = (int16_t)flight_height_offsets[track]*depth/74;
-        uint8_t phase = (rhythm+track*3u)>>2;
-        art_swoop(x,y+stagger,size,phase);
-    }
-}
-
 // The four-color enamel still needs its own map. Only repeat it in
 // district zero when a complete stripe-aligned pass fits between events.
 static uint8_t welcome_fits(void) {
@@ -486,16 +474,13 @@ static const Event *draw_events(uint8_t *landmark) {
             // Give the welcome sign's object ink a full map swap to clear
             // before the incoming formation and its tapes share those rows.
             if (*landmark==WELCOME_LOT && ahead<=180 && ahead>=-22) *landmark=NO_LANDMARK;
-            if (ahead<=150 && ahead>=-8) draw_wave(ahead);
+            if (ahead<=150 && ahead>=-8) art_wave(ahead+8,rhythm);
         }
         if (ev->tape_lane==NO_TAPE) continue;
         for (int8_t tape=2; tape>=0; --tape) {
             int16_t d=ahead-tape_distance(ev,tape);
             if ((ev->flags&(1u<<tape)) || d<0 || d>TAPE_SIGHT) continue;
-            uint8_t x,y;
-            project(d,ev->tape_lane,&x,&y);
-            uint8_t size=y<73 ? 0u : y<88 ? 1u : y<108 ? 2u : 3u;
-            art_cassette(x,y-2u,size);
+            art_pickup(d,ev->tape_lane);
         }
     }
     art_roadside_end();
@@ -566,7 +551,6 @@ static void update_hud(int16_t turn_ahead, int8_t direction) {
         else message=direction<0 ? "<<  LEFT TURN AHEAD" : "RIGHT TURN AHEAD  >>";
     } else message=hazard_notice(&alert);
     if (!hud_delay) {
-        score_digits(hud_score+6,score);
         hud_score[19]='0'+multiplier();
     }
     if (!hud_delay || message != hud_notice || alert != hud_alert) {
@@ -613,7 +597,22 @@ static void draw_run(void) {
     // Show the exact native cel used to decide support throughout the takeoff window.
     if (rift_pending) preview=rift_contact;
     uint8_t arc_step=turning ? 1u+(uint8_t)(distance-turn_start) : 0u;
-    road_draw(district,direction,turn_ahead,arc_step,road_phase,
+    // Ease the repeating road into the near, precomposited contact
+    // frames over the length of the approach. Never reset it on exit.
+    uint8_t floor=road_phase;
+    if (road_hazard && preview<=156 && preview>=-20 && !rift_pending) {
+        uint8_t target=180-preview;
+        while (target>=36u) target-=36u;
+        if (preview<=60) road_phase=floor=(uint8_t)target;
+        else {
+            int16_t error=floor-target;
+            if (error>=18) error-=36;
+            if (error< -18) error+=36;
+            int8_t step=target+error*(preview-60)/96;
+            floor=step<0 ? step+36 : step>=36 ? step-36 : step;
+        }
+    }
+    road_draw(district,direction,turn_ahead,arc_step,floor,
               road_hazard,preview,landmark,landmark_age);
     // The VBlank handler consumes the clipped tiles and complete actor list together.
     if (falling) fall_pending=1;
@@ -704,7 +703,10 @@ void main(void) {
                 tick(pressed);
                 pressed=0;
             } while (--elapsed && screen==RUNNING);
-            if (screen==RUNNING) draw_run();
+            if (screen==RUNNING) {
+                camera_tick=last;
+                draw_run();
+            }
         } else {
             sound_tick(0,PACE_START);
             if (screen==TITLE) {

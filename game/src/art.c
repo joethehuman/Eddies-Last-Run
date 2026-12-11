@@ -7,8 +7,10 @@
 #include "ui.h"
 #include "road_copy.h"
 
-struct art_piece { int8_t x, y; uint8_t pair, attributes; };
+struct art_piece { int8_t y, x; uint8_t tile, attributes; };
 struct art_cel { uint8_t start, count; };
+struct pickup_pose { uint8_t dx,y,size; };
+struct flight_pose { uint8_t dx,left,center,right,size; };
 #include "sprite_data.h"
 #include "sound.h"
 #include "storm_bolt.h"
@@ -44,26 +46,69 @@ static uint8_t bolt_bright;
 uint8_t roadside_slot;
 static const int8_t flap_offsets[] = {0,1,2,2,1,0,-1,-2,-2,-1,0,1,1,0,-1,0};
 
+// All shadow objects are in one aligned page. E is the destination byte
+// offset, BC is the origin. Signed positions just off screen wrap to the
+// hidden range. Clear Y for clipped X so those entries cost no scanlines.
+static void stamp(const struct art_piece *p, OAM_item_t *out, uint8_t x,
+                  uint8_t y, uint8_t count) OLDCALL __naked {
+    (void)p; (void)out; (void)x; (void)y; (void)count;
+    __asm
+        ldhl sp,#4
+        ld a,(hl+)
+        ld e,a
+        ld a,(hl+)
+        ld d,a
+        ld a,(hl+)
+        ld c,a
+        ld a,(hl+)
+        ld b,a
+        ld a,(hl)
+        ldhl sp,#2
+        push af
+        ld a,(hl+)
+        ld h,(hl)
+        ld l,a
+        pop af
+00981$:
+        push af
+        ld a,(hl+)
+        add b
+        ld (de),a
+        ld a,(hl+)
+        add c
+        jr z,00982$
+        cp #168
+        jr c,00983$
+00982$:
+        xor a
+        ld (de),a
+00983$:
+        inc e
+        ld (de),a
+        inc e
+        ld a,(hl+)
+        ld (de),a
+        inc e
+        ld a,(hl+)
+        ld (de),a
+        inc e
+        pop af
+        dec a
+        jr nz,00981$
+        ret
+    __endasm;
+}
+
 static void hide_range(uint8_t slot, uint8_t count) {
-    while (count--) hide_sprite(slot++);
+    OAM_item_t *out=shadow_OAM+slot;
+    while (count--) (out++)->y=0;
 }
 
 static void draw(uint8_t slot, uint8_t limit, uint8_t cel, int16_t x, int16_t y, uint8_t mirror) {
     const struct art_cel *group = &obj_cels[cel];
-    const struct art_piece *p = &obj_pieces[group->start];
-    for (uint8_t i = 0; i < group->count; ++i, ++p, ++slot) {
-        int16_t sx = x + (mirror ? -p->x-8 : p->x) + 8;
-        int16_t sy = y + p->y + 16;
-        if (sx <= 0 || sx >= 168 || sy <= 0 || sy >= 160) {
-            hide_sprite(slot);
-        } else {
-            set_sprite_tile(slot, (p->pair & 63u) << 1);
-            set_sprite_prop(slot, (p->attributes ^ (mirror ? S_FLIPX : 0)) |
-                                  (p->pair >= 64u ? S_BANK : 0));
-            move_sprite(slot,(uint8_t)sx,(uint8_t)sy);
-        }
-    }
-    hide_range(slot,limit-group->count);
+    uint8_t count=group->count;
+    stamp((mirror ? obj_mirrored : obj_pieces)+group->start,shadow_OAM+slot,x,y,count);
+    if (count<limit) hide_range(slot+count,limit-count);
 }
 
 void art_restore_runner_tiles(void) BANKED {
@@ -166,10 +211,20 @@ static void roadside(uint8_t cel, int16_t x, int16_t y) {
     roadside_slot += count;
 }
 
-void art_swoop(int16_t x, int16_t y, uint8_t size, uint8_t flap) BANKED {
-    roadside(CEL_SWOOP+2u*size+(flap&1u),x,y);
+void art_wave(uint8_t index, uint8_t rhythm) BANKED {
+    const struct flight_pose *p=flight_poses+index;
+    uint8_t cel=CEL_SWOOP+2u*p->size;
+    roadside(cel+((rhythm>>2)&1u),80-p->dx,p->left);
+    roadside(cel+(((rhythm+3u)>>2)&1u),80,p->center);
+    roadside(cel+(((rhythm+6u)>>2)&1u),80+p->dx,p->right);
 }
-void art_cassette(int16_t x, int16_t y, uint8_t size) BANKED { roadside(CEL_CASSETTE+size,x,y); }
+
+void art_pickup(uint8_t distance, uint8_t lane) BANKED {
+    const struct pickup_pose *p=pickup_poses+distance;
+    uint8_t x=lane==0 ? 80-p->dx : lane==1 ? 80 : 80+p->dx;
+    roadside(CEL_CASSETTE+p->size,x,p->y);
+}
+
 // Add sky pieces after gameplay objects. A crowded foreground gets first choice
 // of slots. Both bolt tiles are resident, so no tile upload competes with the road.
 static void bolt_piece(uint8_t tile, uint8_t x, uint8_t y, uint8_t flip) {
