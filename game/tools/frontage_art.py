@@ -15,6 +15,7 @@ NAMES = ("tower","school","lab","house","trailer","ranch","warm_trailer")
 WIDTH = (74, 120, 125, 98, 120, 118, 124)
 DARK, WALL, TRIM, LIGHT = 1, 2, 3, 4
 EYE = 54
+FAR = 3
 FIRST = 16
 LAST = 80
 CELL = (104, 40)
@@ -25,6 +26,60 @@ def lettering(subject):
     row = {"tower":0, "school":2, "lab":3}[subject]
     ink = source("type/Small sign type").crop((0,6*row,40,6*row+5))
     return ink.crop(ink.getbbox()).point([0]+[255]*255,"L")
+
+
+@lru_cache(None)
+def distant(subject, depth):
+    """Complete skyline silhouettes, before the 16-unit elevation fits."""
+    if depth >= 10:
+        return elevation(subject, depth)
+    width = round(depth * WIDTH[NAMES.index(subject)] / 100)
+    im = Image.new("P", CELL)
+    d = ImageDraw.Draw(im)
+    left = 0 if subject in ("tower", "lab", "ranch") else CELL[0] - width
+    right = left + width - 1
+    mid = (left + right) // 2
+    # While the inside edge is within two tiles of center, the ground
+    # cells can belong to a distant obstacle. Stay in the skyline there.
+    eye = EYE - 40 - (depth < 8)
+    base = eye + round(depth * (.37 if subject == "tower" else .27))
+    if depth < 8:
+        base = min(15, base)
+    # Roof and foot are separate anchors. Crossing the skyline/road
+    # boundary must never drag the roof a pixel back down with the base.
+    peak = EYE - 40 - max(1, round(depth * .26))
+    roof = EYE - 40 - max(1, round(depth * .17))
+    # Use only the middle tones on the horizon. Lights resolve once
+    # there is room for an individual window and its surrounding wall.
+    lit = LIGHT if depth >= 8 else TRIM
+    if subject == "tower":
+        d.line((left+1, eye, left, base), TRIM)
+        d.line((right-1, eye, right, base), TRIM)
+        if width >= 6:
+            d.line((left+1, eye+1, right-1, base-1), TRIM)
+            d.line((right-1, eye+1, left+1, base-1), TRIM)
+        d.rectangle((left, roof, right, eye+1), WALL)
+        d.polygon([(left, roof), (mid, peak), (right, roof)], TRIM)
+        d.line((left, eye, right, eye), lit)
+    else:
+        d.rectangle((left, eye, right, base), WALL)
+        if subject in ("school", "house"):
+            span = width // 5 if subject == "school" else (width - 1) // 2
+            d.polygon([(mid-span, eye), (mid, peak),
+                       (min(mid+span, right), eye)], TRIM)
+        else:
+            d.rectangle((left+1, roof, right-1, eye), WALL)
+            d.line((left+1, roof, right-1, roof), TRIM)
+            if subject == "lab":
+                d.line((mid, peak, mid, roof), TRIM)
+        d.line((left, base, right, base), DARK)
+        if width >= 6:
+            d.line((mid, eye+1, mid, base), DARK)
+        for x in (left+width//4, right-width//4):
+            d.line((x, eye+1, min(x+width//8, right), max(eye+1, base-2)), lit)
+        if subject == "school" and width >= 9:
+            d.line((mid-1, eye-1, mid+1, eye-1), lit)
+    return im
 
 
 def elevation(subject, depth):

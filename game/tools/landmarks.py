@@ -3,7 +3,7 @@ from functools import lru_cache
 from typing import NamedTuple
 
 from PIL import Image, ImageDraw
-from frontage_art import FIRST, LAST, CELL
+from frontage_art import FAR, FIRST, LAST, CELL, distant
 
 from build_roadside import LOTS, source
 from road_geometry import FOCAL, HEIGHT, HORIZON, WORLD_PER_DISTANCE
@@ -124,27 +124,24 @@ def draw_landmark(image,kind,progress):
     if not kind:
         return draw_welcome(image,progress)
     lot=FRONTAGES[kind]
-    # Increasing radius drives the entire drawing. Even the outer edge
-    # advances monotonically, without rounding a second camera transform.
+    # Project one complete elevation per step. Its inboard edge moves
+    # away from the vanishing point as its footprint descends the verge.
     t=progress/(PASS_LENGTH-4)
-    z=round(FIRST+(LAST-FIRST)*(.59*t+.41*t*t))
+    z=round(FAR+(LAST-FAR)*(.64*t+.36*t*t))
     if z>=LAST:
         return []
-    row,col=divmod(z-FIRST,13)
     w,h=CELL
-    pose=strip(lot.subject).crop((col*w,row*h,(col+1)*w,(row+1)*h))
+    if z<FIRST:
+        ramp=LOTS[lot.subject][3]
+        pose=distant(lot.subject,z).point([0]+list(range(ramp,ramp+4))+[0]*251)
+    else:
+        row,col=divmod(z-FIRST,13)
+        pose=strip(lot.subject).crop((col*w,row*h,(col+1)*w,(row+1)*h))
     if lot.subject=="house" and lot.side>0:
         pose=pose.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-    radius=round(24+(z-FIRST)*.875)
+    radius=8+z if z<FIRST else round(24+(z-FIRST)*.875)
     x=80+radius if lot.side>0 else 80-radius-w
-    if progress<10:
-        # Clear the distant ridge before the street-level details appear.
-        top,base=pose.getbbox()[1::2]
-        hidden=round((base-top)*(10-progress)/10)
-        pose=pose.crop((0,0,w,base-hidden))
-    else:
-        hidden=0
-    image.paste(pose,(x,40+hidden),pose.point([0]+[255]*255,"L"))
+    image.paste(pose,(x,40),pose.point([0]+[255]*255,"L"))
     if lot.mailbox:
         mailbox(image,lot.side,radius)
     return []
