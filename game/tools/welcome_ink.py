@@ -7,7 +7,9 @@ from PIL import Image
 # cover the sign until line 98, then switch back before either actor appears.
 OBJ_INKS = ((24, 25, 26), (25, 26, 27))
 OBJ_SLOTS = (3, 5)
-MIXED_INKS = {3: (20, 21, 22, 24), 7: (21, 24, 25, 26)}
+# The sign has its own lot. Slot 2 can carry both dark treeline inks and
+# its two dark enamels along the silhouette.
+MIXED_INKS = {2: (4, 5, 24, 25), 3: (20, 21, 22, 24), 7: (21, 24, 25, 26)}
 
 
 def pack_cell(cell, base, colors, costs, accent, x, y):

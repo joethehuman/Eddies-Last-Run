@@ -30,7 +30,8 @@ static uint8_t jump, slide, jump_buffer, slide_buffer, hit, streak, death_timer,
 static uint8_t district, turning, armed, new_record, tape_flash;
 static int8_t lane, offset, turn_direction, turn_origin;
 static uint8_t hud_delay, pace_flash, turn_length, hud_alert;
-static uint16_t landmark_start;
+static uint16_t landmark_start, next_landmark;
+static uint8_t active_lot, alternate_lots, street_entry;
 
 static const char *hud_notice;
 static char pace_notice[] = "PACE UP  01";
@@ -90,7 +91,10 @@ static void begin_run(void) {
     offset=lane=chase=turning=armed=tape_flash=0;
     district=(uint8_t)(run_seed>>9)&7u;
     pace_flash=0;
-    landmark_start=0;
+    next_landmark=0;
+    alternate_lots=0;
+    active_lot=NO_LANDMARK;
+    street_entry=1;
     next_speed=PACE_INTERVAL;
     pace=PACE_START;
     turn_direction=-1;
@@ -245,7 +249,8 @@ static void steer(uint8_t pressed) {
         if (arc >= turn_length) {
             turning=0;
             district=(district+8+turn_direction)&7u;
-            landmark_start=distance;
+            active_lot=NO_LANDMARK;
+            street_entry=1;
             road_phase=road_turn_exit_phase()+arc-turn_length;
             offset=lane=0;
             return;
@@ -352,6 +357,79 @@ static void draw_wave(int16_t ahead) {
     }
 }
 
+// Reserve room to see a whole frontage before a ground hazard or turn
+// takes over the background. Bats and tapes can pass a normal building.
+static int16_t frontage_room(uint8_t lot) {
+    int16_t room=LANDMARK_DURATION+8;
+    for (uint8_t i=0; i<route_count; ++i) {
+        const Event *event=route_event(i);
+        int16_t ahead=ahead_of(event);
+        if (ahead > (int16_t)(TURN_LEAD+LANDMARK_DURATION+8u)) break;
+        if (ahead < -24 || event->kind==TAPES) continue;
+        int16_t lead;
+        if (event->kind==TURN) {
+            if (event->flags & EVENT_DONE) continue;
+            lead=TURN_LEAD;
+        } else if (event->kind==SWOOP) {
+            if (lot!=WELCOME_LOT) continue;
+            lead=180;
+        } else {
+            lead=156+2*((pace>>8)+1u);
+        }
+        int16_t gap=ahead-lead-4;
+        if (gap<room) room=gap;
+    }
+    return room;
+}
+
+static uint8_t entry_age(uint8_t lot) {
+    int16_t room=frontage_room(lot);
+    uint8_t start=road_phase;
+    if (street_entry && room<(int16_t)(LANDMARK_DURATION-start)) start+=36u;
+    if (room<(int16_t)(LANDMARK_DURATION-start)) return NO_LANDMARK;
+    return start;
+}
+
+static uint8_t roadside_lot(uint8_t *age) {
+    if (turning) return NO_LANDMARK;
+    if (active_lot!=NO_LANDMARK) {
+        uint16_t elapsed=distance-landmark_start;
+        if (elapsed<LANDMARK_DURATION) {
+            *age=(uint8_t)elapsed;
+            return active_lot;
+        }
+        active_lot=NO_LANDMARK;
+    }
+    if (death_timer || (int16_t)(distance-next_landmark)<0) {
+        street_entry=0;
+        return NO_LANDMARK;
+    }
+    // Mid-block parcels enter on the road-stripe repeat. On opening a
+    // street the camera can already see part of a building around the bend.
+    if (!street_entry && road_phase>5u) return NO_LANDMARK;
+    uint8_t mask=1u<<district;
+    uint8_t lot=district+((alternate_lots & mask) ? 8u : 0u);
+    uint8_t start=entry_age(lot);
+    if (lot==WELCOME_LOT && start==NO_LANDMARK) {
+        // The water tower can share this approach with a bat formation.
+        lot=8u;
+        start=entry_age(lot);
+    }
+    street_entry=0;
+    if (start==NO_LANDMARK) {
+        next_landmark=distance+8u;
+        return NO_LANDMARK;
+    }
+    active_lot=lot;
+    landmark_start=distance-start;
+    if (lot<8u) alternate_lots|=mask;
+    else alternate_lots&=~mask;
+    // The scenery has its own spacing and never draws from the hazard RNG.
+    next_landmark=distance+252u+36u*((district+(run_seed>>5)+(distance>>6))&3u);
+    *age=start;
+    return lot;
+}
+
 static const Event *draw_events(uint8_t *landmark) {
     const Event *road_hazard = 0;
     art_roadside_begin();
@@ -365,7 +443,7 @@ static const Event *draw_events(uint8_t *landmark) {
         if (ev->kind==SWOOP) {
             // Give the welcome sign's object ink a full map swap to clear
             // before the incoming formation and its tapes share those rows.
-            if (*landmark==TOWER && ahead<=180 && ahead>=-22) *landmark=NO_LANDMARK;
+            if (*landmark==WELCOME_LOT && ahead<=180 && ahead>=-22) *landmark=NO_LANDMARK;
             if (ahead<=150 && ahead>=-8) draw_wave(ahead);
         }
         if (ev->tape_lane==NO_TAPE) continue;
@@ -481,8 +559,8 @@ static void draw_run(void) {
         art_fall(80+offset,38u-death_timer);
     else
         art_eddie(80+offset,ROAD_FEET,height,pose,rhythm>>(level>=8u ? 2u : 3u));
-    // The opening seed and subsequent turns select the district's existing lot.
-    uint8_t landmark=district&3u;
+    uint8_t landmark_age=0;
+    uint8_t landmark=roadside_lot(&landmark_age);
     const Event *road_hazard=draw_events(&landmark);
     int16_t road_ahead=road_hazard ? ahead_of(road_hazard) : 0;
     art_bats(80+offset,chase || (death_timer && fail_reason!=END_RIFT),rhythm);
@@ -490,15 +568,9 @@ static void draw_run(void) {
     // Poses take up to three VBlanks to stream into the hidden map.
     int16_t preview=road_ahead-((pace>>8)+1u)*2u;
     if (preview < -20 && road_ahead >= -20) preview=-20;
-    uint16_t landmark_age=distance-landmark_start;
-    // All baked lots begin on phase zero of the same 36-unit street.
-    // Align once to that cycle even when a junction ends between stripes.
-    if (landmark_age <= 180u)
-        landmark_age += (road_phase + 36u - (uint8_t)(landmark_age % 36u)) % 36u;
-    if (landmark_age > 180u) landmark=NO_LANDMARK;
     uint8_t arc_step=turning ? 1u+(uint8_t)(distance-turn_start) : 0u;
     road_draw(district,direction,turn_ahead,arc_step,road_phase,
-              road_hazard,preview,landmark,(uint8_t)landmark_age);
+              road_hazard,preview,landmark,landmark_age);
 }
 
 // Stop at the accepted input boundary. The caller keeps its elapsed time,

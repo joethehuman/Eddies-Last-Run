@@ -126,7 +126,7 @@ void road_start_pan(int8_t direction, uint16_t pace, uint8_t length) {
     }
 }
 
-volatile uint8_t road_ink, welcome_display, notice_alert;
+volatile uint8_t road_ink, welcome_display, frontage_display, notice_alert;
 static palette_color_t chase_colors[4], shadow_colors[4];
 
 void road_save_actor_colors(const palette_color_t *colors) NONBANKED {
@@ -185,7 +185,7 @@ static void hud_vblank(void) {
         LCDC_REG |= LCDCF_BG8000;
         SCX_REG=0;
         LYC_REG=15;
-        if (road_ink) restore_hud_inks();
+        if (road_ink || frontage_display) restore_hud_inks();
     }
 }
 
@@ -209,6 +209,9 @@ static void raster_edge(void) {
         if (road_ink==INK_VINE) {
             set_bkg_palette(3,1,vine_road);
             set_bkg_palette(7,1,vine_verge);
+        } else if (frontage_display) {
+            set_bkg_palette(3,1,lot_shade);
+            set_bkg_palette(7,1,lot_silver);
         } else if (welcome_display) {
             set_bkg_palette(3,1,welcome_mix_3);
             set_bkg_palette(7,1,welcome_mix_7);
@@ -242,7 +245,7 @@ void road_raster_pause(void) {
 void road_raster_resume(void) {
     SCX_REG=0;
     LYC_REG=15;
-    if (road_ink || welcome_display) restore_hud_inks();
+    if (road_ink || welcome_display || frontage_display) restore_hud_inks();
     if (welcome_display) welcome_object_colors(1);
     raster_active=1;
     IF_REG &= ~LCD_IFLAG;
@@ -254,7 +257,7 @@ void road_pan_unfreeze(void) { pan_frozen=0; }
 void road_raster_off(void) {
     pan_frozen=0;
     raster_active=0;
-    road_ink=0;
+    road_ink=frontage_display=0;
     if (welcome_display) road_welcome_palette(0);
     ENABLE_OAM_DMA;
     IE_REG &= ~LCD_IFLAG;

@@ -3,10 +3,10 @@ from pathlib import Path
 from PIL import Image
 
 ART=Path(__file__).resolve().parents[1]/"art"
-# The title, HUD, roads and gameplay palettes are not changed. The landmark
-# compositor can use these two architecture ramps plus the welcome sign ramp.
-BUILDING=((16,16,32),(64,48,64),(120,88,112),(184,144,152))
-BRICK=((24,16,32),(80,48,64),(136,88,96),(192,144,136))
+# Both architecture ramps share the shoulder’s two darkest inks. A wall,
+# porch or mailbox can cross a native tile while the soil stays visible.
+BUILDING=((16,16,32),(48,40,56),(120,112,136),(200,176,168))
+BRICK=((16,16,32),(48,40,56),(152,96,96),(224,176,136))
 WELCOME=((16,24,32),(32,72,64),(96,136,128),(232,216,168))
 # Offsets align authored ground contacts, preserving the projection anchor.
 # Hardware group 2 = 8..11, group 6 = 24..27, plus work index 32..35 for green enamel.
@@ -17,7 +17,7 @@ LOTS={
  "welcome":("Welcome to Hawkins",293,21,32),
  "house":("Forest Hills bungalow",12,100,24),
  "trailer":("Cool trailer",111,111,8),
- "ranch":("Forest Hills ranch",203,111,24),
+ "ranch":("Forest Hills ranch",203,109,24),
  "warm_trailer":("Warm trailer",298,110,24),
 }
 SKY={
@@ -27,12 +27,12 @@ SKY={
  "roof_pitched":("Distant pitched roof",40,20),
 }
 
-def source(name):
+def source(name, ink_count=4):
     with Image.open(ART/"roadside"/(name+".png")) as im:
         if im.mode!="P" or im.info.get("transparency")!=0:
             raise ValueError(f"{name}: expected indexed native art with index zero transparent")
-        if any(index>4 for _,index in im.getcolors()):
-            raise ValueError(f"{name}: expected a four-ink native ramp")
+        if any(index>ink_count for _,index in im.getcolors()):
+            raise ValueError(f"{name}: expected at most {ink_count} material inks")
         return im.copy()
 
 def pack():

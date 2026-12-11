@@ -164,20 +164,6 @@ def road_frame(kind, step, accent=None):
                 value=color.getpixel((dx,dy))
                 if value!=255 and 0<=xx<160 and (kind!="straight" or zp[xx,yy]):
                     px[xx,yy]=value
-    def mailbox(x,z):
-        # A rounded rural mailbox, its flag and leaning post share a silhouette.
-        box=[(x-.085,z,.22),(x-.085,z,.34),(x-.055,z,.39),(x+.11,z,.39),
-             (x+.16,z,.34),(x+.16,z,.22)]
-        corners=[project(*point) for point in box]
-        anchor=project(x,z)
-        if None in corners or not anchor or anchor[0]<-22 or anchor[0]>182: return
-        segment((x-.014,z,0),(x,z,.26),0,3)
-        segment((x,z,0),(x,z,.26),2)
-        d.polygon(corners,fill=2,outline=0)
-        segment((x-.05,z,.37),(x+.09,z,.37),3)
-        segment((x-.055,z,.25),(x-.055,z,.34),0)
-        segment((x+.10,z,.29),(x+.10,z,.43),3)
-        segment((x+.10,z,.43),(x+.16,z,.43),3)
     if kind=='straight':
         for i in range(15,-2,-1):
             bollard(post_view(-POST_OFFSET,i*REPEAT))
@@ -191,7 +177,6 @@ def road_frame(kind, step, accent=None):
                 d.line(((va.x,va.wire_y),(vb.x,vb.wire_y)),fill=2)
         for point in sorted(posts,key=depth,reverse=True):
             bollard(views[point])
-        mailbox(1.53,-2.90)
 
         # Keep the front-facing arrow at its established size and position.
         front=1.16

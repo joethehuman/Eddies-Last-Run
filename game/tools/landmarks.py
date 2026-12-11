@@ -1,117 +1,177 @@
-"""Project the approved indexed lot art without re-drawing any building."""
+"""Place each native frontage on a single parcel of the district it belongs to."""
 from functools import lru_cache
-from pathlib import Path
+from typing import NamedTuple
+
 from PIL import Image
+
 from build_roadside import LOTS, source
-from road_geometry import HORIZON, FOCAL, HEIGHT, WORLD_PER_DISTANCE
+from road_geometry import FOCAL, HEIGHT, HORIZON, WORLD_PER_DISTANCE
 
-# These tight source-cell cuts contain only the actual letter pixels and their
-# plain backplate. Mirrored buildings keep the authored type left-to-right.
-LETTER_BOX={
-    "tower":(13,20,43,27), "school":(14,11,32,18),
-    "lab":(5,34,22,39), "welcome":(9,13,65,31),
-}
-# All letterforms come from the upright native plate. The welcome master
-# has a double-size second line; recover its underlying single-pixel glyphs.
-@lru_cache(None)
-def plate_ink(name, opening, side):
-    subject, box = art(name, opening, side)
-    paper, ink = {"tower":(8,11), "school":(24,27), "lab":(9,11),
-                  "welcome":(25,27)}[name]
-    mask = subject.crop(box).point([255 if i == ink else 0 for i in range(256)], "L")
-    if name == "welcome":
-        top = mask.crop((0, 0, mask.width, 5))
-        top = top.crop(top.getbbox())
-        bottom = mask.crop((0, 8, mask.width, 18))
-        bottom = bottom.crop(bottom.getbbox())
-        bottom = bottom.resize((bottom.width//2, bottom.height//2), Image.Resampling.NEAREST)
-        mask = Image.new("L", (max(top.width,bottom.width), 11))
-        mask.paste(top, ((mask.width-top.width)//2, 0))
-        mask.paste(bottom, ((mask.width-bottom.width)//2, 6))
-    else:
-        mask = mask.crop(mask.getbbox())
-    return paper, ink, mask
+class Frontage(NamedTuple):
+    subject: str
+    side: int
+    setback: float
+    scale: float
+    mailbox: bool = False
 
 
-def sign_pose(subject, box, name, size, opening, side):
-    paper, ink, letters = plate_ink(name, opening, side)
-    base = subject.copy()
-    base.paste(paper, box)
-    pose = base.resize(size, Image.Resampling.NEAREST)
-    l,t,r,b = box
-    sx,sy = size[0]/subject.width, size[1]/subject.height
-    # Round dimensions once. Subtracting two independently rounded edges
-    # used to turn a five-pixel plate back into a four-pixel plate.
-    width = max(1,round((r-l)*sx))
-    height = max(1,round((b-t)*sy))
-    scale = min(width/letters.width, height/letters.height)
-    text_size = (max(1,round(letters.width*scale)), max(1,round(letters.height*scale)))
-    if scale < 1:
-        glyphs = letters.resize(text_size, Image.Resampling.BOX).point(lambda c: 255 if c >= 80 else 0)
-    else:
-        glyphs = letters.resize(text_size, Image.Resampling.NEAREST)
-    left = round((l+r)*sx/2 - text_size[0]/2)
-    baseline = round(b*sy)
-    bounds = (left, baseline-text_size[1], left+text_size[0], baseline)
-    pose.paste(ink, bounds, glyphs)
-    return pose, bounds
-
-STREETS=(
-    (("house",-1,3.7,.95,3.65),("tower",1,1.26,.45,4.15),
-     ("welcome",-1,1.24,.00,4.05)),
-    (("ranch",1,2.7,.85,3.7),("trailer",1,1.52,.25,3.55),
-     ("school",-1,1.13,.00,4.9)),
-    (("trailer",-1,3.25,.72,3.5),("house",-1,1.48,.20,4.2),
-     ("lab",1,1.20,.00,4.3)),
-    (("ranch",-1,3.80,1.00,3.7),("house",1,1.34,.49,4.4),
-     ("warm_trailer",-1,1.29,.00,4.45)),
+# The first eight lots establish each district. The second frontage appears
+# across the street on a return visit or a long stretch of open road.
+FRONTAGES = (
+    Frontage("welcome", -1, 2.00, 3.50),
+    Frontage("school", -1, 2.41, 3.37),
+    Frontage("lab", 1, 2.58, 3.07),
+    Frontage("warm_trailer", -1, 2.12, 3.38, mailbox=True),
+    Frontage("tower", 1, 2.68, 2.82),
+    Frontage("ranch", 1, 2.43, 3.47, mailbox=True),
+    Frontage("trailer", -1, 1.98, 3.08),
+    Frontage("house", 1, 2.21, 3.23, mailbox=True),
+    Frontage("tower", 1, 2.52, 2.82),
+    Frontage("house", 1, 2.12, 3.20, mailbox=True),
+    Frontage("trailer", -1, 2.14, 3.18),
+    Frontage("ranch", 1, 2.50, 3.53),
+    Frontage("house", -1, 2.34, 3.25, mailbox=True),
+    Frontage("warm_trailer", -1, 2.19, 3.35),
+    Frontage("ranch", 1, 2.46, 3.44, mailbox=True),
+    Frontage("trailer", -1, 2.07, 3.12),
 )
+PASS_LENGTH = 84
+PASS_STEP = 3
+
+# Rectangles are exclusive at right and bottom. Paper and lettering use the
+# four indices following transparency in each editable master.
+PLATES = {
+    "tower": ((11,20,44,27), 1, 4),
+    "school": ((28,10,46,17), 1, 4),
+    "lab": ((55,34,72,41), 2, 4),
+    "welcome": ((7,13,67,31), 2, 4),
+}
+
 
 @lru_cache(None)
-def art(name, opening, side):
-    file,x,y,_=LOTS[name]
-    w,h=source(file).size
-    with Image.open(Path(__file__).resolve().parents[1]/"art"/"roadside.png") as atlas:
-        assert atlas.size==(384,144) and atlas.info.get("transparency")==0 and atlas.mode=="P"
-        im=atlas.crop((x,y,x+w,y+h))
-    # In the opening, slot 6 is reserved for the welcome sign. Map its own
-    # explicit green inks there and use the purple ramp for the distant house.
-    if opening:
-        im=im.point([i-8 if 32<=i<36 else i-16 if 24<=i<28 else i for i in range(256)])
-    box=LETTER_BOX.get(name)
-    if side<0:
-        before=im
-        im=before.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-        if box:
-            a,b,c,d=box
-            im.paste(before.crop((a,b,c,d)),(w-c,b))
-            box=(w-c,b,w-a,d)
-    return im,box
+def frontage(name, side):
+    file, _, _, ramp = LOTS[name]
+    if name == "welcome":
+        ramp = 24
+    master = source(file)
+    approach = source("approach/"+file)
+    plate = None
+    transform = [0] + list(range(ramp, ramp+4)) + [0]*251
+    near, far = master.point(transform), approach.point(transform)
+    if name in PLATES:
+        (l,t,r,b), paper, ink = PLATES[name]
+        mask = master.crop((l,t,r,b)).point([255 if i == ink else 0 for i in range(256)], "L")
+        near.paste(ramp+paper-1,(l,t,r,b))
+        # The approach master already has a clear name panel at its own grid.
+        if side > 0:
+            l,r = master.width-r, master.width-l
+        plate = ((l,t,r,b),mask,ramp+ink-1,name)
+    # The right return of each native elevation faces a runner on its right.
+    if side > 0:
+        near = near.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        far = far.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    return near,far,plate
+
+
+@lru_cache(None)
+def small_type(name):
+    atlas = source("type/Small sign type")
+    def word(row):
+        strip = atlas.crop((0,6*row,atlas.width,6*row+5))
+        mask = strip.point([0]+[255]*255,"L")
+        return mask.crop(mask.getbbox())
+    if name == "welcome":
+        town, greeting = word(0),word(1)
+        both = Image.new("L",(max(town.width,greeting.width),11))
+        both.paste(greeting,((both.width-greeting.width)//2,0))
+        both.paste(town,((both.width-town.width)//2,6))
+        return both,town
+    return (word({"tower":0,"school":2,"lab":3}[name]),)
+
+
+def lettered_pose(near, far, plate, size):
+    # Keep both cels registered to the near master's walls and foundation.
+    # The distance drawing groups mullions, braces and porch rails by hand.
+    shape = far if size[0] <= (near.width+far.width)//2 else near
+    pose = shape.resize(size,Image.Resampling.NEAREST)
+    if not plate:
+        return pose,None
+    (l,t,r,b), mask, ink, name = plate
+    sx,sy = size[0]/near.width, size[1]/near.height
+    w,h = max(1, round((r-l)*sx)), max(1, round((b-t)*sy))
+    full = mask.crop(mask.getbbox())
+    for letters in (full,*small_type(name)):
+        scale = min(w//letters.width,h//letters.height)
+        if scale:
+            glyphs = letters.resize((letters.width*scale,letters.height*scale),Image.Resampling.NEAREST)
+            break
+    else:
+        # Below reading distance keep the letter clusters inside their plate.
+        letters = small_type(name)[-1]
+        scale = min(w/letters.width,h/letters.height)
+        glyphs = letters.resize((max(1,round(letters.width*scale)),max(1,round(letters.height*scale))),
+                                Image.Resampling.BOX).point(lambda c: 255 if c>=106 else 0)
+    x = round((l+r)*sx/2-glyphs.width/2)
+    y = round((t+b)*sy/2-glyphs.height/2)
+    bounds = (x,y,x+glyphs.width,y+glyphs.height)
+    pose.paste(ink,bounds,glyphs)
+    return pose,bounds
+
+
+@lru_cache(None)
+def mailbox_art(far, side):
+    cel = source(("approach/" if far else "")+"Rural mailbox", ink_count=5)
+    # The arched door is the right end of the master. Its painted rust flag
+    # shares the brick ramp; the remaining metal and wood use the cool ramp.
+    result = cel.point([0,8,9,10,11,26]+[0]*250)
+    return result.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if side>0 else result
+
+
+def draw_mailbox(image,side,progress):
+    setback = 1.58
+    depth = setback*FOCAL/80 + (55-progress)*WORLD_PER_DISTANCE
+    if progress < 6 or depth <= 0:
+        return
+    inner = round(80+side*setback*FOCAL/depth)
+    if not 0<inner<160:
+        return
+    scale = 1.95/depth
+    w,h = max(1,round(18*scale)),max(1,round(20*scale))
+    cel = mailbox_art(h<=15,side).resize((w,h),Image.Resampling.NEAREST)
+    x = inner if side>0 else inner-w
+    foot = round(HORIZON+HEIGHT*FOCAL/depth)
+    image.paste(cel,(x,foot-cel.getbbox()[3]+1),cel.point([0]+[255]*255,"L"))
+
 
 def draw_landmark(image, kind, progress):
-    protected=[]
-    for name,side,setback,z,scale_at in STREETS[kind]:
-        distance=10.6-progress*WORLD_PER_DISTANCE+z
-        if distance<=.45:
-            continue
-        inner=round(80+side*setback*FOCAL/distance)
-        if not 0<=inner<160:
-            continue
-        subject,box=art(name,kind==0,side)
-        scale=scale_at/distance
-        w,h=max(1,round(subject.width*scale)),max(1,round(subject.height*scale))
-        x=inner if side>0 else inner-w
-        foot=round(HORIZON+HEIGHT*FOCAL/distance)
-        # This is the existing perspective projection, not an art conversion.
-        # Every frame samples only whole indexed source pixels.
-        if box:
-            pose,bounds=sign_pose(subject,box,name,(w,h),kind==0,side)
-
-        else:
-            pose=subject.resize((w,h),Image.Resampling.NEAREST)
-        y=foot-pose.getbbox()[3]+1
-        if box:
-            l,t,r,b=bounds
-            protected.append((x+l,y+t,x+r,y+b))
-        image.paste(pose,(x,y),pose.point([0]+[255]*255,mode="L"))
-    return protected
+    lot = FRONTAGES[kind]
+    side = lot.side
+    setback = lot.setback
+    # The inboard wall crosses the screen edge at distance 78. The six
+    # remaining units are clear shoulder for the handoff to the next road pose.
+    distance = setback*FOCAL/80 + (PASS_LENGTH-6-progress)*WORLD_PER_DISTANCE
+    inner = round(80+side*setback*FOCAL/distance)
+    if progress == 0 or not 0 < inner < 160:
+        return []
+    near,far,plate = frontage(lot.subject,side)
+    scale = lot.scale/distance
+    size = max(1,round(near.width*scale)), max(1,round(near.height*scale))
+    pose,bounds = lettered_pose(near,far,plate,size)
+    x = inner if side>0 else inner-size[0]
+    foot = round(HORIZON+HEIGHT*FOCAL/distance)
+    # The far roof first appears over the low earth bank. Its base settles
+    # onto the projected shoulder before the facade reaches reading distance.
+    top,base = pose.getbbox()[1::2]
+    hidden = round((base-top)*max(0,12-progress)/12)
+    y = foot-base+1+hidden
+    if hidden:
+        pose = pose.crop((0,0,size[0],base-hidden))
+    image.paste(pose,(x,y),pose.point([0]+[255]*255,mode="L"))
+    if lot.mailbox:
+        draw_mailbox(image,side,progress)
+    if not bounds:
+        return []
+    l,t,r,b = bounds
+    if t >= pose.height:
+        return []
+    return [(x+l,y+t,x+r,y+min(b,pose.height))]

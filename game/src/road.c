@@ -17,6 +17,7 @@ typedef struct {
 #include "road_palettes.h"
 #include "vine_overlay.h"
 #include "welcome_overlay.h"
+#include "welcome_colors.h"
 
 BANKREF_EXTERN(rift_near_edges)
 extern const uint8_t rift_near_edges[];
@@ -26,6 +27,9 @@ extern const uint8_t rift_near_edges[];
 #define ROAD_MAP_SIZE 352u
 #define SKY_MAP_SIZE (MAP_SIZE-ROAD_MAP_SIZE)
 #define MAP_PAIR (2u*MAP_SIZE)
+#if LANDMARK_FRAMES * LANDMARK_STEP != LANDMARK_DURATION
+#error "Frontage schedule must match the baked travel distance"
+#endif
 #if TURN_LEAD != APPROACH_LENGTH
 #error "Junction cue and camera distances must agree"
 #endif
@@ -134,6 +138,7 @@ static const palette_color_t *roadside_colors(uint16_t frame) {
 
 static const palette_color_t *road_edge_colors(uint16_t frame) {
     if (frame >= ROAD_APPROACH && frame < ROAD_RIFT) return pavement_sign_colors;
+    if (frame >= ROAD_LANDMARK && frame < ROAD_LANDMARK+LANDMARK_FRAMES) return welcome_mix_2;
     if (frame >= ROAD_LANDMARK && frame < ROAD_LONG_RIFT) return building_colors;
     return uses_vine_palette(frame) ? vine_curb_colors : road_colors+8;
 }
@@ -226,6 +231,7 @@ void road_present(void) BANKED {
         if (roadside_colors(visible) != next_roadside) set_bkg_palette(6,1,next_roadside);
         uint8_t was_ink=road_ink || welcome_display;
         uint8_t next_welcome=welcome_page[page^1u];
+        frontage_display=view>=ROAD_LANDMARK+LANDMARK_FRAMES && view<ROAD_LONG_RIFT;
         if (welcome_display!=next_welcome) road_welcome_palette(next_welcome);
         road_ink=INK_NONE;
         if (uses_vine_palette(view)) road_ink=INK_VINE;
