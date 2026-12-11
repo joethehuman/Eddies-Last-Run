@@ -74,7 +74,19 @@ static void compose_ink(uint8_t bank) {
     memcpy(out+used,(const void*)(shadow_OAM+32u),32u);
     used+=8u;
     uint8_t count=*pos++;
-    if (count>40u-used) count=40u-used;
+    if (count>40u-used) {
+        // Far bats and the runner reserve entries for their largest poses.
+        // Reclaim hidden entries before adding the fine inks of a close vine.
+        // A falling runner needs its leading slots for the VBlank pose update.
+        uint8_t live=frozen_rift ? runner_slots : 0u;
+        for (uint8_t i=live;i<used;++i) {
+            if (!out[i].y) continue;
+            if (live!=i) out[live]=out[i];
+            ++live;
+        }
+        used=live;
+        if (count>40u-used) count=40u-used;
+    }
     if (welcome_page[bank]) {
         memcpy(out+used,sign_pieces[bank],count*4u);
         used+=count;

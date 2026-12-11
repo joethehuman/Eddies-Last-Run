@@ -26,7 +26,7 @@ static uint8_t fall_cut[sizeof(fall_columns)][FALL_ROWS];
 static uint8_t fall_storage[sizeof(fall_source)+15u], *fall_buffer;
 static OAM_item_t fall_objects[FALL_SLOTS];
 volatile uint8_t fall_pending;
-static uint8_t runner_slots;
+uint8_t runner_slots;
 
 
 #if (OBJ_PAIRS-64u)*2u > FONT_FIRST

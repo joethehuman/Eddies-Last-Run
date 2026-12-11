@@ -13,7 +13,7 @@ extern const RoadPaint *active_road_paint;
 extern volatile uint8_t road_ink, welcome_display, frontage_display, notice_alert;
 void road_save_actor_colors(const palette_color_t *colors) NONBANKED;
 void road_welcome_palette(uint8_t active) NONBANKED;
-extern uint8_t roadside_slot;
+extern uint8_t roadside_slot, runner_slots;
 void road_bolt_color(const palette_color_t *colors) NONBANKED;
 void road_refresh_objects(void);
 void road_raster_on(void);
