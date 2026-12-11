@@ -77,30 +77,35 @@ void ui_font(void) BANKED {
 }
 
 
-void ui_panel_font(void) BANKED {
-    VBK_REG=1;
-    set_bkg_data(192,FONT_COUNT,font_tiles);
-    VBK_REG=0;
-}
-
 #include "ui_panels.h"
-#include "panel_colors.h"
-void open_panel(const struct Panel *panel) {
-    screen_off();
-    LCDC_REG |= LCDCF_BG8000;
-    ui_upload_tiles(0,panel->count,panel->tiles);
-    set_bkg_tiles(0,0,20,18,panel->map);
-    VBK_REG=1;
-    set_bkg_tiles(0,0,20,18,panel->attrs);
-    VBK_REG=0;
 
-}
-void panel_numbers(uint8_t x,uint8_t y,uint32_t score,uint8_t palette) {
-    char digits[8]; uint8_t ids[8];
-    score_digits(digits,score);
-    for (uint8_t i=0;i<8;++i) ids[i]=193+digits[i]-'0';
-    VBK_REG=1;
-    fill_bkg_rect(x,y,8,1,palette | S_BANK);
+// Each map cell names a pattern in one of the two CGB VRAM banks.
+void panel_tiles(const struct Panel *panel) {
+    uint16_t count=panel->count;
     VBK_REG=0;
-    set_bkg_tiles(x,y,8,1,ids);
+    ui_upload_tiles(0,count>160u ? 160u : (uint8_t)count,panel->tiles);
+    if (count>160u) {
+        VBK_REG=1;
+        ui_upload_tiles(0,(uint8_t)(count-160u),panel->tiles+160u*16u);
+        VBK_REG=0;
+    }
+}
+
+void panel_rows(uint8_t y,uint8_t height,const uint8_t *tiles,const uint8_t *attrs,uint8_t *map) {
+    VBK_REG=1;
+    set_tiles(0,y,20,height,map,attrs);
+    VBK_REG=0;
+    set_tiles(0,y,20,height,map,tiles);
+}
+
+void panel_number(uint8_t x,uint8_t y,uint32_t value,uint8_t *map) {
+    static const uint8_t attrs[8]={7,7,7,7,7,7,7,7};
+    char digits[8];
+    uint8_t ids[8];
+    score_digits(digits,value);
+    for (uint8_t i=0;i<8u;++i) ids[i]=1u+digits[i]-'0';
+    VBK_REG=1;
+    set_tiles(x,y,8,1,map,attrs);
+    VBK_REG=0;
+    set_tiles(x,y,8,1,map,ids);
 }

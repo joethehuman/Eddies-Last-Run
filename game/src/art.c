@@ -1,7 +1,9 @@
 #pragma bank 3
 #include <gb/gb.h>
 #include <gb/cgb.h>
+#include <string.h>
 #include "art.h"
+#include "road.h"
 #include "ui.h"
 #include "road_copy.h"
 
@@ -11,6 +13,22 @@ struct art_cel { uint8_t start, count; };
 #include "sound.h"
 #include "storm_bolt.h"
 
+struct FallPiece { uint8_t column, y, palette; };
+#include "fall_data.h"
+#define FALL_TOP (128u-41u)
+#define FALL_ROWS (144u-FALL_TOP)
+#define FALL_FIRST ((OBJ_PAIRS-64u)*2u)
+#define FALL_SLOTS (FALL_COUNT>9u ? FALL_COUNT : 9u)
+#if FALL_FIRST+2u*FALL_COUNT > FONT_FIRST
+#error "Rift fall patterns overlap the HUD"
+#endif
+static uint8_t fall_cut[sizeof(fall_columns)][FALL_ROWS];
+static uint8_t fall_storage[sizeof(fall_source)+15u], *fall_buffer;
+static OAM_item_t fall_objects[FALL_SLOTS];
+volatile uint8_t fall_pending;
+uint8_t runner_slots;
+
+
 #if (OBJ_PAIRS-64u)*2u > FONT_FIRST
 #error "Sprite pairs overlap the gameplay HUD."
 #endif
@@ -18,8 +36,8 @@ struct art_cel { uint8_t start, count; };
 #error "The storm needs the last two sprite pairs of VRAM bank 1."
 #endif
 static const palette_color_t bolt_palette[][4] = {
-    {0, RGB8(93,30,52), RGB8(171,42,67), RGB8(210,69,85)},
-    {0, RGB8(146,33,58), RGB8(242,55,74), RGB8(255,160,135)},
+    {0, RGB8(88,32,56), RGB8(168,48,72), RGB8(216,80,88)},
+    {0, RGB8(152,40,64), RGB8(240,64,80), RGB8(248,168,136)},
 };
 static uint8_t bolt_bright;
 
@@ -54,6 +72,9 @@ void art_restore_runner_tiles(void) BANKED {
 
 void art_init(void) BANKED {
     SPRITES_8x16;
+    runner_slots=9u;
+    fall_pending=0;
+    fall_buffer=(uint8_t*)(((uint16_t)fall_storage+15u)&0xfff0u);
     VBK_REG=0;
     ui_upload_tiles(0,128,obj_tiles);
     VBK_REG=1;
@@ -75,7 +96,68 @@ void art_eddie(int16_t x, uint8_t ground, uint8_t height, uint8_t pose, uint8_t 
     draw(38,2,CEL_SHADOW+(height <= 12u),x,ground+1u,0);
 }
 
-void art_roadside_begin(void) BANKED { roadside_slot = 9; }
+void art_start_fall(int16_t x, const Event *rift, int16_t ahead) BANKED {
+    uint8_t edge[32];
+    road_freeze_rift(rift,ahead,(uint8_t)(x-16),edge);
+    for (uint8_t col=0;col<sizeof(fall_columns);++col) {
+        uint8_t *cut=fall_cut[col];
+        for (uint8_t y=0;y<FALL_ROWS;++y) cut[y]=0xffu;
+        for (uint8_t j=0;j<8u;++j) {
+            uint8_t boundary=edge[fall_columns[col]+j];
+            uint8_t first=boundary>FALL_TOP ? boundary-FALL_TOP : 0u;
+            uint8_t keep=~(0x80u>>j);
+            for (uint8_t y=first;y<FALL_ROWS;++y) cut[y]&=keep;
+        }
+    }
+}
+
+void art_fall(int16_t x, uint8_t age) BANKED {
+    fall_pending=0;
+    hide_range(38,2);
+    uint8_t drop=((uint16_t)age*(age+12u))>>5;
+    uint8_t used=0;
+    runner_slots=FALL_SLOTS;
+    for (uint8_t i=0;i<FALL_COUNT;++i) {
+        const struct FallPiece *p=&fall_pieces[i];
+        uint8_t row=p->y+drop;
+        const uint8_t *cut=fall_cut[p->column];
+        const uint8_t *src=fall_source+(uint16_t)i*32u;
+        uint8_t *dst=fall_buffer+(uint16_t)i*32u;
+        uint8_t visible=0;
+        for (uint8_t j=0;j<16u;++j,++row) {
+            uint8_t mask=row<FALL_ROWS ? cut[row] : 0u;
+            uint8_t lo=*src++ & mask, hi=*src++ & mask;
+            *dst++=lo; *dst++=hi;
+            visible|=lo|hi;
+        }
+        if (visible) {
+            OAM_item_t *piece=&fall_objects[used++];
+            piece->tile=FALL_FIRST+i*2u;
+            piece->prop=S_BANK|p->palette;
+            piece->x=x-16+fall_columns[p->column]+8;
+            piece->y=FALL_TOP+drop+p->y+16u;
+        }
+    }
+    while (used<FALL_SLOTS) fall_objects[used++].y=0;
+}
+
+// The clipping loop can span a refresh. Keep the last complete pose live
+// until early VBlank can publish the new patterns and positions together.
+void art_present_fall(void) BANKED {
+    VBK_REG=1;
+    road_dma(CURRENT_BANK,fall_buffer,0x8000u+FALL_FIRST*16u,2u*FALL_COUNT-1u);
+    VBK_REG=0;
+    memcpy((void*)shadow_OAM,fall_objects,sizeof(fall_objects));
+    // A rift may also have a composed OAM page containing its colored edges.
+    // Update the runner in that page before publishing the new tile patterns.
+    uint8_t base=_shadow_OAM_base;
+    if (base && base!=(uint8_t)((uint16_t)shadow_OAM>>8))
+        memcpy((void*)((uint16_t)base<<8),fall_objects,sizeof(fall_objects));
+    road_refresh_objects();
+    fall_pending=0;
+}
+
+void art_roadside_begin(void) BANKED { roadside_slot=runner_slots; }
 
 static void roadside(uint8_t cel, int16_t x, int16_t y) {
     uint8_t count = obj_cels[cel].count;
@@ -120,11 +202,11 @@ void art_roadside_end(void) BANKED {
 
 void art_bats(int16_t x, uint8_t pursuit, uint8_t flap) BANKED {
     int8_t sway = flap_offsets[(flap>>2)&15u];
-    uint8_t y = pursuit ? 118u : 132u;
+    uint8_t y = pursuit ? 132u : 131u;
     uint8_t wing = (flap>>2)&1u;
     uint8_t width = pursuit ? 31u : 55u;
     uint8_t cel = CEL_CHASE+(pursuit ? 2u : 0u);
     int8_t nudge = (int8_t)(x - 80) / (pursuit ? 2 : 4);
     draw(32,3,cel+wing,80-width+nudge+sway,y+sway,0);
-    draw(35,3,cel+(wing^1u),80+width+nudge-sway,y-5-sway,1);
+    draw(35,3,cel+(wing^1u),80+width+nudge-sway,y-22-sway,1);
 }

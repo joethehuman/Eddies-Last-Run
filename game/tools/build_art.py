@@ -1,10 +1,10 @@
-"""Build the original Eddie art and native demobat, cassette and menu tiles."""
+"""Pack the gameplay sprites, HUD type and cold-boot dedication."""
 
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-from title_hardware import build_title
-from forest_hills_art import carray, color_img, lettering, pack, palette555, pairs
+from forest_hills_art import carray, color_img, lettering, pack, pairs, rgb
+from obstacle_art import cel as obstacle_cel, sheet as obstacle_sheet
 from runner_art import runner_art
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,24 +78,34 @@ def font_tiles():
 
 def small_art(runner_palettes):
     source = Image.open(ART/"small-sprites.png")
-    if source.mode != "P" or source.size != (160,80) or source.info.get("transparency") != 0:
-        raise ValueError("Export the 160x80 indexed Aseprite source with color zero transparent")
+    if source.mode != "P" or source.size != (128,32) or source.info.get("transparency") != 0:
+        raise ValueError("Export the 128x32 indexed Aseprite source with color zero transparent")
     colors = source.getpalette()
-    slots = {3:1, 5:10, 6:4, 7:7}
+    slots = {5:10, 7:7}
     palettes = [*runner_palettes, None, ["#000000"]*4, None, None, None]
     for slot, initial in slots.items():
         palettes[slot] = ["#000000"] + [
             "#"+"".join(f"{channel:02x}" for channel in colors[i*3:i*3+3])
             for i in range(initial,initial+3)
         ]
+    bat_inks = obstacle_sheet("bat")[1]
+    for slot, inks in ((6, bat_inks[:3]), (3, bat_inks[3:])):
+        palettes[slot] = ["#000000", *("#%02x%02x%02x" % ink for ink in inks)]
 
     def get(column,row,palette):
-        cell=source.crop((32*column,16*row,32*column+32,16*row+16))
+        if palette == 3:
+            cell = obstacle_cel("bat", 10+column)
+            initial = 4
+        elif palette == 6:
+            cell = obstacle_cel("bat", 2*column+row-1)
+            initial = 1
+        else:
+            cell = source.crop((32*column,16*row,32*column+32,16*row+16))
+            initial = slots[palette]
         box=cell.getbbox()
         if not box:
             raise ValueError(f"Missing sprite at sheet column {column+1}, row {row+1}")
         cell=cell.crop(box)
-        initial=slots[palette]
         lookup=[0]*256
         for n in range(3):
             lookup[initial+n]=n+1
@@ -104,7 +114,7 @@ def small_art(runner_palettes):
         cell=cell.point(lookup)
         if cell.width>24 or cell.height>16:
             raise ValueError("Keep small objects within three 8x16 hardware sprites")
-        return cell
+        return cell, box
 
     return get,palettes
 
@@ -175,9 +185,20 @@ def sprites():
     starts={}
     def add_small(family,column,row,palette,dy,label):
         starts.setdefault(family,len(groups))
-        im=get(column,row,palette)
-        parts=[(-(im.width//2),dy(im),im,palette)]
-        add(parts)
+        im,box=get(column,row,palette)
+        # Wing joints share a flight line in the editable 32×16 cell.
+        # A moving wingtip must never move the body when the packer trims it.
+        dx=box[0]-16
+        top=box[1]-8 if family in ("CHASE","SWOOP") else dy(im)
+        packed=im
+        if family == "CASSETTE" or (family == "SWOOP" and column < 2):
+            # Empty rows sit above the distant wings and grounded tapes.
+            # Rows below them would compete with the welcome sign or vine arch.
+            padding=16-im.height
+            packed=Image.new("P",(im.width,16))
+            packed.paste(im,(0,padding))
+            top-=padding
+        add([(dx,top,packed,palette)])
         # Objects use different pivots in play, so center all small frame
         # samples near the middle of the source-proof cell.
         panels.append((label,[(-(im.width//2),-30-im.height//2,im,palette)],False))
@@ -187,17 +208,22 @@ def sprites():
             add_small("CHASE",size*2+flap,0,3,lambda im:-7,
                       f"Rear {('far','near')[size]} {('up','down')[flap]}")
     for size in range(2):
-        add_small("SHADOW",size,4,5,lambda im:-1,f"Shadow {('air','ground')[size]}")
+        add_small("SHADOW",size,1,5,lambda im:-1,f"Shadow {('air','ground')[size]}")
     for size in range(4):
-        add_small("CASSETTE",size,3,7,lambda im:-im.height,f"Cassette {size+1}")
+        add_small("CASSETTE",size,0,7,lambda im:-im.height,f"Cassette {size+1}")
     for size in range(5):
         for flap in range(2):
             add_small("SWOOP",size,1+flap,6,lambda im:-(im.height//2),
                       f"Front {size+1} {('up','down')[flap]}")
-    assert 64<len(graphics)<=126 and len(entries)<256, "Sprite tile or piece budget exceeded"
+    # Bank zero holds 64 pairs. Bank one holds 39 below HUD tile 78.
+    assert 64 < len(graphics) <= 103 and len(entries) < 256, "Sprite tiles overlap the HUD or exceed the piece table"
     with (SRC/"sprite_data.h").open("w") as out:
         carray(out,"uint8_t","obj_tiles",[b for g in graphics for b in g])
-        carray(out,"uint16_t","obj_palettes",palette555(palettes))
+        # All actor swatches are authored on the native RGB555 grid.
+        colors = [rgb(ink) for palette in palettes for ink in palette]
+        if any(channel % 8 for color in colors for channel in color):
+            raise ValueError("Sprite palette colors must use native eight-step channels")
+        carray(out,"uint16_t","obj_palettes",[(r>>3) | ((g>>3)<<5) | ((b>>3)<<10) for r,g,b in colors])
         out.write("static const struct art_piece obj_pieces[] = {\n")
         for x,y,idx,attrs in entries:
             out.write(f"    {{{x},{y},{idx},{attrs}}},\n")
@@ -208,7 +234,38 @@ def sprites():
         for family,index in starts.items():
             out.write(f"#define CEL_{family} {index}u\n")
     sprite_studies(panels,palettes)
-    print(f"{len(graphics)} of 126 available sprite tile pairs")
+    print(f"{len(graphics)} of 103 available sprite tile pairs")
+
+
+def fall_tiles():
+    # The loss animation masks a column at a time with the foreground lip.
+    # Keep unflipped patterns and native palette numbers for the masked copies.
+    source = Image.open(ART / "eddie-rift-fall.png")
+    runner = Image.open(ART / "eddie-runner.png")
+    if (source.mode != "P" or source.size != (32, 48) or source.info.get("transparency") != 0
+            or source.getextrema()[1] > 9 or source.getpalette()[:30] != runner.getpalette()[:30]):
+        raise ValueError("The fall pose must use the runner's native cell and palette")
+    pieces, patterns, columns = [], [], []
+    for y in range(0, source.height, 16):
+        band = source.crop((0, y, 32, y + 16))
+        for palette in range(3):
+            first = palette * 3 + 1
+            local = band.point(lambda v: v - first + 1 if first <= v < first + 3 else 0)
+            while (box := local.getbbox()):
+                x = min(box[0], 24)
+                if x not in columns:
+                    columns.append(x)
+                pieces.append((columns.index(x), y, palette))
+                patterns.extend(pack(local.crop((x, 0, x + 8, 16))))
+                local.paste(0, (x, 0, x + 8, 16))
+    with (SRC / "fall_data.h").open("w") as out:
+        out.write("/* Packed from the native rift loss pose by tools/build_art.py. */\n")
+        carray(out, "static uint8_t", "fall_columns", columns)
+        out.write("static const struct FallPiece fall_pieces[] = {\n")
+        for column, y, palette in pieces:
+            out.write(f"    {{{column},{y},{palette}}},\n")
+        out.write(f"}};\n#define FALL_COUNT {len(pieces)}u\n")
+        carray(out, "static uint8_t", "fall_source", patterns)
 
 
 def dedication():
@@ -246,12 +303,8 @@ def dedication():
         carray(out, "palette_color_t", "dedication_colors", colors)
 
 
-def title():
-    build_title(ART, SRC, FONT)
-
-
 if __name__ == "__main__":
     font_tiles()
     sprites()
+    fall_tiles()
     dedication()
-    title()

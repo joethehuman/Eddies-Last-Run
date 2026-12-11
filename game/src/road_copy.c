@@ -1,6 +1,7 @@
 #include "road_copy.h"
+#include "art.h"
 #include <string.h>
-#include "vine_mix.h"
+#include "road_detail_colors.h"
 #include "welcome_colors.h"
 
 BANKREF_EXTERN(fh_sky_routes)
@@ -126,7 +127,8 @@ void road_start_pan(int8_t direction, uint16_t pace, uint8_t length) {
     }
 }
 
-volatile uint8_t vine_display, welcome_display, notice_alert;
+const RoadPaint *active_road_paint;
+volatile uint8_t road_ink, welcome_display, frontage_display, notice_alert;
 static palette_color_t chase_colors[4], shadow_colors[4];
 
 void road_save_actor_colors(const palette_color_t *colors) NONBANKED {
@@ -147,7 +149,7 @@ void road_welcome_palette(uint8_t active) NONBANKED {
 static palette_color_t bolt_colors[4];
 void road_bolt_color(const palette_color_t *colors) NONBANKED {
     memcpy(bolt_colors,colors,sizeof(bolt_colors));
-    if (!vine_display) set_sprite_palette(4,1,colors);
+    if (!road_ink) set_sprite_palette(4,1,colors);
 }
 
 // The public refresh_OAM() always copies the standard shadow. The VBlank
@@ -171,6 +173,7 @@ static volatile uint8_t pan_frozen;
 
 static void hud_vblank(void) {
     if (raster_active) {
+        if (fall_pending) art_present_fall();
         if (pan_step && !pan_frozen) {
             uint8_t travel=pan_fraction+pan_step;
             uint8_t pixels=travel>>4;
@@ -185,7 +188,7 @@ static void hud_vblank(void) {
         LCDC_REG |= LCDCF_BG8000;
         SCX_REG=0;
         LYC_REG=15;
-        if (vine_display) restore_hud_inks();
+        if (road_ink || frontage_display) restore_hud_inks();
     }
 }
 
@@ -203,12 +206,15 @@ static void raster_edge(void) {
         }
         LCDC_REG &= ~LCDCF_BG8000;
         SCX_REG=x;
-        // The last lightning pixel is above line 51. Set the vine object
+        // The last lightning pixel is above line 51. Set the road detail
         // palette before the first road pixel on line 56.
-        LYC_REG=vine_display ? 51u : 55u;
-        if (vine_display) {
-            set_bkg_palette(3,1,vine_road);
-            set_bkg_palette(7,1,vine_verge);
+        LYC_REG=road_ink ? 51u : 55u;
+        if (road_ink==INK_HAZARD) {
+            set_bkg_palette(2,2,active_road_paint->bg);
+            set_bkg_palette(6,2,active_road_paint->bg+8);
+        } else if (frontage_display) {
+            set_bkg_palette(3,1,lot_shade);
+            set_bkg_palette(7,1,lot_silver);
         } else if (welcome_display) {
             set_bkg_palette(3,1,welcome_mix_3);
             set_bkg_palette(7,1,welcome_mix_7);
@@ -227,7 +233,9 @@ static void raster_edge(void) {
     } else {
         SCX_REG=0;
         LYC_REG=welcome_display ? 98u : 15u;
-        if (vine_display) set_sprite_palette(4,1,vine_obj);
+        if (road_ink) {
+            set_sprite_palette(4,1,road_ink==INK_TURN ? turn_obj : active_road_paint->obj);
+        }
     }
 }
 
@@ -242,7 +250,7 @@ void road_raster_pause(void) {
 void road_raster_resume(void) {
     SCX_REG=0;
     LYC_REG=15;
-    if (vine_display || welcome_display) restore_hud_inks();
+    if (road_ink || welcome_display || frontage_display) restore_hud_inks();
     if (welcome_display) welcome_object_colors(1);
     raster_active=1;
     IF_REG &= ~LCD_IFLAG;
@@ -254,7 +262,7 @@ void road_pan_unfreeze(void) { pan_frozen=0; }
 void road_raster_off(void) {
     pan_frozen=0;
     raster_active=0;
-    vine_display=0;
+    road_ink=frontage_display=0;
     if (welcome_display) road_welcome_palette(0);
     ENABLE_OAM_DMA;
     IE_REG &= ~LCD_IFLAG;

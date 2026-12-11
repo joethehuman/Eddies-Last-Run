@@ -11,7 +11,8 @@
 #define ROAD_FEET 128u
 #define LANE_WIDTH 34
 #define TAPE_SIGHT 148
-#define TURN_INPUT 108
+#define TURN_PRESS_TICKS 34u
+#define TURN_GRACE_TICKS 3u
 #define JUMP_LENGTH 38u
 #define SLIDE_LENGTH 29u
 #define RECOVERY 420u
@@ -26,11 +27,12 @@ static uint16_t distance, pace, next_speed, chase, turn_start, run_seed;
 static uint32_t score, best;
 static uint8_t screen, fraction, rhythm, road_phase, level, points_fraction;
 static uint8_t jump, slide, jump_buffer, slide_buffer, hit, streak, death_timer, fail_reason;
-static uint8_t district, turning, armed, first_run, new_record, tape_flash;
+static uint8_t district, turning, armed, new_record, tape_flash;
 static int8_t lane, offset, turn_direction, turn_origin;
 static uint8_t hud_delay, pace_flash, turn_length, hud_alert;
-static uint16_t landmark_start;
-static uint8_t street_landmark, opening;
+static uint16_t landmark_start, next_landmark;
+static uint8_t active_lot, alternate_lots, street_entry;
+
 static const char *hud_notice;
 static char pace_notice[] = "PACE UP  01";
 static volatile uint8_t sampled_keys, pending_presses;
@@ -82,21 +84,23 @@ static void begin_run(void) {
     screen_off();
     route_reset(run_seed);
     run_seed=route_seed;
+    route_update(0,0);
     score=0;
     distance=fraction=rhythm=road_phase=level=points_fraction=0;
     jump=slide=jump_buffer=slide_buffer=hit=streak=death_timer=fail_reason=0;
-    offset=lane=chase=turning=armed=district=tape_flash=0;
+    offset=lane=chase=turning=armed=tape_flash=0;
+    district=(uint8_t)(run_seed>>9)&7u;
     pace_flash=0;
-    landmark_start=0;
-    street_landmark=TOWER;
-    opening=1;
+    next_landmark=0;
+    alternate_lots=0;
+    active_lot=NO_LANDMARK;
+    street_entry=1;
     next_speed=PACE_INTERVAL;
     pace=PACE_START;
     turn_direction=-1;
     road_start_pan(-1,0,turn_length);
     score_digits(hud_score+6,0);
     hud_score[19]='1';
-    first_run=0;
     present_road();
     sound_start();
 }
@@ -106,10 +110,10 @@ static int16_t ahead_of(const Event *ev) { return (int16_t)(ev->at-distance); }
 static int16_t find_turn(int8_t *direction) {
     for (uint8_t i = 0; i < route_count; ++i) {
         Event *ev = route_event(i);
-        if (ev->kind == TURN && !(ev->flags & EVENT_DONE)) {
-            *direction = ev->direction;
-            return ahead_of(ev);
-        }
+        if (ev->flags & EVENT_DONE) continue;
+        if (ev->kind!=TURN) break;
+        *direction=ev->direction;
+        return ahead_of(ev);
     }
     return NO_TURN;
 }
@@ -183,11 +187,14 @@ static void check_events(void) {
             // into a lane before its far lip is as dangerous as staying in it.
             if (ahead>half) continue;
             if (ahead>=-half && blocked_lane(ev) && jump_height()<9u) {
+                art_start_fall(80+offset,ev,ahead);
                 finish_run(END_RIFT);
                 return;
             }
             if (ahead>-half) continue;
         } else if (ahead>0) continue;
+        // Keep the intersection live through the last three ticks of steering.
+        if (ev->kind==TURN && !armed && -ahead<=(int16_t)((pace*TURN_GRACE_TICKS+255u)>>8)) continue;
         ev->flags |= EVENT_DONE;
         if (ev->kind==TAPES) continue;
         if (ev->kind==TURN) {
@@ -219,7 +226,7 @@ static void check_events(void) {
 static void handle_actions(uint8_t pressed) {
     if (jump) --jump;
     if (slide) --slide;
-    if (pressed & J_A) jump_buffer=7u;
+    if (pressed & (J_A|J_UP)) jump_buffer=7u;
     if (pressed & (J_DOWN|J_B)) slide_buffer=7u;
     if (!jump && hit < 13u && !turning) {
         if (jump_buffer) {
@@ -242,9 +249,9 @@ static void steer(uint8_t pressed) {
         if (arc >= turn_length) {
             turning=0;
             district=(district+8+turn_direction)&7u;
-            landmark_start=distance;
-            street_landmark=opening ? LABORATORY : ((street_landmark+1u)&3u);
-            opening=0;
+            active_lot=NO_LANDMARK;
+            street_entry=1;
+            road_phase=road_turn_exit_phase()+arc-turn_length;
             offset=lane=0;
             return;
         }
@@ -261,13 +268,11 @@ static void steer(uint8_t pressed) {
     int8_t direction=turn_direction;
     int16_t ahead=find_turn(&direction);
     uint8_t inside=direction<0 ? J_LEFT : J_RIGHT;
-    uint8_t wrong=direction<0 ? J_RIGHT : J_LEFT;
-    if (ahead <= TURN_INPUT) {
-        if (pressed & inside) {
-            if (!armed) sound_fx(SFX_LANE);
-            armed=1u;
-        }
-        if (pressed & wrong) armed=0;
+    uint8_t horizontal=pressed & (J_LEFT|J_RIGHT);
+    if (horizontal && ahead<=(int16_t)((pace*TURN_PRESS_TICKS+255u)>>8) &&
+        ahead>=-(int16_t)((pace*TURN_GRACE_TICKS+255u)>>8)) {
+        if (horizontal==inside && !armed) sound_fx(SFX_LANE);
+        armed=horizontal==inside;
     }
     if ((pressed&J_LEFT) && !(pressed&J_RIGHT) && lane > -1) {
         --lane;
@@ -288,6 +293,7 @@ static void tick(uint8_t pressed) {
     ++rhythm;
     sound_tick(chase ? 2u : 0u,pace);
     if (death_timer) {
+        if (fail_reason==END_RIFT && !road_fall_ready()) return;
         if (--death_timer == 0) {
             ui_results(score,best,new_record,fail_reason);
             screen=CAUGHT;
@@ -334,11 +340,15 @@ static void project(int16_t ahead, uint8_t track, uint8_t *x, uint8_t *y) {
 
 static void draw_wave(int16_t ahead) {
     // Offset their height enough to keep the three wings readable at contact.
-    static const int8_t flight_height_offsets[] = {10,-11,3};
+    static const int8_t flight_height_offsets[] = {23,-29,-3};
     uint8_t depth = 1260u/(uint8_t)(ahead+17);
     uint8_t size = depth<11 ? 0u : depth<20 ? 1u : depth<37 ? 2u : depth<57 ? 3u : 4u;
     int16_t y = 54u+(uint16_t)depth*56u/100u;
     int16_t spacing = (uint16_t)depth*LANE_WIDTH/74u;
+    // The far formation clears the treeline before diving. Give each distant
+    // head its own silhouette while the three lane centers still converge.
+    if (depth<20u) y-=(20u-depth)*3u/4u;
+    if (spacing<7) spacing=7;
     for (uint8_t track=0; track<3u; ++track) {
         int16_t x = 80+((int8_t)track-1)*spacing;
         int16_t stagger = (int16_t)flight_height_offsets[track]*depth/74;
@@ -347,16 +357,95 @@ static void draw_wave(int16_t ahead) {
     }
 }
 
-static const Event *draw_events(void) {
+// Reserve room to see a whole frontage before a ground hazard or turn
+// takes over the background. Bats and tapes can pass a normal building.
+static int16_t frontage_room(uint8_t lot) {
+    int16_t room=LANDMARK_DURATION+8;
+    for (uint8_t i=0; i<route_count; ++i) {
+        const Event *event=route_event(i);
+        int16_t ahead=ahead_of(event);
+        if (ahead > (int16_t)(TURN_LEAD+LANDMARK_DURATION+8u)) break;
+        if (ahead < -24 || event->kind==TAPES) continue;
+        int16_t lead;
+        if (event->kind==TURN) {
+            if (event->flags & EVENT_DONE) continue;
+            lead=TURN_LEAD;
+        } else if (event->kind==SWOOP) {
+            if (lot!=WELCOME_LOT) continue;
+            lead=180;
+        } else {
+            lead=156+2*((pace>>8)+1u);
+        }
+        int16_t gap=ahead-lead-4;
+        if (gap<room) room=gap;
+    }
+    return room;
+}
+
+static uint8_t entry_age(uint8_t lot) {
+    int16_t room=frontage_room(lot);
+    uint8_t start=road_phase;
+    if (street_entry && room<(int16_t)(LANDMARK_DURATION-start)) start+=36u;
+    if (room<(int16_t)(LANDMARK_DURATION-start)) return NO_LANDMARK;
+    return start;
+}
+
+static uint8_t roadside_lot(uint8_t *age) {
+    if (turning) return NO_LANDMARK;
+    if (active_lot!=NO_LANDMARK) {
+        uint16_t elapsed=distance-landmark_start;
+        if (elapsed<LANDMARK_DURATION) {
+            *age=(uint8_t)elapsed;
+            return active_lot;
+        }
+        active_lot=NO_LANDMARK;
+    }
+    if (death_timer || (int16_t)(distance-next_landmark)<0) {
+        street_entry=0;
+        return NO_LANDMARK;
+    }
+    // Mid-block parcels enter on the road-stripe repeat. On opening a
+    // street the camera can already see part of a building around the bend.
+    if (!street_entry && road_phase>5u) return NO_LANDMARK;
+    uint8_t mask=1u<<district;
+    uint8_t lot=district+((alternate_lots & mask) ? 8u : 0u);
+    uint8_t start=entry_age(lot);
+    if (lot==WELCOME_LOT && start==NO_LANDMARK) {
+        // The water tower can share this approach with a bat formation.
+        lot=8u;
+        start=entry_age(lot);
+    }
+    street_entry=0;
+    if (start==NO_LANDMARK) {
+        next_landmark=distance+8u;
+        return NO_LANDMARK;
+    }
+    active_lot=lot;
+    landmark_start=distance-start;
+    if (lot<8u) alternate_lots|=mask;
+    else alternate_lots&=~mask;
+    // The scenery has its own spacing and never draws from the hazard RNG.
+    next_landmark=distance+252u+36u*((district+(run_seed>>5)+(distance>>6))&3u);
+    *age=start;
+    return lot;
+}
+
+static const Event *draw_events(uint8_t *landmark) {
     const Event *road_hazard = 0;
     art_roadside_begin();
     for (uint8_t i=0; i<route_count; ++i) {
         Event *ev = route_event(i);
         int16_t ahead=ahead_of(ev);
-        if (ahead>TAPE_SIGHT+(int16_t)MAX_TAPE_LEAD) break;
+        if (turning || ahead>TAPE_SIGHT+(int16_t)MAX_TAPE_LEAD ||
+            (ev->kind==TURN && !(ev->flags & EVENT_DONE))) break;
         if (!road_hazard && ahead<166 && ahead>=-22 &&
             (ev->kind==TEAR || ev->kind==ROOT || ev->kind==CREEPER)) road_hazard=ev;
-        if (ev->kind==SWOOP && ahead<=150 && ahead>=-8) draw_wave(ahead);
+        if (ev->kind==SWOOP) {
+            // Give the welcome sign's object ink a full map swap to clear
+            // before the incoming formation and its tapes share those rows.
+            if (*landmark==WELCOME_LOT && ahead<=180 && ahead>=-22) *landmark=NO_LANDMARK;
+            if (ahead<=150 && ahead>=-8) draw_wave(ahead);
+        }
         if (ev->tape_lane==NO_TAPE) continue;
         for (int8_t tape=2; tape>=0; --tape) {
             int16_t d=ahead-tape_distance(ev,tape);
@@ -378,17 +467,10 @@ static const char *approach_notice(const Event *ev) {
         if (ev->lanes==(CENTER_LANE|RIGHT_LANE)) return "LOW VINE   LEFT OPEN";
         return "LOW VINES AHEAD";
     }
-    if (ev->kind==ROOT) {
-        if (ev->lanes==(LEFT_LANE|CENTER_LANE)) return "HIGH VINE RIGHT OPEN";
-        if (ev->lanes==(CENTER_LANE|RIGHT_LANE)) return "HIGH VINE  LEFT OPEN";
-        return "HIGH VINES AHEAD";
-    }
+    if (ev->kind==ROOT) return "HIGH VINES AHEAD";
     switch (ev->lanes) {
         case LEFT_LANE|CENTER_LANE: return "RIFT   RIGHT CLEAR";
         case CENTER_LANE|RIGHT_LANE: return "RIFT   LEFT CLEAR";
-        case LEFT_LANE: return "RIFT IN LEFT LANE";
-        case RIGHT_LANE: return "RIFT IN RIGHT LANE";
-        case CENTER_LANE: return "RIFT IN CENTER LANE";
         default: return "RIFT AHEAD";
     }
 }
@@ -412,10 +494,10 @@ static const char *hazard_notice(uint8_t *alert) {
         if (ahead>start) return approach_notice(ev);
         *alert=1;
         if (ahead<=half+(pace>>8)*2u) return approach_notice(ev);
-        if (ev->kind==TEAR) return "A   JUMP THE RIFT";
-        if (ev->kind==ROOT) return "B   DUCK HIGH VINES";
-        if (ev->kind==CREEPER) return "A   JUMP LOW VINES";
-        return "B   DUCK DEMOBATS";
+        if (ev->kind==TEAR) return "A/UP JUMP THE RIFT";
+        if (ev->kind==ROOT) return "B/DOWN DUCK VINES";
+        if (ev->kind==CREEPER) return "A/UP JUMP LOW VINES";
+        return "B/DOWN DUCK DEMOBATS";
     }
     if (chase) {
         *alert=1;
@@ -439,7 +521,7 @@ static void update_hud(int16_t turn_ahead, int8_t direction) {
     } else if (turn_ahead <= TURN_LEAD) {
         alert=1;
         if (armed) message=direction<0 ? "<<  LEFT READY" : "RIGHT READY  >>";
-        else if (turn_ahead <= TURN_INPUT) message=direction<0 ? "<<  TAP LEFT" : "TAP RIGHT  >>";
+        else if (turn_ahead<=(int16_t)((pace*TURN_PRESS_TICKS+255u)>>8)) message=direction<0 ? "<<  TAP LEFT" : "TAP RIGHT  >>";
         else message=direction<0 ? "<<  LEFT TURN AHEAD" : "RIGHT TURN AHEAD  >>";
     } else message=hazard_notice(&alert);
     if (!hud_delay) {
@@ -457,7 +539,7 @@ static void update_hud(int16_t turn_ahead, int8_t direction) {
 static void draw_run(void) {
     int8_t direction=turn_direction;
     int16_t turn_ahead=turning ? NO_TURN : find_turn(&direction);
-    if (death_timer && fail_reason==END_TURN) turn_ahead=0;
+    if (turn_ahead<0 || (death_timer && fail_reason==END_TURN)) turn_ahead=0;
     uint8_t height=jump_height();
     uint8_t pose=ART_RUN;
     if (death_timer) pose=ART_HIT;
@@ -469,28 +551,29 @@ static void draw_run(void) {
     update_hud(turn_ahead,direction);
     if (!turning && turn_ahead<=TURN_LEAD && turn_ahead>=0)
         pan_target=direction>0 ? 0u : 160u;
-    uint8_t ground=ROAD_FEET;
-    if (death_timer && fail_reason==END_RIFT) ground+=38u-death_timer;
-    art_eddie(80+offset,ground,height,pose,rhythm>>(level>=8u ? 2u : 3u));
-    const Event *road_hazard=draw_events();
+    // A streaming road can carry the draw across VBlank. Keep the last full
+    // actor list on the LCD while standard OAM is being assembled.
+    uint8_t actor_page=_shadow_OAM_base;
+    if (actor_page==(uint8_t)((uint16_t)shadow_OAM>>8)) { DISABLE_OAM_DMA; }
+    uint8_t falling=death_timer && fail_reason==END_RIFT && road_fall_ready();
+    if (falling)
+        art_fall(80+offset,38u-death_timer);
+    else
+        art_eddie(80+offset,ROAD_FEET,height,pose,rhythm>>(level>=8u ? 2u : 3u));
+    uint8_t landmark_age=0;
+    uint8_t landmark=roadside_lot(&landmark_age);
+    const Event *road_hazard=draw_events(&landmark);
     int16_t road_ahead=road_hazard ? ahead_of(road_hazard) : 0;
     art_bats(80+offset,chase || (death_timer && fail_reason!=END_RIFT),rhythm);
+    _shadow_OAM_base=actor_page;
     // Poses take up to three VBlanks to stream into the hidden map.
     int16_t preview=road_ahead-((pace>>8)+1u)*2u;
     if (preview < -20 && road_ahead >= -20) preview=-20;
-    uint16_t landmark_age=distance-landmark_start;
-    uint8_t landmark=street_landmark;
-    if (opening && distance>=637u) {
-        landmark_age=distance-637u;
-        landmark=SCHOOL;
-    }
-    // All baked lots begin on phase zero of the same 36-unit street.
-    // Align once to that cycle even when a junction ends between stripes.
-    if (landmark_age <= 180u)
-        landmark_age += (road_phase + 36u - (uint8_t)(landmark_age % 36u)) % 36u;
-    if (landmark_age > 180u) landmark=NO_LANDMARK;
-    road_draw(district,direction,turn_ahead,turning,road_phase/3u,
-              road_hazard,preview,landmark,(uint8_t)landmark_age);
+    uint8_t arc_step=turning ? 1u+(uint8_t)(distance-turn_start) : 0u;
+    road_draw(district,direction,turn_ahead,arc_step,road_phase,
+              road_hazard,preview,landmark,landmark_age);
+    // The VBlank handler consumes the clipped tiles and complete actor list together.
+    if (falling) fall_pending=1;
 }
 
 // Stop at the accepted input boundary. The caller keeps its elapsed time,
@@ -542,8 +625,8 @@ void main(void) {
     __critical { sample_controller(); }
     sound_init();
     best=load_record();
-    first_run=1;
     ui_prepare_title(best);
+    road_preload();
     while ((uint16_t)(sys_time-opening_start)<150u && !(pending_presses & (J_A|J_START))) {
         vsync();
     }
@@ -554,7 +637,9 @@ void main(void) {
     for (;;) {
         vsync();
         if (screen==TITLE) ui_title_frame();
-        if (screen==RUNNING) road_present();
+        if (screen==RUNNING) {
+            road_present();
+        }
         // Capture edges even when a larger road map spans an extra VBlank.
         disable_interrupts();
         uint16_t now=sys_time;
@@ -579,7 +664,7 @@ void main(void) {
         } else {
             sound_tick(0,PACE_START);
             if (screen==TITLE) {
-                if ((pressed & (J_B|J_SELECT)) || (first_run && (pressed & J_START) && !(pressed & J_A))) {
+                if (pressed & (J_B|J_SELECT)) {
                     ui_guide();
                     screen=GUIDE;
                 } else if (pressed & (J_START|J_A)) begin_run();

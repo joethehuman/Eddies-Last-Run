@@ -3,14 +3,14 @@ local art = assert(app.params.art_dir, "Pass art_dir pointing at the game's art 
 local sprite = app.open(art .. "/small-sprites.png")
 local base = sprite.layers[1]
 local src = base:cel(1).image
-local names = {"Pursuing bats", "Incoming bats", "Cassette tapes", "Ground shadows"}
-local sections = {{0,15},{16,47},{48,63},{64,79}}
+local names = {"Cassette tapes", "Ground shadows"}
+local sections = {{0,15},{16,31}}
 for i, bounds in ipairs(sections) do
   local layer = sprite:newLayer()
   layer.name = names[i]
-  local image = Image(160,bounds[2]-bounds[1]+1,ColorMode.INDEXED)
+  local image = Image(src.width,bounds[2]-bounds[1]+1,ColorMode.INDEXED)
   for y = bounds[1],bounds[2] do
-    for x = 0,159 do
+    for x = 0,src.width-1 do
       image:drawPixel(x,y-bounds[1],src:getPixel(x,y))
     end
   end

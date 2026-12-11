@@ -1,0 +1,110 @@
+#include <assert.h>
+#include <limits.h>
+#include <stdio.h>
+#include "route.h"
+
+static unsigned first_kind[7], first_lane[4], first_direction[2], first_distance[256];
+static unsigned min_first=UINT_MAX, max_first, order_count;
+static uint8_t opening_orders[4096];
+static unsigned hazards, junctions, free_trails, paired, deep_rifts[3][3];
+
+static void check_opening(uint16_t seed) {
+    route_reset(seed);
+    route_update(0,0);
+    const Event *first=route_event(0);
+    assert(first->kind==TEAR || first->kind==CREEPER || first->kind==ROOT || first->kind==SWOOP);
+    assert(first->at>=180u && first->at<=245u && first->tape_lane<=NO_TAPE);
+    ++first_kind[first->kind];
+    ++first_lane[first->tape_lane];
+    ++first_distance[first->at];
+    if (first->at<min_first) min_first=first->at;
+    if (first->at>max_first) max_first=first->at;
+
+    unsigned order=0, count=0, seen=0, last=0, turned=0;
+    for (unsigned d=0; (count<4 || !turned) && d<1600; d+=200) {
+        route_update(d,d/PACE_INTERVAL);
+        for (uint8_t i=0;i<route_count;++i) {
+            const Event *e=route_event(i);
+            if (e->at<=last) continue;
+            last=e->at;
+            if (e->kind==TURN) {
+                if (!turned) {
+                    assert(count==2 || count==3);
+                    ++first_direction[e->direction>0];
+                    turned=1;
+                }
+            } else if (e->kind!=TAPES && count<4) {
+                assert(!(seen & (1u<<e->kind)));
+                seen|=1u<<e->kind;
+                order=(order<<3)|e->kind;
+                ++count;
+            }
+        }
+    }
+    assert(count==4 && turned);
+    if (!opening_orders[order]) {
+        opening_orders[order]=1;
+        ++order_count;
+    }
+}
+
+static void check_street(uint16_t seed) {
+    unsigned previous=0, previous_kind=0, bag=0, bag_count=0, last_hazard=0;
+    route_reset(seed);
+    for (unsigned d=0; d<73000u; d+=8u) {
+        unsigned level=d/PACE_INTERVAL;
+        route_update((uint16_t)d,level>PACE_UPGRADES ? PACE_UPGRADES : level);
+        for (uint8_t i=0;i<route_count;++i) {
+            const Event *e=route_event(i);
+            int ahead=(int16_t)(e->at-(uint16_t)d);
+            if (ahead<0 || ahead>=8) continue;
+            unsigned position=d+(unsigned)ahead;
+            if (previous_kind==TAPES) assert(position-previous>=192u);
+            if (e->kind==TURN) {
+                assert(e->tape_lane==NO_TAPE);
+                ++junctions;
+            } else if (e->kind==TAPES) {
+                assert(e->tape_lane<3u && !e->lanes && !tape_distance(e,2));
+                ++free_trails;
+            } else {
+                assert(e->lanes==3u || e->lanes==6u || e->lanes==7u);
+                if (e->kind==ROOT || e->kind==SWOOP) assert(e->lanes==ALL_LANES);
+                if (e->kind==TEAR) {
+                    assert(e->rift_length>=1 && e->rift_length<=3);
+                    ++deep_rifts[e->lanes==3u ? 0 : e->lanes==6u ? 1 : 2][e->rift_length-1u];
+                }
+                if (e->tape_lane<3u) {
+                    assert(e->lanes & (1u<<e->tape_lane));
+                    assert(position-tape_distance(e,0)>previous);
+                    assert(tape_distance(e,0)>tape_distance(e,1) && tape_distance(e,1)>tape_distance(e,2));
+                    ++paired;
+                }
+                assert(last_hazard!=e->kind && !(bag & (1u<<e->kind)));
+                last_hazard=e->kind;
+                bag|=1u<<e->kind;
+                if (++bag_count==4u) { bag=0; bag_count=0; }
+                ++hazards;
+            }
+            previous=position;
+            previous_kind=e->kind;
+        }
+    }
+}
+
+int main(void) {
+    for (unsigned seed=1;seed<=65535u;++seed) check_opening((uint16_t)seed);
+    assert(order_count==24 && first_direction[0] && first_direction[1]);
+    assert(first_kind[TEAR] && first_kind[CREEPER] && first_kind[ROOT] && first_kind[SWOOP]);
+    for (unsigned lane=0;lane<4;++lane) assert(first_lane[lane]);
+    for (unsigned at=min_first;at<=max_first;++at) assert(first_distance[at]);
+    for (unsigned seed=1;seed<=256;++seed) check_street((uint16_t)(251u*seed));
+    for (unsigned mask=0;mask<3;++mask)
+        for (unsigned depth=0;depth<3;++depth) assert(deep_rifts[mask][depth]);
+    assert(free_trails && paired && junctions);
+    printf("65535 start seeds, %u hazard orders, first centers %u–%u\n",order_count,min_first,max_first);
+    printf("First rifts %u, low vines %u, high vines %u, bat waves %u\n",
+           first_kind[TEAR],first_kind[CREEPER],first_kind[ROOT],first_kind[SWOOP]);
+    printf("256 routes through 73000 units each: %u hazards, %u turns, %u paired and %u standalone trails\n",
+           hazards,junctions,paired,free_trails);
+    return 0;
+}

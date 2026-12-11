@@ -3,15 +3,26 @@ from collections import Counter
 from pathlib import Path
 from PIL import Image, ImageDraw
 
+# Subject index and native top-left position for each of the eight horizons.
+STRUCTURE_CROPS=((0,0,16,23),(20,0,31,33),(40,0,72,11),(40,20,79,32))
+ROOF_PAIR=((2,4,45),(3,120,44))
+SKYLINE_LOTS=(ROOF_PAIR, ((0,103,28),), ((1,42,18),), ROOF_PAIR,
+              ((1,117,18),), ((0,29,28),), (), ROOF_PAIR)
+
+
+def skyline_cels():
+    with Image.open(Path(__file__).resolve().parents[1] / 'art/distant-roadside.png') as source:
+        assert source.mode=='P' and source.size==(96,40) and source.info.get('transparency')==0
+        return [source.crop(box) for box in STRUCTURE_CROPS]
+
+
 
 def road_vistas(sky):
     """Distant scenery only. Structures on individual lots are projected in 3-D."""
     import random
     from math import sin
     vistas=[]
-    with Image.open(Path(__file__).resolve().parents[1] / 'art/distant-roadside.png') as source:
-        assert source.mode=='P' and source.size==(96,40) and source.info.get('transparency')==0
-        structures=[source.crop(box) for box in ((0,0,16,23),(20,0,31,33),(40,0,72,11),(40,20,79,32))]
+    structures=skyline_cels()
     def place(out, which, x, y):
         native=structures[which]
         mask=native.point([0]+[255]*255,mode='L')
@@ -69,10 +80,9 @@ def road_vistas(sky):
         # Keep the skyline contact line low. There is no stationary house row.
         ridge=[(x,50+round(2*sin(x*.033+scene))) for x in range(-4,166,5)]
         d.polygon(ridge+[(163,56),(-4,56)],fill=0)
-        if scene in (1,5):
-            place(out,0,(111 if scene==1 else 37)-8,28)
-        if scene in (2,4):
-            place(out,1,(47 if scene==2 else 122)-5,18)
+        for which,x,y in SKYLINE_LOTS[scene]:
+            if which<2:
+                place(out,which,x,y)
         # Silhouetted tendrils frame the distant roofs and utility structures.
         for side in (0, 1):
             nudge = 7*scene + 11*side
@@ -80,9 +90,9 @@ def road_vistas(sky):
             d.line([(x,55),(x+3,49),(x+1,43),(x+4,38),(x+3,33)],fill=0,width=2)
             d.line([(x+2,47),(x+9,42),(x+11,35),(x+16,31)],fill=0,width=1)
             d.line([(x+1,43),(x-6,40),(x-8,35)],fill=0,width=1)
-        if scene in (0, 3, 7):
-            place(out,2,4,45)
-            place(out,3,120,44)
+        for which,x,y in SKYLINE_LOTS[scene]:
+            if which>=2:
+                place(out,which,x,y)
         # The lower sky tile row and verge share almost-black ground tones.
         for y in range(56):
             for x in range(160):
@@ -101,6 +111,16 @@ def build_sky_assets(sky, tile, mirrored_tiles, pack_rows, bank_file):
     # Favor common textures then distinctive landmark silhouettes. Very close
     # distant-sky variants can safely reuse the nearest resident pattern.
     landmarks=[]
+    # Preserve every tile touched by an actual silhouette, including the
+    # holes between tower legs and the chimneys at the edge of a tile.
+    structures=skyline_cels()
+    for scene,lots in enumerate(SKYLINE_LOTS):
+        for which,l,t in lots:
+            cel=structures[which]
+            for y in range(t//8*8,min(56,t+cel.height),8):
+                for x in range(l//8*8,min(160,l+cel.width),8):
+                    if cel.crop((x-l,y-t,x-l+8,y-t+8)).getbbox():
+                        landmarks.append(tile(vistas[scene],x,y))
     for image,left,right,top in [(vistas[1],96,128,24),(vistas[2],32,64,16),(vistas[0],96,120,0)]:
         landmarks.extend(tile(image,x,y) for y in range(top,48,8) for x in range(left,right,8))
     for scene,bx in enumerate((40,120,32,108,48,116,36,104)):
