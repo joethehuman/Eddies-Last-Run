@@ -24,7 +24,7 @@ The starting district, opening distance, first hazard and first corner vary betw
 
 ## Red Storm study
 
-The slate asphalt, plum shoulders, fractured rift walls, water tower, and pursuing bats are native artwork. Reflectors follow both curbs through each junction. The hand-pixeled turn arrow stands on a single mast behind the outer fence. The illustrated title, guide, pause and results pages are packed from the PNGs in **art/rooftop**. Storm strikes follow an independent clock seeded when the run starts. The sky lights in stages and some bolts strike twice. Thunder uses the noise channel for a crack and low roll. **tools/build_bolt.py** packs the editable **art/storm-bolt.png** into two 8×16 object pairs. **src/art.c** assembles these above the treeline and **src/road.c** colors the cloud shelf.
+The slate asphalt, plum shoulders, fractured rift walls, water tower, and pursuing bats are native artwork. Reflectors follow both curbs through each junction. The hand-pixeled turn arrow stands on a single mast behind the outer fence. The layered title and the illustrated guide, pause and results pages live in **art/rooftop**. Storm strikes follow an independent clock seeded when the run starts. The sky lights in stages and some bolts strike twice. Thunder uses the noise channel for a crack and low roll. **tools/build_bolt.py** packs the editable **art/storm-bolt.png** into two 8×16 object pairs. **src/art.c** assembles these above the treeline and **src/road.c** colors the cloud shelf.
 
 ## Editable source
 
@@ -72,11 +72,9 @@ python3 -B game/tools/build_road.py
 python3 -B game/tools/build_panels.py
 ```
 
-Edit **art/rooftop/title.aseprite** at 160×144. The rooftop illustration occupies rows 32–119. The picking arm has a rest and a downstroke cel. The guitar, performer, trailer, sky, and lettering have separate layers. Each 8×8 tile must fit one quartet from the title entry in **art/rooftop/panel-palettes.json**. Export both frames, repack them together, and check them against the running cartridge with PyBoy and Pillow.
+Edit **art/rooftop/title.ora** at 160×144 in an OpenRaster editor. The roof scene occupies rows 32–119. **strum-hand.png** supplies a transparent downstroke cel at (40, 72). **title-palettes.txt** assigns each of the scene’s 20×11 tiles to a background palette. The packer keeps every visible RGB555 sample, places fine details on transparent objects and schedules color changes in LCD blanking intervals. Both title maps use live cartridge digits for the record.
 
 ```sh
-aseprite -b game/art/rooftop/title.aseprite --frame-range 0,0 --save-as game/art/rooftop/title.png
-aseprite -b game/art/rooftop/title.aseprite --frame-range 1,1 --save-as game/art/rooftop/title-strum.png
 python3 -B game/tools/build_panels.py
 python3 "$STUDIO" build game build/title-review.gbc
 python3 game/tools/check_title.py build/title-review.gbc

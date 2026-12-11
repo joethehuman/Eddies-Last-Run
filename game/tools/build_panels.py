@@ -1,4 +1,4 @@
-"""Pack each rooftop and menu tile into its native four-color palette."""
+"""Pack the illustrated title and menu panels for the cartridge."""
 
 import json
 from pathlib import Path
@@ -6,6 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageOps
 
 from forest_hills_art import carray, pack
+from title_hardware import build_title
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "art" / "rooftop"
@@ -91,13 +92,6 @@ def write_panel(out, name, choices, font):
 
     master = guide() if name == "guide" else sheet(name).convert("RGB")
     write_map(name, master)
-    if name == "title":
-        write_map("strum", sheet("title-strum").convert("RGB"))
-        bats = sheet("title-bats")
-        wings = []
-        for x in range(0, bats.width, 8):
-            wings.extend(pack(bats.crop((x, 0, x + 8, 16))))
-        carray(out, "uint8_t", "title_wings", wings)
     if name == "memorial":
         for i, reason in enumerate(REASONS):
             write_map(f"reason{i}", reason_strip(master, font, reason))
@@ -118,8 +112,8 @@ def write_panel(out, name, choices, font):
 def build():
     choices = json.loads((ART / "panel-palettes.json").read_text())
     font = glyphs()
+    build_title(SRC, font)
     banks = (
-        ("title_data.h", ("title",)),
         ("menu_panel_data.h", ("guide", "pause")),
         ("result_panel_data.h", ("memorial",)),
     )
