@@ -5,6 +5,7 @@
 
 enum Encounter { TAPES = 1, TEAR, ROOT, TURN, SWOOP, CREEPER };
 enum LaneMask { LEFT_LANE = 1, CENTER_LANE = 2, RIGHT_LANE = 4, ALL_LANES = 7 };
+#define WELCOME_TRAVEL 120u
 #define RIFT_HALF_LENGTH 4u
 #define PACE_START 296u
 #define PACE_MAX 776u
@@ -28,7 +29,7 @@ typedef struct {
 
 extern Event route[ROUTE_CAPACITY];
 extern uint8_t route_head, route_count;
-extern uint16_t route_seed;
+extern uint16_t route_seed, route_welcome_at;
 void route_reset(uint16_t seed) BANKED;
 void route_update(uint16_t distance, uint8_t level) BANKED;
 Event *route_event(uint8_t index) NONBANKED;

@@ -4,11 +4,12 @@
 // Vary the approach around the sprite build's three-second opening.
 #define OPENING_MIN 205u
 #define TAPE_LAST_DEFAULT 22u
-// Last jump_arc frame in game.c that is high enough to clear a rift.
+// Conservative landing frame for a jump taken on the third cassette.
 #define JUMP_LAST_CLEAR_FRAME 33u
 Event route[ROUTE_CAPACITY];
 uint8_t route_head, route_count;
-uint16_t route_seed;
+uint16_t route_seed, route_welcome_at;
+static uint8_t opening;
 static uint8_t tail, street_beats, prior_kind, free_trail;
 static uint8_t hazard_bag[4], hazards_left;
 static uint16_t next_at;
@@ -108,6 +109,9 @@ void route_reset(uint16_t seed) BANKED {
     route_seed = seed ? seed : 0x92d1u;
     route_head = route_count = tail = 0;
     next_at = OPENING_MIN + (random_byte() & 31u);
+    // Start on a road-stripe repeat after the first obstacle has left the LCD.
+    route_welcome_at=((next_at+24u+35u)/36u)*36u;
+    opening=1u;
     street_beats = 2u + (random_byte()&1u);
     free_trail=0;
     hazards_left = prior_kind = 0;
@@ -166,5 +170,10 @@ void route_update(uint16_t distance, uint8_t level) BANKED {
         --street_beats;
         uint8_t gap=street_beats ? (level<3u ? 132u : 122u) : 156u;
         next_at+=gap+(random_byte()&15u);
+        if (opening) {
+            // Give the town sign its full pass before the second hazard enters view.
+            next_at=route_welcome_at+WELCOME_TRAVEL+184u;
+            opening=0;
+        }
     }
 }

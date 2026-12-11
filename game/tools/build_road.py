@@ -15,7 +15,7 @@ from road_geometry import (
 from road_sky import build_sky_assets
 from obstacle_tiles import draw_hazard
 from obstacle_art import FAR, NEAR, STEP, FULL_DISTANCES, PARTIAL_DISTANCES, hazard_mask, sheet
-from landmarks import FRONTAGES, PASS_LENGTH, PASS_STEP, draw_landmark
+from landmarks import FRONTAGES, PASS_LENGTH, PASS_STEP, WELCOME_LENGTH, draw_landmark
 import welcome_ink
 from build_roadside import BUILDING, BRICK, WELCOME, pack as pack_roadside_art
 
@@ -230,7 +230,13 @@ def lot_tile_table(cells, resident, palettes, pairs=()):
     return dynamic, {key:lookup[match] for key,(_,match) in best.items()}
 
 
-def pack_landmark(full, sky, atlas, palettes, signs, welcome=False):
+def varying_sky(vistas):
+    # Pixels already identical across the eight shipped panoramas can share BG ink.
+    return [len(set(colors))>1 for colors in zip(*(v.tobytes() for v in vistas))]
+
+
+def pack_landmark(full, sky, atlas, palettes, signs, sky_changes=None):
+    welcome=sky_changes is not None
     accent = {}
     def color_distance(a,b):
         return sum((c-d)**2 for c,d in zip(a,b))
@@ -245,6 +251,15 @@ def pack_landmark(full, sky, atlas, palettes, signs, welcome=False):
                 cells.append((None,0,False))
                 continue
             histogram=cell.getcolors()
+            if (welcome and y<56 and any(24<=c<=27 for _,c in histogram) and
+                    any(c<8 and sky_changes[(y+j//8)*160+x+j%8] for j,c in enumerate(cell.tobytes()))):
+                # A mixed sky cell belongs to this run's actual district. Draw
+                # the enamel over its untouched tile using transparent OBJ ink.
+                for j,c in enumerate(cell.tobytes()):
+                    if 24<=c<=27:
+                        accent[x+j%8,y+j//8]=c
+                cells.append((None,0,False))
+                continue
             options={c//4 for _,c in histogram}
             floor = {c for _,c in histogram if y>=56 and c//4 in (4,5)}
             sky_inks = {c//4 for _,c in histogram if y<56 and c<8}
@@ -297,16 +312,33 @@ def bake_rift_edges():
     # A fall freezes one of the same 4-unit road poses used at the collision
     # plane. The last rift pixel in each column is its foreground lip.
     edges = bytearray()
+    supports = []
     for length in (1, 2, 3):
         for lanes in (7, 3, 6):
+            # A planted boot straddles five pixels at LCD row 127. Only the
+            # void and its colored walls remove support. Asphalt chips do not.
+            at_foot = {x: [] for x in range(46,115)}
             for ahead in range(-12, 13, 4):
                 mask = hazard_mask("rift", ahead, lanes, length)
+                for x, depths in at_foot.items():
+                    if sum(0<mask.getpixel((col,71))<4 for col in range(x-2,x+3))>=3:
+                        depths.append(ahead)
                 for x in range(160):
                     box = mask.crop((x, 0, x + 1, 88)).getbbox()
                     if not box:
                         edges.append(128)  # Intact pavement beside a partial rift.
                     else:
                         edges.append(144 if box[3] == 88 else 55 + box[3])
+            # The freeze renderer rounds to the nearest four-unit native cel.
+            supports.append([(min(12,max(ds)+1),max(-12,min(ds)-2)) if ds else (-128,127)
+                             for ds in at_foot.values()])
+    with (SRC/"rift_support.h").open("w") as out:
+        out.write("/* Generated from the painted rifts by tools/build_road.py. */\n")
+        out.write("typedef struct { int8_t near, far; } RiftContact;\n")
+        out.write("static const RiftContact rift_support[9][69] = {\n")
+        for row in supports:
+            out.write("    {"+",".join("{%d,%d}"%pair for pair in row)+"},\n")
+        out.write("};\n")
     bank_file("rift_near_edges", bytes(edges), 254)
 
 
@@ -343,6 +375,7 @@ def write_views(views, filename):
         out.write(f"#define APPROACH_LAST {APPROACH_LAST}u\n")
         out.write(f"#define APPROACH_LENGTH {APPROACH_LENGTH}u\n")
         out.write(f"#define LANDMARK_STEP {PASS_STEP}u\n#define LANDMARK_FRAMES {PASS_LENGTH//PASS_STEP}u\n")
+        out.write(f"#define WELCOME_FRAMES {WELCOME_LENGTH//PASS_STEP}u\n")
         out.write(f"#define PARTIAL_POSES {len(PARTIAL_DISTANCES)}u\n")
         out.write(f"#define FULL_RIFT_POSES {(FAR-NEAR)//STEP+1}u\n")
         indices = [min(range(len(PARTIAL_DISTANCES)),
@@ -458,18 +491,19 @@ def build():
     lot_palettes = palettes.copy()
     lot_palettes[8:12] = BUILDING
     # Each frontage uses the exact panorama it shares with the running game.
+    sky_changes=varying_sky(vistas)
     welcome_positions=[]
     welcome_offsets=[]
     for kind in range(len(FRONTAGES)):
         lot_palettes[24:28] = WELCOME if kind==0 else BRICK
         lot_palettes[12:16] = NOTICE if kind==0 else LOT_SHADE
         lot_palettes[28:32] = TEXT if kind==0 else LOT_SILVER
-        for progress in range(0,PASS_LENGTH,PASS_STEP):
+        for progress in range(0,WELCOME_LENGTH if kind==0 else PASS_LENGTH,PASS_STEP):
             ground,attrs=straight[progress%ROAD_REPEAT]
             backdrop=vistas[kind % len(vistas)]
             full=scene_base(backdrop,ground,attrs)
             signs=draw_landmark(full,kind,progress)
-            size,record,pieces=pack_landmark(full,backdrop,resident,lot_palettes,signs,kind==0)
+            size,record,pieces=pack_landmark(full,backdrop,resident,lot_palettes,signs,sky_changes if kind==0 else None)
             views.append(("landmark",size,record))
             if kind==0:
                 welcome_offsets.append(len(welcome_positions))

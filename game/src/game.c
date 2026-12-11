@@ -8,6 +8,9 @@
 #include "sound.h"
 #include "ui.h"
 
+#include "rift_support.h"
+
+#define RIFT_TAKEOFF_FRAMES 5u
 #define ROAD_FEET 128u
 #define LANE_WIDTH 34
 #define TAPE_SIGHT 148
@@ -31,7 +34,10 @@ static uint8_t district, turning, armed, new_record, tape_flash;
 static int8_t lane, offset, turn_direction, turn_origin;
 static uint8_t hud_delay, pace_flash, turn_length, hud_alert;
 static uint16_t landmark_start, next_landmark;
-static uint8_t active_lot, alternate_lots, street_entry;
+static uint8_t active_lot, alternate_lots, street_entry, welcome_pending;
+static uint8_t rift_pending;
+static uint16_t footfall_time;
+static int8_t rift_contact;
 
 static const char *hud_notice;
 static char pace_notice[] = "PACE UP  01";
@@ -91,10 +97,12 @@ static void begin_run(void) {
     offset=lane=chase=turning=armed=tape_flash=0;
     district=(uint8_t)(run_seed>>9)&7u;
     pace_flash=0;
-    next_landmark=0;
+    next_landmark=route_welcome_at;
+    welcome_pending=1;
+    rift_pending=0;
     alternate_lots=0;
     active_lot=NO_LANDMARK;
-    street_entry=1;
+    street_entry=0;
     next_speed=PACE_INTERVAL;
     pace=PACE_START;
     turn_direction=-1;
@@ -174,6 +182,38 @@ static void collect(Event *ev, int16_t ahead) {
     }
 }
 
+// A rift is a loss of support under the soles. Vines still require jump height.
+static uint8_t passed_rift(const Event *ev, int16_t ahead) {
+    if (ahead>12) return 0;
+    uint8_t layout=(ev->rift_length-1u)*3u + (ev->lanes==ALL_LANES ? 0u :
+                   (ev->lanes & RIGHT_LANE ? 2u : 1u));
+    const RiftContact *lip=&rift_support[layout][offset+LANE_WIDTH];
+    uint8_t over=ahead<=lip->near && ahead>=lip->far;
+    if (jump>2u) {
+        rift_pending=0;
+    } else if (rift_pending) {
+        // A step back onto the intact shoulder also recovers a marginal landing.
+        if (!over && (rift_contact>lip->near || rift_contact<lip->far)) rift_pending=0;
+        else if ((uint16_t)(sys_time-footfall_time)>=RIFT_TAKEOFF_FRAMES &&
+                 road_lip_shown(ev,rift_contact,RIFT_TAKEOFF_FRAMES)) {
+            rift_pending=0;
+            art_start_fall(80+offset,ev,rift_contact);
+            finish_run(END_RIFT);
+        }
+    } else if (over) {
+        if (jump) {
+            art_start_fall(80+offset,ev,ahead);
+            finish_run(END_RIFT);
+        } else {
+            rift_contact=(int8_t)(((ahead+14)&~3)-12);
+            footfall_time=sys_time;
+            rift_pending=1;
+        }
+    }
+    // Even a short rift at full pace must consume a pending footfall.
+    return !rift_pending && ahead<-(int16_t)(ev->rift_length*RIFT_HALF_LENGTH+2u);
+}
+
 static void check_events(void) {
     for (uint8_t i = 0; i < route_count; ++i) {
         Event *ev = route_event(i);
@@ -182,16 +222,9 @@ static void check_events(void) {
         if (ev->flags & EVENT_DONE) continue;
         collect(ev,ahead);
         if (ev->kind==TEAR) {
-            int8_t half = ev->rift_length*RIFT_HALF_LENGTH;
-            // The lane test lasts across the entire opening. Cutting back
-            // into a lane before its far lip is as dangerous as staying in it.
-            if (ahead>half) continue;
-            if (ahead>=-half && blocked_lane(ev) && jump_height()<9u) {
-                art_start_fall(80+offset,ev,ahead);
-                finish_run(END_RIFT);
-                return;
-            }
-            if (ahead>-half) continue;
+            uint8_t passed=passed_rift(ev,ahead);
+            if (death_timer) return;
+            if (!passed) continue;
         } else if (ahead>0) continue;
         // Keep the intersection live through the last three ticks of steering.
         if (ev->kind==TURN && !armed && -ahead<=(int16_t)((pace*TURN_GRACE_TICKS+255u)>>8)) continue;
@@ -307,7 +340,10 @@ static void tick(uint8_t pressed) {
     if (pace_flash) --pace_flash;
     handle_actions(pressed);
 
-    uint16_t travel = fraction + (hit ? pace*3u/4u : pace);
+    // A committed footfall stays at the painted lip while the LCD catches up.
+    // A fresh jump resumes travel on its own input tick.
+    uint16_t travel=fraction;
+    if (!rift_pending || jump) travel+=hit ? pace*3u/4u : pace;
     fraction = (uint8_t)travel;
     uint8_t stride = travel>>8;
     distance += stride;
@@ -360,11 +396,11 @@ static void draw_wave(int16_t ahead) {
 // Reserve room to see a whole frontage before a ground hazard or turn
 // takes over the background. Bats and tapes can pass a normal building.
 static int16_t frontage_room(uint8_t lot) {
-    int16_t room=LANDMARK_DURATION+8;
+    int16_t room=(lot==WELCOME_LOT ? WELCOME_TRAVEL : LANDMARK_DURATION)+8;
     for (uint8_t i=0; i<route_count; ++i) {
         const Event *event=route_event(i);
         int16_t ahead=ahead_of(event);
-        if (ahead > (int16_t)(TURN_LEAD+LANDMARK_DURATION+8u)) break;
+        if (ahead > (int16_t)(TURN_LEAD+WELCOME_TRAVEL+8u)) break;
         if (ahead < -24 || event->kind==TAPES) continue;
         int16_t lead;
         if (event->kind==TURN) {
@@ -384,9 +420,10 @@ static int16_t frontage_room(uint8_t lot) {
 
 static uint8_t entry_age(uint8_t lot) {
     int16_t room=frontage_room(lot);
+    uint8_t duration=lot==WELCOME_LOT ? WELCOME_TRAVEL : LANDMARK_DURATION;
     uint8_t start=road_phase;
-    if (street_entry && room<(int16_t)(LANDMARK_DURATION-start)) start+=36u;
-    if (room<(int16_t)(LANDMARK_DURATION-start)) return NO_LANDMARK;
+    if (street_entry && room<(int16_t)(duration-start)) start+=36u;
+    if (room<(int16_t)(duration-start)) return NO_LANDMARK;
     return start;
 }
 
@@ -394,7 +431,7 @@ static uint8_t roadside_lot(uint8_t *age) {
     if (turning) return NO_LANDMARK;
     if (active_lot!=NO_LANDMARK) {
         uint16_t elapsed=distance-landmark_start;
-        if (elapsed<LANDMARK_DURATION) {
+        if (elapsed<(active_lot==WELCOME_LOT ? WELCOME_TRAVEL : LANDMARK_DURATION)) {
             *age=(uint8_t)elapsed;
             return active_lot;
         }
@@ -403,6 +440,15 @@ static uint8_t roadside_lot(uint8_t *age) {
     if (death_timer || (int16_t)(distance-next_landmark)<0) {
         street_entry=0;
         return NO_LANDMARK;
+    }
+    if (welcome_pending) {
+        welcome_pending=0;
+        active_lot=WELCOME_LOT;
+        landmark_start=route_welcome_at;
+        alternate_lots|=1u;
+        next_landmark=landmark_start+WELCOME_TRAVEL+180u;
+        *age=(uint8_t)(distance-landmark_start);
+        return active_lot;
     }
     // Mid-block parcels enter on the road-stripe repeat. On opening a
     // street the camera can already see part of a building around the bend.
@@ -483,8 +529,7 @@ static const char *hazard_notice(uint8_t *alert) {
         if (ahead<0 && ev->kind!=TEAR) continue;
         if (ahead>148) break;
         if (ev->kind==TAPES) return "< > COLLECT TAPES";
-        // A new jump is high enough on ticks 3 through 33. Limit the
-        // prompt by both lips so a tap at its first appearance clears the far edge.
+        // Leave enough airtime for the far lip when the jump prompt first appears.
         uint8_t half=ev->kind==TEAR ? ev->rift_length*RIFT_HALF_LENGTH : 0u;
         uint8_t start=(pace*24u>>8)+half;
         if (half) {
@@ -493,8 +538,8 @@ static const char *hazard_notice(uint8_t *alert) {
         }
         if (ahead>start) return approach_notice(ev);
         *alert=1;
-        if (ahead<=half+(pace>>8)*2u) return approach_notice(ev);
         if (ev->kind==TEAR) return "A/UP JUMP THE RIFT";
+        if (ahead<=half+(pace>>8)*2u) return approach_notice(ev);
         if (ev->kind==ROOT) return "B/DOWN DUCK VINES";
         if (ev->kind==CREEPER) return "A/UP JUMP LOW VINES";
         return "B/DOWN DUCK DEMOBATS";
@@ -569,6 +614,8 @@ static void draw_run(void) {
     // Poses take up to three VBlanks to stream into the hidden map.
     int16_t preview=road_ahead-((pace>>8)+1u)*2u;
     if (preview < -20 && road_ahead >= -20) preview=-20;
+    // Show the exact native cel used to decide support throughout the takeoff window.
+    if (rift_pending) preview=rift_contact;
     uint8_t arc_step=turning ? 1u+(uint8_t)(distance-turn_start) : 0u;
     road_draw(district,direction,turn_ahead,arc_step,road_phase,
               road_hazard,preview,landmark,landmark_age);
@@ -603,6 +650,7 @@ static uint8_t pause_run(void) {
             // Let the restored LCD scan out before accepting the next move.
             vsync();
             road_pan_unfreeze();
+            if (rift_pending) footfall_time=sys_time;
             screen=RUNNING;
             __critical {
                 keys |= pending_presses;

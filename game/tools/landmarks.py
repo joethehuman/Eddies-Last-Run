@@ -18,7 +18,7 @@ class Frontage(NamedTuple):
 # The first eight lots establish each district. The second frontage appears
 # across the street on a return visit or a long stretch of open road.
 FRONTAGES = (
-    Frontage("welcome", -1, 2.00, 3.50),
+    Frontage("welcome", -1, 1.26, 2.75),
     Frontage("school", -1, 2.41, 3.37),
     Frontage("lab", 1, 2.58, 3.07),
     Frontage("warm_trailer", -1, 2.12, 3.38, mailbox=True),
@@ -35,6 +35,7 @@ FRONTAGES = (
     Frontage("ranch", 1, 2.46, 3.44, mailbox=True),
     Frontage("trailer", -1, 2.07, 3.12),
 )
+WELCOME_LENGTH = 120
 PASS_LENGTH = 84
 PASS_STEP = 3
 
@@ -44,7 +45,6 @@ PLATES = {
     "tower": ((11,20,44,27), 1, 4),
     "school": ((28,10,46,17), 1, 4),
     "lab": ((55,34,72,41), 2, 4),
-    "welcome": ((7,13,67,31), 2, 4),
 }
 
 
@@ -58,7 +58,15 @@ def frontage(name, side):
     plate = None
     transform = [0] + list(range(ramp, ramp+4)) + [0]*251
     near, far = master.point(transform), approach.point(transform)
-    if name in PLATES:
+    if name == "welcome":
+        # The two nameplates contain the original town lettering under a separate
+        # coat of paint. Always position whole native glyphs inside the enamel.
+        bounds=(7,13,67,31)
+        approach_bounds=(3,7,34,16)
+        plate=(bounds,(near.crop(bounds),far.crop(approach_bounds)),ramp+3,name)
+        near.paste(ramp+1,bounds)
+        far.paste(ramp+1,approach_bounds)
+    elif name in PLATES:
         (l,t,r,b), paper, ink = PLATES[name]
         mask = master.crop((l,t,r,b)).point([255 if i == ink else 0 for i in range(256)], "L")
         near.paste(ramp+paper-1,(l,t,r,b))
@@ -81,11 +89,8 @@ def small_type(name):
         mask = strip.point([0]+[255]*255,"L")
         return mask.crop(mask.getbbox())
     if name == "welcome":
-        town, greeting = word(0),word(1)
-        both = Image.new("L",(max(town.width,greeting.width),11))
-        both.paste(greeting,((both.width-greeting.width)//2,0))
-        both.paste(town,((both.width-town.width)//2,6))
-        return both,town
+        middle=atlas.crop((0,30,38,42)).point([25,24,25,26,27]+[0]*251)
+        return word(4),middle
     return (word({"tower":0,"school":2,"lab":3}[name]),)
 
 
@@ -99,6 +104,21 @@ def lettered_pose(near, far, plate, size):
     (l,t,r,b), mask, ink, name = plate
     sx,sy = size[0]/near.width, size[1]/near.height
     w,h = max(1, round((r-l)*sx)), max(1, round((b-t)*sy))
+    if name=="welcome":
+        full,approach=mask
+        brush,middle=small_type(name)
+        for letters in (full,middle,approach):
+            scale=min(w//letters.width,h//letters.height)
+            if scale:
+                glyphs=letters.resize((letters.width*scale,letters.height*scale),Image.Resampling.NEAREST)
+                break
+        else:
+            glyphs=Image.new("P",brush.size,25)
+            glyphs.paste(ink,(0,0,*brush.size),brush)
+        x=round((l+r)*sx/2-glyphs.width/2)
+        y=round((t+b)*sy/2-glyphs.height/2)
+        pose.paste(glyphs,(x,y))
+        return pose,(x,y,x+glyphs.width,y+glyphs.height)
     full = mask.crop(mask.getbbox())
     for letters in (full,*small_type(name)):
         scale = min(w//letters.width,h//letters.height)
@@ -149,7 +169,8 @@ def draw_landmark(image, kind, progress):
     setback = lot.setback
     # The inboard wall crosses the screen edge at distance 78. The six
     # remaining units are clear shoulder for the handoff to the next road pose.
-    distance = setback*FOCAL/80 + (PASS_LENGTH-6-progress)*WORLD_PER_DISTANCE
+    duration=WELCOME_LENGTH if lot.subject=="welcome" else PASS_LENGTH
+    distance = setback*FOCAL/80 + (duration-6-progress)*WORLD_PER_DISTANCE
     inner = round(80+side*setback*FOCAL/distance)
     if progress == 0 or not 0 < inner < 160:
         return []

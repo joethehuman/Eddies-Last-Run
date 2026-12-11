@@ -30,6 +30,9 @@ extern const uint8_t rift_near_edges[];
 #if LANDMARK_FRAMES * LANDMARK_STEP != LANDMARK_DURATION
 #error "Frontage schedule must match the baked travel distance"
 #endif
+#if WELCOME_FRAMES * LANDMARK_STEP != WELCOME_TRAVEL
+#error "Opening sign and road schedule must share the same travel distance"
+#endif
 #if TURN_LEAD != APPROACH_LENGTH
 #error "Junction cue and camera distances must agree"
 #endif
@@ -42,7 +45,7 @@ static const uint8_t *ground_ids, *ground_attrs;
 static uint8_t cached_scene, cached_origin, cached_width;
 static uint8_t next_origin;
 static uint8_t page, stage, scene, sky_shift, mirror, last_scene;
-static uint16_t view, visible, offset, frozen_rift;
+static uint16_t view, visible, visible_since, offset, frozen_rift;
 static uint8_t *hud;
 static uint8_t hud_alert, visible_hud_alert, hud_dirty;
 
@@ -113,7 +116,7 @@ static void compose_ink(uint8_t bank) {
 static void prepare_ink(uint8_t bank) {
     accents[bank]=0;
     flip_pieces[bank]=0;
-    welcome_page[bank]=(view>=ROAD_LANDMARK && view<ROAD_LANDMARK+LANDMARK_FRAMES);
+    welcome_page[bank]=(view>=ROAD_LANDMARK && view<ROAD_LANDMARK+WELCOME_FRAMES);
     if (welcome_page[bank]) {
         const uint8_t *pos=welcome_positions+welcome_offsets[view-ROAD_LANDMARK];
         accents[bank]=pos;
@@ -144,12 +147,12 @@ static void prepare_ink(uint8_t bank) {
 
 static const palette_color_t *roadside_colors(uint16_t frame) {
     if (frame < ROAD_LANDMARK) return road_colors+24;
-    return frame < ROAD_LANDMARK+LANDMARK_FRAMES ? welcome_colors : brick_colors;
+    return frame < ROAD_LANDMARK+WELCOME_FRAMES ? welcome_colors : brick_colors;
 }
 
 static const palette_color_t *road_edge_colors(uint16_t frame) {
     if (frame >= ROAD_APPROACH && frame < ROAD_RIFT) return pavement_sign_colors;
-    if (frame >= ROAD_LANDMARK && frame < ROAD_LANDMARK+LANDMARK_FRAMES) return welcome_mix_2;
+    if (frame >= ROAD_LANDMARK && frame < ROAD_LANDMARK+WELCOME_FRAMES) return welcome_mix_2;
     if (frame >= ROAD_LANDMARK) return building_colors;
     return road_colors+8;
 }
@@ -244,7 +247,7 @@ void road_present(void) BANKED {
         }
         uint8_t was_ink=road_ink || welcome_display;
         uint8_t next_welcome=welcome_page[page^1u];
-        frontage_display=view>=ROAD_LANDMARK+LANDMARK_FRAMES;
+        frontage_display=view>=ROAD_LANDMARK+WELCOME_FRAMES;
         if (welcome_display!=next_welcome) road_welcome_palette(next_welcome);
         road_ink=INK_NONE;
         if (next_hazard) {
@@ -253,6 +256,7 @@ void road_present(void) BANKED {
         } else if (view>=ROAD_APPROACH && view<ROAD_RIFT && *accents[page^1u]) road_ink=INK_TURN;
         pan_origin=next_origin;
         visible=view;
+        visible_since=sys_time;
         page ^= 1u;
         if (page) LCDC_REG |= LCDCF_BG9C00;
         else LCDC_REG &= ~LCDCF_BG9C00;
@@ -398,6 +402,11 @@ static uint16_t rift_frame(const Event *rift, uint8_t delta) {
     return ROAD_PARTIAL_RIFT+(uint16_t)layout*PARTIAL_POSES+partial_pose[delta];
 }
 
+uint8_t road_lip_shown(const Event *rift, int8_t snapped, uint8_t frames) BANKED {
+    return visible==rift_frame(rift,(uint8_t)(156-snapped)) &&
+           (uint16_t)(sys_time-visible_since)>=frames;
+}
+
 void road_freeze_rift(const Event *rift, int16_t ahead, uint8_t left, uint8_t *edge) BANKED {
     // Contact is inside a lip, at most twelve units either side of center.
     // Round once so the picture and its clipping mask select the same native pose.
@@ -452,7 +461,8 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
             choice = ROAD_APPROACH + APPROACH_LAST - ((uint16_t)turn_ahead*2u+2u)/5u;
             flip = direction > 0;
         } else if (landmark != NO_LANDMARK) {
-            choice = ROAD_LANDMARK + LANDMARK_FRAMES*landmark + landmark_age/LANDMARK_STEP;
+            choice = (landmark==WELCOME_LOT ? ROAD_LANDMARK :
+                      ROAD_LANDMARK+WELCOME_FRAMES+(landmark-1u)*LANDMARK_FRAMES) + landmark_age/LANDMARK_STEP;
         }
         if (choice == visible && flip == mirror && next_scene == last_scene) return;
         view=choice;

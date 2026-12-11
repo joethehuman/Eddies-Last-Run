@@ -7,7 +7,7 @@ ART=Path(__file__).resolve().parents[1]/"art"
 # porch or mailbox can cross a native tile while the soil stays visible.
 BUILDING=((16,16,32),(48,40,56),(120,112,136),(200,176,168))
 BRICK=((16,16,32),(48,40,56),(152,96,96),(224,176,136))
-WELCOME=((16,24,32),(32,72,64),(96,136,128),(232,216,168))
+WELCOME=((16,24,32),(32,72,64),(144,176,152),(255,120,96))
 # Offsets align authored ground contacts, preserving the projection anchor.
 # Hardware group 2 = 8..11, group 6 = 24..27, plus work index 32..35 for green enamel.
 LOTS={

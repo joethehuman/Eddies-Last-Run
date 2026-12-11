@@ -4,4 +4,4 @@ static const palette_color_t notice_alert_color = 13791;
 static const palette_color_t pavement_sign_colors[] = {4162,10503,16878,14143};
 static const palette_color_t building_colors[] = {4162,7334,17871,22233};
 static const palette_color_t brick_colors[] = {4162,7334,12691,18140};
-static const palette_color_t welcome_colors[] = {4194,8484,16940,22397};
+static const palette_color_t welcome_colors[] = {4194,8484,20178,12799};

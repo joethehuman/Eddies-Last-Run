@@ -79,10 +79,13 @@ def pack_welcome(cells, points, full, atlas, limit, tile, mirrored_tiles):
         return cells,[]
     if max(y for x,y in points)>=98:
         raise ValueError("Welcome ink crosses the chase palette split")
-    choices = (candidate(points,x,y,weight,anchor_y) for anchor_y in (False,True) for x in (1,-1) for y in (1,-1)
-               for weight in (.001,.008,.025,.05,.12,.2,.4,.7,1.5))
-    for peak,pieces in sorted(choices,key=lambda c:(max(c[0]-6,0),len(c[1]),c[0])):
-        if peak>6:
+    # A centered sign uses many more transparent sky-edge pixels. Try a
+    # top-to-bottom cover first; the other orders handle the close-up silhouette.
+    orders=[(1,1,.05,True)]+[(x,y,w,a) for a in (False,True) for x in (1,-1)
+                            for y in (1,-1) for w in (.001,.008,.025,.05,.12,.2,.4,.7,1.5)]
+    for order in orders:
+        peak,pieces=candidate(points,*order)
+        if peak>6 or len(pieces)>23:
             continue
         for extend in (False,True):
             accent=points.copy()
@@ -139,6 +142,8 @@ def fit_covered_tiles(cells, accent, atlas, pairs, mirrored_tiles):
     groups=[]
     for i,blank in sorted(masks.items(),key=lambda item:sum(v.bit_count() for v in item[1])):
         bits,slot,keep = cells[i]
+        if bits is None:  # Actual district sky is restored to this cell at runtime.
+            continue
         mask = ~int.from_bytes(blank,"big") & ((1<<128)-1)
         target = int.from_bytes(bits,"big") & mask
         match = next((p for p in known if int.from_bytes(p,"big") & mask == target),None)
