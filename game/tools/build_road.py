@@ -4,18 +4,17 @@ import json
 import re
 from collections import Counter
 from functools import lru_cache
-from math import ceil
 from PIL import Image
 
 from road_geometry import (
-    ROOT, SRC, SKY, HORIZON, HEIGHT, FOCAL, FOOT_Z, WORLD_PER_DISTANCE,
+    ROOT, SRC, SKY,
     GROUND, VERGE, ARROW, PAVEMENT_SIGN, ROAD_REPEAT, APPROACH_LAST, APPROACH_LENGTH,
     TURN_ARC_LENGTH, TURN_EXIT_PHASE, road_frame,
     tile, mirrored_tiles, pack_rows, bank_file,
 )
 from road_sky import build_sky_assets
-from rift_art import paint_rift, rift_inks
-from vine_art import paint_vine, vine_inks
+from obstacle_tiles import draw_hazard
+from obstacle_art import FAR, NEAR, STEP, FULL_DISTANCES, PARTIAL_DISTANCES, hazard_mask, sheet
 from landmarks import FRONTAGES, PASS_LENGTH, PASS_STEP, draw_landmark
 import welcome_ink
 from build_roadside import BUILDING, BRICK, WELCOME, pack as pack_roadside_art
@@ -26,110 +25,11 @@ LOT_SILVER = (VERGE[1], VERGE[2], BUILDING[2], BUILDING[3])
 STATIC_GROUND = 24
 DYNAMIC_TILES = 144
 SPILL_TILES = 56 - STATIC_GROUND
-FAR = 156
-NEAR = -20
-STEP = 4
-PARTIAL_DISTANCES = (*range(FAR,60,-12), *range(60,20,-6), *range(20,NEAR-1,-4))
-# Lane dividers are at x=±0.24 on the ground plane. Right-side views reuse
-# the left-side mask over their original road and shoulder.
-LANE_BOUNDS = {1:(-1.10,-.25), 2:(-.23,.23), 3:(-1.10,.23)}
-RIFT = (GROUND[2], *rift_inks()[1])
-# Retain the base inks around the native vine strokes. Road tiles with
-# pale paint get a separate palette; the verge keeps its original palette.
-VINE = (GROUND[2], *vine_inks()[1])
-VINE_CURB = (GROUND[2], GROUND[0], GROUND[3], vine_inks()[1][1])
+RIFT_INKS = sheet("rift")[1]
+RIFT = (GROUND[2], *RIFT_INKS[:3])
 TEXT = ((15, 18, 34), (51, 62, 79), (143, 176, 188), (235, 242, 218))
 NOTICE = (TEXT[0], (88, 37, 54), (170, 55, 75), (244, 80, 88))
 NOTICE_ALERT = (255, 117, 109)
-
-
-VINE_ROAD = (GROUND[0], GROUND[1], GROUND[2], vine_inks()[1][1])
-VINE_VERGE = (*VERGE[:3], vine_inks()[1][1])
-RIFT_CURB = (GROUND[0], GROUND[2], GROUND[3], RIFT[2])
-
-
-@lru_cache(None)
-def boundary_inks(kind, material, uncovered, counts):
-    """Keep every exposed ground color; spend remaining inks on the obstacle."""
-    floor = GROUND if material == 4 else VERGE
-    if kind == "rift":
-        subject = RIFT
-        choices = ((2, RIFT), (6, RIFT_CURB), (material, floor))
-    else:
-        subject = (None, vine_inks()[1][0], *vine_inks()[1][1:])
-        choices = ((6, VINE), (2, VINE_CURB), (3, VINE_ROAD), (7, VINE_VERGE), (material, floor))
-    best = None
-    for slot, palette in choices:
-        if any(floor[i] not in palette for i in uncovered):
-            continue
-        back = [palette.index(c) if c in palette else 0 for c in floor]
-        ink = [0]
-        error = 0
-        for color, count in zip(subject[1:], counts):
-            # The vine shadow is also the native ground outline. On a
-            # four-color boundary, reduce the number of vine inks rather
-            # than painting any part of the vine with asphalt or lane paint.
-            allowed = [(j,c) for j,c in enumerate(palette)
-                       if kind == "rift" or c in subject[1:]]
-            if not allowed:
-                break
-            cost, index = min((sum((a-b)**2 for a,b in zip(color, candidate)), j)
-                              for j,candidate in allowed)
-            ink.append(index)
-            error += count * cost
-        if len(ink)==4 and (best is None or error < best[0]):
-            best = error, slot, back, ink
-    return best[1:]
-
-
-def hazard_mask(kind, ahead, lanes, length, mirror):
-    depth = FOOT_Z + ahead * WORLD_PER_DISTANCE
-    mask = Image.new("L", (160, 88))
-
-    def point(x, height=0, z=0):
-        scale = FOCAL / max(.12, depth+z)
-        return round(80+x*scale), round(HORIZON+(HEIGHT-height)*scale)-56
-
-    if kind == "rift":
-        left,right = (-1.10,1.10) if lanes==7 else LANE_BOUNDS[lanes]
-        paint_rift(mask,point,left,right,length,WORLD_PER_DISTANCE)
-    else:
-        paint_vine(mask,point,depth,FOCAL,kind=="creeper",lanes!=7)
-    if mirror:
-        mask = mask.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-    return mask
-
-
-def draw_hazard(ground, attrs, kind, ahead, lanes=7, length=1, protected=None, mirror=False, accent=None):
-    mask = hazard_mask(kind, ahead, lanes, length, mirror)
-    box = mask.getbbox()
-    if not box:
-        return ground, attrs
-    result = ground.copy()
-    attrs = attrs.copy()
-    for ty in range(box[1]//8, ceil(box[3]/8)):
-        for tx in range(box[0]//8, ceil(box[2]/8)):
-            x0, y0 = tx*8, ty*8
-            if not mask.crop((x0, y0, x0+8, y0+8)).getbbox():
-                continue
-            idx = ty*20+tx
-            if protected is not None:
-                protected.add(idx)
-            coverage = mask.crop((x0, y0, x0+8, y0+8)).tobytes()
-            floor = ground.crop((x0, y0, x0+8, y0+8)).tobytes()
-            uncovered = tuple(sorted({c for c, ink in zip(floor, coverage) if not ink}))
-            counts = tuple(coverage.count(ink) for ink in (1, 2, 3))
-            attrs[idx], backdrop, strand = boundary_inks(kind, attrs[idx], uncovered, counts)
-            if accent is not None:
-                palette = {2:VINE_CURB, 3:VINE_ROAD, 4:GROUND, 5:VERGE, 6:VINE, 7:VINE_VERGE}[attrs[idx]]
-                ink_colors = vine_inks()[1]
-            for y in range(y0, y0+8):
-                for x in range(x0, x0+8):
-                    ink = mask.getpixel((x, y))
-                    if accent is not None and ink and palette[strand[ink]] != ink_colors[ink-1]:
-                        accent.putpixel((x,y),ink)
-                    result.putpixel((x,y), strand[ink] if ink else backdrop[ground.getpixel((x,y))])
-    return result, attrs
 
 
 def ink_pieces(image):
@@ -398,9 +298,9 @@ def bake_rift_edges():
     # plane. The last rift pixel in each column is its foreground lip.
     edges = bytearray()
     for length in (1, 2, 3):
-        for lanes, mirror in ((7, False), (3, False), (3, True)):
+        for lanes in (7, 3, 6):
             for ahead in range(-12, 13, 4):
-                mask = hazard_mask("rift", ahead, lanes, length, mirror)
+                mask = hazard_mask("rift", ahead, lanes, length)
                 for x in range(160):
                     box = mask.crop((x, 0, x + 1, 88)).getbbox()
                     if not box:
@@ -482,14 +382,8 @@ def build():
         "static const palette_color_t road_colors[] = {" +
         ",".join(str(cgb_color(p)) for p in palettes) + "};\n"
         f"static const palette_color_t notice_alert_color = {cgb_color(NOTICE_ALERT)};\n"
-        "static const palette_color_t rift_curb_colors[] = {" +
-        ",".join(str(cgb_color(p)) for p in RIFT_CURB) + "};\n" +
         "static const palette_color_t pavement_sign_colors[] = {" +
         ",".join(str(cgb_color(p)) for p in PAVEMENT_SIGN) + "};\n" +
-        "static const palette_color_t vine_colors[] = {" +
-        ",".join(str(cgb_color(p)) for p in VINE) + "};\n" +
-        "static const palette_color_t vine_curb_colors[] = {" +
-        ",".join(str(cgb_color(p)) for p in VINE_CURB) + "};\n" +
         "static const palette_color_t building_colors[] = {" +
         ",".join(str(cgb_color(p)) for p in BUILDING) + "};\n" +
         "static const palette_color_t brick_colors[] = {" +
@@ -497,11 +391,9 @@ def build():
         "static const palette_color_t welcome_colors[] = {" +
         ",".join(str(cgb_color(p)) for p in WELCOME) + "};\n"
     )
-    with (SRC/"vine_mix.h").open("w") as out:
+    with (SRC/"road_detail_colors.h").open("w") as out:
         out.write("/* Generated by tools/build_road.py. */\n")
-        for name,colors in (("vine_road",VINE_ROAD),("vine_verge",VINE_VERGE),
-                            ("lot_shade",LOT_SHADE),("lot_silver",LOT_SILVER),
-                            ("vine_obj",((0,0,0),*vine_inks()[1])), ("turn_obj",ARROW),
+        for name,colors in (("lot_shade",LOT_SHADE),("lot_silver",LOT_SILVER),("turn_obj",ARROW),
                             ("hud_score_colors",TEXT),("hud_notice_colors",NOTICE)):
             out.write("static const palette_color_t "+name+"[] = {"+",".join(str(cgb_color(c)) for c in colors)+"};\n")
     views = []
@@ -513,46 +405,56 @@ def build():
             accent = Image.new("L", (160,88))
             ground, attrs = road_frame(kind, step, accent)
             views.append((kind, ground, attrs, True, (), ink_pieces(accent)))
-    for kind in ("rift", "vine", "creeper"):
-        for d in range(FAR, NEAR-1, -STEP):
+    hazard_palettes = {}
+
+    def add_hazard(label, kind, lanes, length=1):
+        distances = FULL_DISTANCES if lanes == 7 else PARTIAL_DISTANCES
+        for d in distances:
             ground, attrs = straight[(-d)%ROAD_REPEAT]
-            protected = set()
-            accent = None if kind=="rift" else Image.new("L",ground.size)
-            painted, colors = draw_hazard(ground, attrs, kind, d, protected=protected,accent=accent)
-            views.append((kind, painted, colors, False, protected,ink_pieces(accent)))
-    for length in (1,2,3):
-        for lanes, mirror in ((1,False),(2,False),(3,False),(1,True),(3,True)):
-            for d in PARTIAL_DISTANCES:
-                ground,attrs=straight[(-d)%ROAD_REPEAT]
-                protected = set()
-                img,colors=draw_hazard(ground,attrs,"rift",d,lanes,length,protected,mirror)
-                views.append(("partial_rift",img,colors,False,protected,()))
-    for kind in ("vine","creeper"):
-        for mirror in (False,True):
-            for d in PARTIAL_DISTANCES:
-                ground,attrs=straight[(-d)%ROAD_REPEAT]
-                protected = set()
-                accent=Image.new("L",ground.size)
-                img,colors=draw_hazard(ground,attrs,kind,d,3,protected=protected,mirror=mirror,accent=accent)
-                views.append(("partial_vine",img,colors,False,protected,ink_pieces(accent)))
+            painted, colors, protected, pieces, palette = draw_hazard(
+                ground, attrs, hazard_mask(kind,d,lanes,length), sheet(kind)[1])
+            hazard_palettes[len(views)] = palette
+            views.append((label, painted, colors, False, protected, pieces))
+
+    add_hazard("rift", "rift", 7)
+    for length in (2, 3):
+        add_hazard("long_rift", "rift", 7, length)
+    for length in (1, 2, 3):
+        for lanes in (3, 6):
+            add_hazard("partial_rift", "rift", lanes, length)
+    add_hazard("vine", "vine", 7)
+    add_hazard("creeper", "creeper", 7)
+    for lanes in (3, 6):
+        add_hazard("partial_vine", "creeper", lanes)
     cache = shared_ground(views, atlas)
     bank_file('fh_ground_cache',b''.join(cache),1)
     resident = resident_tiles(atlas, cache)
-    with (SRC/"vine_overlay.h").open("w") as out:
+    with (SRC/"turn_overlay.h").open("w") as out:
         out.write("/* Generated by tools/build_road.py. */\n")
-        for family, types in (("vine", ("vine","creeper","partial_vine")), ("turn", ("approach","turn"))):
-            positions = bytearray()
-            indices = []
-            for name, *_, pieces in views:
-                if name in types:
-                    indices.append(len(positions))
-                    positions.append(len(pieces))
-                    for x,y,_ in pieces:
-                        positions.extend((x+8,y+56+16))
-            out.write(f"static const uint16_t {family}_offsets[] = {{" + ",".join(map(str,indices)) + "};\n")
-            out.write(f"static const uint8_t {family}_positions[] = {{" + ",".join(map(str,positions)) + "};\n")
-    views = [(name,*packed_frame(img,attrs,mirror,protected,pieces,resident))
-             for name,img,attrs,mirror,protected,pieces in views]
+        positions = bytearray()
+        indices = []
+        for name, *_, pieces in views:
+            if name in ("approach", "turn"):
+                indices.append(len(positions))
+                positions.append(len(pieces))
+                for x,y,_ in pieces:
+                    positions.extend((x+8,y+56+16))
+        out.write("static const uint16_t turn_offsets[] = {" + ",".join(map(str,indices)) + "};\n")
+        out.write("static const uint8_t turn_positions[] = {" + ",".join(map(str,positions)) + "};\n")
+    packed = []
+    for i,(name,img,attrs,mirror,protected,pieces) in enumerate(views):
+        size,record = packed_frame(img,attrs,mirror,protected,pieces,resident)
+        if i in hazard_palettes:
+            # RoadPaint, followed by count and x/y pairs in hardware coordinates.
+            tail = bytearray()
+            for color in hazard_palettes[i]:
+                tail.extend(cgb_color(color).to_bytes(2,"little"))
+            tail.append(len(pieces))
+            for x,y,_ in pieces:
+                tail.extend((x+8,y+72))
+            record += tail.ljust(96,b"\0")  # Keep subsequent GBC DMA records aligned.
+        packed.append((name,size,record))
+    views = packed
     lot_palettes = palettes.copy()
     lot_palettes[8:12] = BUILDING
     # Each frontage uses the exact panorama it shares with the running game.
@@ -588,14 +490,6 @@ def build():
         for name, inks in [(f"welcome_mix_{slot}", inks) for slot,inks in welcome_ink.MIXED_INKS.items()] + [
                 (f"welcome_obj_{slot}",(0,*inks)) for slot,inks in zip(welcome_ink.OBJ_SLOTS,welcome_ink.OBJ_INKS)]:
             out.write("static const palette_color_t "+name+"[] = {"+",".join(str(cgb_color(lot_palettes[i])) for i in inks)+"};\n")
-    # Extend the accepted road sheets with full-width double and triple
-    # trenches, using their actual collision length and the same native inks.
-    for length in (2, 3):
-        for d in range(FAR, NEAR - 1, -STEP):
-            ground, attrs = straight[(-d)%ROAD_REPEAT]
-            protected = set()
-            img, colors = draw_hazard(ground, attrs, "rift", d, length=length, protected=protected)
-            views.append(("long_rift", *packed_frame(img, colors, False, protected, (), resident)))
     bake_rift_edges()
     banks = write_views(views, "road_frames.h")
     print(f"{len(views)} road, bank and hazard views in {banks} ROM banks")

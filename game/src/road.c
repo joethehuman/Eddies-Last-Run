@@ -15,7 +15,7 @@ typedef struct {
 } RoadFrame;
 #include "road_frames.h"
 #include "road_palettes.h"
-#include "vine_overlay.h"
+#include "turn_overlay.h"
 #include "welcome_overlay.h"
 #include "welcome_colors.h"
 
@@ -49,15 +49,16 @@ static uint8_t hud_alert, visible_hud_alert, hud_dirty;
 uint8_t road_turn_length(void) BANKED { return TURN_ARC_LENGTH; }
 uint8_t road_turn_exit_phase(void) BANKED { return TURN_EXIT_PHASE; }
 
-static uint8_t uses_vine_palette(uint16_t frame) {
-    return (frame >= ROAD_VINE && frame < ROAD_PARTIAL_RIFT) ||
-           (frame >= ROAD_PARTIAL_VINE && frame < ROAD_LANDMARK);
+static RoadPaint hazard_paint[2];
+
+static uint8_t is_hazard(uint16_t frame) {
+    return frame>=ROAD_RIFT && frame<ROAD_LANDMARK;
 }
 
 // Keep all actors in their original relative OAM order. Native ink that a
 // mixed BG tile cannot hold goes last, with zero transparent outside the mask.
 static uint8_t oam_storage[4u*256u-1u];
-static OAM_item_t *vine_oam[2], *spare_oam;
+static OAM_item_t *ink_oam[2], *spare_oam;
 static const uint8_t *accents[2];
 static uint8_t welcome_page[2], flip_pieces[2];
 // Sign pieces stay in place for the life of a road page. Convert their
@@ -92,8 +93,8 @@ static void compose_ink(uint8_t bank) {
     if (used<40u) memset(out+used,0,(40u-used)*4u);
     // VBlank may arrive during any of these copies. Publish a complete
     // object list in one byte, keeping the last complete list usable until then.
-    spare_oam=vine_oam[bank];
-    vine_oam[bank]=out;
+    spare_oam=ink_oam[bank];
+    ink_oam[bank]=out;
     if (page==bank && (road_ink || welcome_display)) SET_SHADOW_OAM_ADDRESS(out);
 }
 
@@ -120,18 +121,16 @@ static void prepare_ink(uint8_t bank) {
         accents[bank]=turn_positions+turn_offsets[view-ROAD_APPROACH];
         flip_pieces[bank]=mirror ? S_FLIPX : 0u;
         compose_ink(bank);
-    } else if (uses_vine_palette(view)) {
-        uint16_t index=view-ROAD_VINE;
-        if (view>=ROAD_PARTIAL_VINE) index=view-ROAD_PARTIAL_VINE+ROAD_PARTIAL_RIFT-ROAD_VINE;
-        accents[bank]=vine_positions+vine_offsets[index];
+    } else if (is_hazard(view)) {
+        const RoadFrame *f=&frames[view];
+        const uint8_t *tail=f->bytes+f->tile_bytes+3u*ROAD_MAP_SIZE;
+        copy_from_rom(f->bank,tail,(uint8_t*)&hazard_paint[bank],sizeof(RoadPaint));
+        accents[bank]=&hazard_paint[bank].count;
         compose_ink(bank);
     }
 }
 
 static const palette_color_t *roadside_colors(uint16_t frame) {
-    if (uses_vine_palette(frame)) return vine_colors;
-    if ((frame >= ROAD_RIFT && frame < ROAD_VINE) ||
-        (frame >= ROAD_PARTIAL_RIFT && frame < ROAD_PARTIAL_VINE) || frame >= ROAD_LONG_RIFT) return rift_curb_colors;
     if (frame < ROAD_LANDMARK) return road_colors+24;
     return frame < ROAD_LANDMARK+LANDMARK_FRAMES ? welcome_colors : brick_colors;
 }
@@ -139,8 +138,8 @@ static const palette_color_t *roadside_colors(uint16_t frame) {
 static const palette_color_t *road_edge_colors(uint16_t frame) {
     if (frame >= ROAD_APPROACH && frame < ROAD_RIFT) return pavement_sign_colors;
     if (frame >= ROAD_LANDMARK && frame < ROAD_LANDMARK+LANDMARK_FRAMES) return welcome_mix_2;
-    if (frame >= ROAD_LANDMARK && frame < ROAD_LONG_RIFT) return building_colors;
-    return uses_vine_palette(frame) ? vine_curb_colors : road_colors+8;
+    if (frame >= ROAD_LANDMARK) return building_colors;
+    return road_colors+8;
 }
 
 // Only sky palette 0 changes. The HUD, road, characters and hazard palettes
@@ -225,24 +224,28 @@ void road_present(void) BANKED {
             road_dma(ready->bank,ready->bytes+PAGE_TILE_BYTES,0x9480u+SHARED_GROUND_COUNT*16u,
                      ((ready->tile_bytes-PAGE_TILE_BYTES)>>4)-1u);
         }
-        const palette_color_t *next_edge = road_edge_colors(view);
-        const palette_color_t *next_roadside = roadside_colors(view);
-        if (road_edge_colors(visible) != next_edge) set_bkg_palette(2,1,next_edge);
-        if (roadside_colors(visible) != next_roadside) set_bkg_palette(6,1,next_roadside);
+        uint8_t next_hazard=is_hazard(view);
+        if (!next_hazard) {
+            const palette_color_t *edge=road_edge_colors(view), *side=roadside_colors(view);
+            if (road_ink==INK_HAZARD || road_edge_colors(visible)!=edge) set_bkg_palette(2,1,edge);
+            if (road_ink==INK_HAZARD || roadside_colors(visible)!=side) set_bkg_palette(6,1,side);
+        }
         uint8_t was_ink=road_ink || welcome_display;
         uint8_t next_welcome=welcome_page[page^1u];
-        frontage_display=view>=ROAD_LANDMARK+LANDMARK_FRAMES && view<ROAD_LONG_RIFT;
+        frontage_display=view>=ROAD_LANDMARK+LANDMARK_FRAMES;
         if (welcome_display!=next_welcome) road_welcome_palette(next_welcome);
         road_ink=INK_NONE;
-        if (uses_vine_palette(view)) road_ink=INK_VINE;
-        else if (view>=ROAD_APPROACH && view<ROAD_RIFT && *accents[page^1u]) road_ink=INK_TURN;
+        if (next_hazard) {
+            active_road_paint=&hazard_paint[page^1u];
+            road_ink=INK_HAZARD;
+        } else if (view>=ROAD_APPROACH && view<ROAD_RIFT && *accents[page^1u]) road_ink=INK_TURN;
         pan_origin=next_origin;
         visible=view;
         page ^= 1u;
         if (page) LCDC_REG |= LCDCF_BG9C00;
         else LCDC_REG &= ~LCDCF_BG9C00;
         if ((road_ink || welcome_display) && accents[page] && *accents[page])
-            SET_SHADOW_OAM_ADDRESS(vine_oam[page]);
+            SET_SHADOW_OAM_ADDRESS(ink_oam[page]);
         else ENABLE_OAM_DMA;
         if (was_ink || road_ink || welcome_display) road_refresh_objects();
         stage=0;
@@ -267,7 +270,7 @@ static void maps(const RoadFrame *f, uint8_t page_bank) {
     const uint8_t *strip = fh_sky_routes + (uint16_t)scene*560u;
     const uint8_t *ground = f->bytes + f->tile_bytes;
     next_origin=255u;
-    if (view >= ROAD_LANDMARK && view < ROAD_LONG_RIFT) {
+    if (view >= ROAD_LANDMARK) {
         const uint8_t *attrs=ground+(page_bank ? 2u : 1u)*MAP_SIZE;
         ground_ids=ground+SKY_MAP_SIZE;
         ground_attrs=attrs+SKY_MAP_SIZE;
@@ -335,9 +338,9 @@ void road_preload(void) BANKED {
 
 void road_init(uint8_t district, int8_t direction) BANKED {
     buffer=(uint8_t*)(((uint16_t)dma_storage+15u)&0xfff0u);
-    vine_oam[0]=(OAM_item_t*)(((uint16_t)oam_storage+255u)&0xff00u);
-    vine_oam[1]=vine_oam[0]+64;
-    spare_oam=vine_oam[1]+64;
+    ink_oam[0]=(OAM_item_t*)(((uint16_t)oam_storage+255u)&0xff00u);
+    ink_oam[1]=ink_oam[0]+64;
+    spare_oam=ink_oam[1]+64;
     accents[0]=accents[1]=0;
     page=stage=view=visible=mirror=0;
     cached_scene=255u;
@@ -379,8 +382,7 @@ static uint16_t rift_frame(const Event *rift, uint8_t delta) {
         uint16_t first=length==1u ? ROAD_RIFT : ROAD_LONG_RIFT+(length-2u)*FULL_RIFT_POSES;
         return first+delta/4u;
     }
-    // Slots 2 and 4 of each accepted partial-road atlas are the two-lane poses.
-    uint8_t layout=(length-1u)*5u + (rift->lanes & RIGHT_LANE ? 4u : 2u);
+    uint8_t layout=(length-1u)*2u + (rift->lanes & RIGHT_LANE ? 1u : 0u);
     return ROAD_PARTIAL_RIFT+(uint16_t)layout*PARTIAL_POSES+partial_pose[delta];
 }
 
@@ -402,6 +404,13 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
                uint8_t arc_step, uint8_t phase, const Event *hazard, int16_t ahead,
                uint8_t landmark, uint8_t landmark_age) BANKED {
     const RoadFrame *f;
+    // A falling pose takes the early VBlank transfer. Once the HUD has been
+    // scanned, update its two tile rows during four HBlanks on the frozen map.
+    if (frozen_rift && visible==frozen_rift && hud_dirty && LY_REG>=16u && LY_REG<140u) {
+        VBK_REG=0;
+        road_dma(CURRENT_BANK,hud,page ? 0x9c00u : 0x9800u,0x83u);
+        hud_dirty=0;
+    }
     compose_ink(page);
     if (stage) compose_ink(page^1u);
     if (!stage) {
@@ -424,7 +433,7 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
                 choice=(hazard->kind==ROOT ? ROAD_VINE : ROAD_CREEPER)+delta/4u;
             } else {
                 // Only low vines can leave an outside lane clear.
-                choice=ROAD_PARTIAL_VINE+2u*PARTIAL_POSES+partial_pose[delta];
+                choice=ROAD_PARTIAL_VINE+partial_pose[delta];
                 if (hazard->lanes & RIGHT_LANE) choice+=PARTIAL_POSES;
             }
         } else if (turn_ahead <= TURN_LEAD && turn_ahead >= 0) {

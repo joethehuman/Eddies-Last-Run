@@ -4,6 +4,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from forest_hills_art import carray, color_img, lettering, pack, pairs, rgb
+from obstacle_art import cel as obstacle_cel, sheet as obstacle_sheet
 from runner_art import runner_art
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,24 +78,34 @@ def font_tiles():
 
 def small_art(runner_palettes):
     source = Image.open(ART/"small-sprites.png")
-    if source.mode != "P" or source.size != (160,80) or source.info.get("transparency") != 0:
-        raise ValueError("Export the 160x80 indexed Aseprite source with color zero transparent")
+    if source.mode != "P" or source.size != (128,32) or source.info.get("transparency") != 0:
+        raise ValueError("Export the 128x32 indexed Aseprite source with color zero transparent")
     colors = source.getpalette()
-    slots = {3:1, 5:10, 6:4, 7:7}
+    slots = {5:10, 7:7}
     palettes = [*runner_palettes, None, ["#000000"]*4, None, None, None]
     for slot, initial in slots.items():
         palettes[slot] = ["#000000"] + [
             "#"+"".join(f"{channel:02x}" for channel in colors[i*3:i*3+3])
             for i in range(initial,initial+3)
         ]
+    bat_inks = obstacle_sheet("bat")[1]
+    for slot, inks in ((6, bat_inks[:3]), (3, bat_inks[3:])):
+        palettes[slot] = ["#000000", *("#%02x%02x%02x" % ink for ink in inks)]
 
     def get(column,row,palette):
-        cell=source.crop((32*column,16*row,32*column+32,16*row+16))
+        if palette == 3:
+            cell = obstacle_cel("bat", 10+column)
+            initial = 4
+        elif palette == 6:
+            cell = obstacle_cel("bat", 2*column+row-1)
+            initial = 1
+        else:
+            cell = source.crop((32*column,16*row,32*column+32,16*row+16))
+            initial = slots[palette]
         box=cell.getbbox()
         if not box:
             raise ValueError(f"Missing sprite at sheet column {column+1}, row {row+1}")
         cell=cell.crop(box)
-        initial=slots[palette]
         lookup=[0]*256
         for n in range(3):
             lookup[initial+n]=n+1
@@ -197,9 +208,9 @@ def sprites():
             add_small("CHASE",size*2+flap,0,3,lambda im:-7,
                       f"Rear {('far','near')[size]} {('up','down')[flap]}")
     for size in range(2):
-        add_small("SHADOW",size,4,5,lambda im:-1,f"Shadow {('air','ground')[size]}")
+        add_small("SHADOW",size,1,5,lambda im:-1,f"Shadow {('air','ground')[size]}")
     for size in range(4):
-        add_small("CASSETTE",size,3,7,lambda im:-im.height,f"Cassette {size+1}")
+        add_small("CASSETTE",size,0,7,lambda im:-im.height,f"Cassette {size+1}")
     for size in range(5):
         for flap in range(2):
             add_small("SWOOP",size,1+flap,6,lambda im:-(im.height//2),

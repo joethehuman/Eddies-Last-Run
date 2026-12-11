@@ -555,7 +555,8 @@ static void draw_run(void) {
     // actor list on the LCD while standard OAM is being assembled.
     uint8_t actor_page=_shadow_OAM_base;
     if (actor_page==(uint8_t)((uint16_t)shadow_OAM>>8)) { DISABLE_OAM_DMA; }
-    if (death_timer && fail_reason==END_RIFT && road_fall_ready())
+    uint8_t falling=death_timer && fail_reason==END_RIFT && road_fall_ready();
+    if (falling)
         art_fall(80+offset,38u-death_timer);
     else
         art_eddie(80+offset,ROAD_FEET,height,pose,rhythm>>(level>=8u ? 2u : 3u));
@@ -571,6 +572,8 @@ static void draw_run(void) {
     uint8_t arc_step=turning ? 1u+(uint8_t)(distance-turn_start) : 0u;
     road_draw(district,direction,turn_ahead,arc_step,road_phase,
               road_hazard,preview,landmark,landmark_age);
+    // The VBlank handler consumes the clipped tiles and complete actor list together.
+    if (falling) fall_pending=1;
 }
 
 // Stop at the accepted input boundary. The caller keeps its elapsed time,
@@ -635,7 +638,6 @@ void main(void) {
         vsync();
         if (screen==TITLE) ui_title_frame();
         if (screen==RUNNING) {
-            art_present_fall();
             road_present();
         }
         // Capture edges even when a larger road map spans an extra VBlank.

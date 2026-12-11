@@ -4,7 +4,12 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
-enum RoadInk { INK_NONE, INK_VINE, INK_TURN };
+enum RoadInk { INK_NONE, INK_HAZARD, INK_TURN };
+typedef struct {
+    palette_color_t bg[16], obj[4];
+    uint8_t count, positions[46];
+} RoadPaint;
+extern const RoadPaint *active_road_paint;
 extern volatile uint8_t road_ink, welcome_display, frontage_display, notice_alert;
 void road_save_actor_colors(const palette_color_t *colors) NONBANKED;
 void road_welcome_palette(uint8_t active) NONBANKED;

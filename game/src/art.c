@@ -25,7 +25,8 @@ struct FallPiece { uint8_t column, y, palette; };
 static uint8_t fall_cut[sizeof(fall_columns)][FALL_ROWS];
 static uint8_t fall_storage[sizeof(fall_source)+15u], *fall_buffer;
 static OAM_item_t fall_objects[FALL_SLOTS];
-static uint8_t fall_pending, runner_slots;
+volatile uint8_t fall_pending;
+static uint8_t runner_slots;
 
 
 #if (OBJ_PAIRS-64u)*2u > FONT_FIRST
@@ -111,6 +112,8 @@ void art_start_fall(int16_t x, const Event *rift, int16_t ahead) BANKED {
 }
 
 void art_fall(int16_t x, uint8_t age) BANKED {
+    fall_pending=0;
+    hide_range(38,2);
     uint8_t drop=((uint16_t)age*(age+12u))>>5;
     uint8_t used=0;
     runner_slots=FALL_SLOTS;
@@ -136,18 +139,20 @@ void art_fall(int16_t x, uint8_t age) BANKED {
         }
     }
     while (used<FALL_SLOTS) fall_objects[used++].y=0;
-    fall_pending=1;
 }
 
 // The clipping loop can span a refresh. Keep the last complete pose live
 // until early VBlank can publish the new patterns and positions together.
 void art_present_fall(void) BANKED {
-    if (!fall_pending || LY_REG<144u || LY_REG>148u) return;
     VBK_REG=1;
     road_dma(CURRENT_BANK,fall_buffer,0x8000u+FALL_FIRST*16u,2u*FALL_COUNT-1u);
     VBK_REG=0;
     memcpy((void*)shadow_OAM,fall_objects,sizeof(fall_objects));
-    hide_range(38,2);
+    // A rift may also have a composed OAM page containing its colored edges.
+    // Update the runner in that page before publishing the new tile patterns.
+    uint8_t base=_shadow_OAM_base;
+    if (base && base!=(uint8_t)((uint16_t)shadow_OAM>>8))
+        memcpy((void*)((uint16_t)base<<8),fall_objects,sizeof(fall_objects));
     road_refresh_objects();
     fall_pending=0;
 }

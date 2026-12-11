@@ -10,6 +10,7 @@ void art_restore_runner_tiles(void) BANKED;
 void art_eddie(int16_t x, uint8_t ground, uint8_t height, uint8_t pose, uint8_t frame) BANKED;
 void art_start_fall(int16_t x, const Event *rift, int16_t ahead) BANKED;
 void art_fall(int16_t x, uint8_t age) BANKED;
+extern volatile uint8_t fall_pending;
 void art_present_fall(void) BANKED;
 void art_roadside_begin(void) BANKED;
 void art_swoop(int16_t x, int16_t y, uint8_t size, uint8_t flap) BANKED;
