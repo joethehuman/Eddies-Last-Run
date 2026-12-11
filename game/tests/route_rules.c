@@ -8,8 +8,40 @@ static unsigned min_first=UINT_MAX, max_first, order_count;
 static uint8_t opening_orders[4096];
 static unsigned hazards, junctions, free_trails, paired, deep_rifts[3][3];
 
+static unsigned first_landmarks;
+
+static void check_landmarks(void) {
+    uint16_t seed=route_seed;
+    unsigned previous=0, last_house=0, last_ranch=0;
+    for (unsigned group=0;group<3;++group) {
+        unsigned seen=0;
+        for (unsigned i=0;i<LOT_DESIGNS;++i) {
+            unsigned art=route_next_landmark(), lot=art;
+            if (art==LOT_LEFT_HOUSE) lot=LOT_HOUSE;
+            if (art==LOT_BARE_RANCH) lot=LOT_RANCH;
+            assert(lot && lot<=LOT_DESIGNS && lot!=previous);
+            if (lot==LOT_TRAILER || lot==LOT_WARM_TRAILER)
+                assert(previous!=LOT_TRAILER && previous!=LOT_WARM_TRAILER);
+            if (lot==LOT_HOUSE) {
+                assert(art!=last_house);
+                last_house=art;
+            }
+            if (lot==LOT_RANCH) {
+                assert(art!=last_ranch);
+                last_ranch=art;
+            }
+            if (!group && !i) first_landmarks|=1u<<lot;
+            assert(!(seen & (1u<<lot)));
+            seen|=1u<<lot;
+            previous=lot;
+        }
+    }
+    assert(route_seed==seed);
+}
+
 static void check_opening(uint16_t seed) {
     route_reset(seed);
+    check_landmarks();
     route_update(0,0);
     const Event *first=route_event(0);
     assert(first->kind==TEAR || first->kind==CREEPER || first->kind==ROOT || first->kind==SWOOP);
@@ -100,6 +132,7 @@ static void check_street(uint16_t seed) {
 
 int main(void) {
     for (unsigned seed=1;seed<=65535u;++seed) check_opening((uint16_t)seed);
+    assert(first_landmarks==(2u<<LOT_DESIGNS)-2u);
     assert(order_count==24 && first_direction[0] && first_direction[1]);
     assert(first_kind[TEAR] && first_kind[CREEPER] && first_kind[ROOT] && first_kind[SWOOP]);
     for (unsigned lane=0;lane<4;++lane) assert(first_lane[lane]);

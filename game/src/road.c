@@ -572,11 +572,9 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
         }
         if (pose) {
             --pose;
-            lot_bank=FRONTAGE_BANK+pose/FRONTAGE_POSES;
-            const uint8_t *data=(const uint8_t*)(0x4000u+pose%FRONTAGE_POSES*FRONTAGE_BYTES);
-            lot_patterns=data+FRONTAGE_HEADER;
+            lot_bank=frontage_banks[pose];
             lot_tone=1u+warm_lots[landmark];
-            lot_count=patch_frontage(lot_bank,data,buffer,next_origin==64u ? 12u : 0u);
+            lot_count=patch_frontage(lot_bank,pose & FRONTAGE_MASK,buffer,district,&lot_patterns);
         }
         prepare_ink(page^1u);
         while (page_load.pending) {}

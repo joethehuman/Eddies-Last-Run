@@ -34,7 +34,7 @@ static uint8_t district, turning, armed, new_record, tape_flash;
 static int8_t lane, offset, turn_direction, turn_origin;
 static uint8_t hud_delay, pace_flash, turn_length, hud_alert;
 static uint16_t landmark_start, lot_clock, lot_step;
-static uint8_t active_lot, alternate_lots, welcome_pending, turn_settle;
+static uint8_t active_lot, welcome_pending, turn_settle;
 static uint8_t rift_pending;
 static uint16_t footfall_time;
 static int8_t rift_contact;
@@ -115,7 +115,6 @@ static void begin_run(void) {
     welcome_pending=1;
     turn_settle=0;
     rift_pending=0;
-    alternate_lots=0;
     active_lot=NO_LANDMARK;
     next_speed=PACE_INTERVAL;
     pace=PACE_START;
@@ -383,26 +382,6 @@ static void tick(uint8_t pressed) {
     check_events();
 }
 
-// The four-color enamel still needs its own map. Only repeat it in
-// district zero when a complete stripe-aligned pass fits between events.
-static uint8_t welcome_fits(void) {
-    if (road_phase>5u) return 0;
-    for (uint8_t i=0; i<route_count; ++i) {
-        const Event *event=route_event(i);
-        int16_t ahead=ahead_of(event);
-        if (ahead > (int16_t)(TURN_LEAD+WELCOME_TRAVEL+8u)) break;
-        if (ahead < -24 || event->kind==TAPES) continue;
-        int16_t lead;
-        if (event->kind==TURN) {
-            if (event->flags & EVENT_DONE) continue;
-            lead=TURN_LEAD;
-        } else if (event->kind==SWOOP) lead=180;
-        else lead=156+2*((pace>>8)+1u);
-        if (ahead-lead-4<(int16_t)WELCOME_TRAVEL) return 0;
-    }
-    return 1;
-}
-
 // find_turn cannot show a junction until the preceding hazard clears.
 // Reserve its longest possible gap and nine units for the last page swap.
 #define JUNCTION_CLEARANCE (JUNCTION_GAP + GAP_JITTER + 9u)
@@ -423,7 +402,6 @@ static uint8_t roadside_lot(uint8_t *age) {
         welcome_pending=0;
         active_lot=WELCOME_LOT;
         landmark_start=route_welcome_at;
-        alternate_lots|=1u;
         lot_clock=0;
         *age=(uint8_t)(distance-landmark_start);
         return active_lot;
@@ -450,16 +428,11 @@ static uint8_t roadside_lot(uint8_t *age) {
     // Aim for 5.4 seconds. Take the last usable straight a little early
     // if waiting would push the entire pass beyond a corner or vine.
     if (room<78u || (lot_clock<322u && room>84u)) return NO_LANDMARK;
-    uint8_t mask=1u<<district;
-    uint8_t lot=district+((alternate_lots & mask) ? 8u : 0u);
-    alternate_lots^=mask;
-    if (lot==WELCOME_LOT) {
-        if (welcome_fits()) landmark_start=distance-road_phase;
-        else lot=16u;  // An occupied street gets a bungalow opposite the tower.
-    }
+    // Draw only after a full straight slot is available.
+    uint8_t lot=route_next_landmark();
     lot_step=room<LANDMARK_DURATION ? (LANDMARK_DURATION*256u+room-1u)/room : 256u;
     lot_clock=0;
-    *age=lot==WELCOME_LOT ? road_phase : 0u;
+    *age=0;
     active_lot=lot;
     return lot;
 }

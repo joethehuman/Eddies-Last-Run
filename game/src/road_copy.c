@@ -37,18 +37,19 @@ void patch_hazard(RoadPatch *patch, uint16_t index, uint8_t *map,
     SWITCH_ROM(saved);
 }
 
-// The descending street on a turn crosses the *back* of a near lot.
-// It must not cut out a row of the facade. Only the actual hazard and
-// sign tiles take precedence. The panorama moves separately from ground.
-uint8_t patch_frontage(uint8_t bank,const uint8_t *data,uint8_t *buffer,uint8_t pan) NONBANKED {
+// Only the pixels around the roof depend on the local skyline. Choose
+// the precomposited pattern strip once, before the next page swap.
+uint8_t patch_frontage(uint8_t bank, uint8_t slot, uint8_t *buffer,
+                       uint8_t district, const uint8_t **patterns) NONBANKED {
     uint8_t saved=CURRENT_BANK;
     SWITCH_ROM(bank);
-    uint8_t count=*data++;
-    const uint16_t *cells=(const uint16_t*)data;
+    const uint8_t *data=((const uint8_t *const *)0x4000u)[slot];
+    uint8_t count=data[0];
+    *patterns=data+((uint16_t)data[1u+district]<<4);
+    const uint16_t *cells=(const uint16_t*)(data+9u);
     for (uint8_t i=0;i<count;++i) {
         uint16_t index=*cells++;
-        if (index<224u) index+=pan;
-        else {
+        if (index>=224u) {
             uint8_t terrain=buffer[576u+index]&7u;
             if (terrain!=4u && terrain!=5u) continue;
         }

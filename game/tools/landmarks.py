@@ -1,4 +1,4 @@
-"""Place each native frontage on a single parcel of the district it belongs to."""
+"""Place each native frontage on a roadside parcel in any district."""
 from functools import lru_cache
 from typing import NamedTuple
 
@@ -14,8 +14,8 @@ class Frontage(NamedTuple):
     mailbox: bool = False
 
 
-# The first eight lots establish each district. The second frontage appears
-# across the street on a return visit or a long stretch of open road.
+# The seven shuffle entries follow the sign. A second ranch and house
+# alternate on subsequent draws of the same subject (see route.c).
 FRONTAGES = (
     Frontage("welcome", -1),
     Frontage("school", -1),
@@ -25,15 +25,8 @@ FRONTAGES = (
     Frontage("ranch", 1, mailbox=True),
     Frontage("trailer", -1),
     Frontage("house", 1, mailbox=True),
-    Frontage("tower", 1),
-    Frontage("house", 1, mailbox=True),
-    Frontage("trailer", -1),
     Frontage("ranch", 1),
     Frontage("house", -1, mailbox=True),
-    Frontage("warm_trailer", -1),
-    Frontage("ranch", 1, mailbox=True),
-    Frontage("trailer", -1),
-    Frontage("house", -1, mailbox=True),  # Busy town entrance.
 )
 WELCOME_LENGTH = 120
 PASS_LENGTH = 144

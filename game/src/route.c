@@ -13,6 +13,48 @@ static uint8_t opening;
 static uint8_t tail, street_beats, prior_kind, free_trail;
 static uint8_t hazard_bag[4], hazards_left;
 static uint16_t next_at;
+static uint16_t lot_seed;
+static uint8_t lots[LOT_DESIGNS], lots_left, last_lot, lot_variants;
+
+// Keep scenery independent of the route RNG. Remove one randomly selected
+// design per straight and refill only after all seven have been seen.
+uint8_t route_next_landmark(void) BANKED {
+    if (!lots_left) {
+        for (uint8_t i=0;i<LOT_DESIGNS;++i) lots[i]=i+1u;
+        lots_left=LOT_DESIGNS;
+    }
+    lot_seed ^= lot_seed << 7;
+    lot_seed ^= lot_seed >> 9;
+    lot_seed ^= lot_seed << 8;
+
+    // Keep the two trailer colors apart, including across refills. If both
+    // are still available with three draws left, use the other lot between them.
+    uint8_t trailers=0;
+    if (lots_left==3u) {
+        for (uint8_t i=0;i<3u;++i)
+            if (lots[i]==LOT_TRAILER || lots[i]==LOT_WARM_TRAILER) ++trailers;
+    }
+    uint8_t eligible[LOT_DESIGNS], choices=0;
+    for (uint8_t i=0;i<lots_left;++i) {
+        uint8_t lot=lots[i];
+        uint8_t trailer=lot==LOT_TRAILER || lot==LOT_WARM_TRAILER;
+        if (lot==last_lot || (trailers==2u && !trailer)) continue;
+        if (trailer && (last_lot==LOT_TRAILER || last_lot==LOT_WARM_TRAILER)) continue;
+        eligible[choices++]=i;
+    }
+    uint8_t slot=eligible[((uint16_t)(uint8_t)lot_seed*choices)>>8];
+    uint8_t lot=lots[slot];
+    lots[slot]=lots[--lots_left];
+    last_lot=lot;
+    if (lot==LOT_RANCH) {
+        lot_variants^=1u;
+        if (lot_variants&1u) return LOT_BARE_RANCH;
+    } else if (lot==LOT_HOUSE) {
+        lot_variants^=2u;
+        if (lot_variants&2u) return LOT_LEFT_HOUSE;
+    }
+    return lot;
+}
 
 // Period-65535 Galois LFSR. The run supplies a new starting seed.
 static uint8_t random_byte(void) {
@@ -107,6 +149,9 @@ Event *route_event(uint8_t index) NONBANKED {
 
 void route_reset(uint16_t seed) BANKED {
     route_seed = seed ? seed : 0x92d1u;
+    lot_seed=route_seed;
+    lot_variants=(uint8_t)lot_seed;
+    lots_left=last_lot=0;
     route_head = route_count = tail = 0;
     next_at = OPENING_MIN + (random_byte() & 31u);
     // Start on a road-stripe repeat after the first obstacle has left the LCD.

@@ -252,8 +252,15 @@ def sprites():
             depth=1260//(ahead+17)
             y=54+depth*56//100-max(0,20-depth)*3//4
             size=sum(depth>=n for n in (11,20,37,57))
-            ys=[y+int(v*depth/74) for v in (23,-29,-3)]
-            out.write(f"    {{{max(7,depth*34//74)},{ys[0]},{ys[1]},{ys[2]},{size}}},\n")
+            # Leave the two outside flight paths at their native heights.
+            # Spread the wings apart and bring the middle bat to head level.
+            # At the first three-piece pose (depth 37), leave 16 rows
+            # between left and center. Pull up over the ducking runner
+            # before crossing the pursuing bats on the way out.
+            drop=max(0,depth-53)//7
+            center=min(92,y-min(5,depth//7)+drop)-max(0,depth-76)//3
+            ys=[y+23*depth//74,center,y-3*depth//74]
+            out.write(f"    {{{max(9,depth*40//74)},{ys[0]},{ys[1]},{ys[2]},{size}}},\n")
         out.write("};\n")
     sprite_studies(panels,palettes)
     print(f"{len(graphics)} of 103 available sprite tile pairs")
