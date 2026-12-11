@@ -14,8 +14,9 @@ void copy_from_rom(uint8_t bank, const uint8_t *src, uint8_t *dst, uint16_t len)
     SWITCH_ROM(saved);
 }
 
-// The road and hazards own the pavement. The sky scrolls independently
-// on a left turn, but the shoulder below it always starts at column zero.
+// The descending street on a turn crosses the *back* of a near lot.
+// It must not cut out a row of the facade. Only the actual hazard and
+// sign tiles take precedence. The panorama moves separately from ground.
 uint8_t patch_frontage(uint8_t bank,const uint8_t *data,uint8_t *buffer,uint8_t pan) NONBANKED {
     uint8_t saved=CURRENT_BANK;
     SWITCH_ROM(bank);
@@ -24,7 +25,10 @@ uint8_t patch_frontage(uint8_t bank,const uint8_t *data,uint8_t *buffer,uint8_t 
     for (uint8_t i=0;i<count;++i) {
         uint16_t index=*cells++;
         if (index<224u) index+=pan;
-        else if ((buffer[576u+index]&7u)!=5u) continue;
+        else {
+            uint8_t terrain=buffer[576u+index]&7u;
+            if (terrain!=4u && terrain!=5u) continue;
+        }
         buffer[index]=96u+i;
         buffer[576u+index]=1u;
     }
@@ -46,13 +50,13 @@ void road_dma(uint8_t bank, const uint8_t *source, uint16_t target, uint8_t cont
     SWITCH_ROM(saved);
 }
 
-void copy_sky_strip(const uint8_t *strip, uint8_t offset, uint8_t width, uint8_t *buffer) NONBANKED {
+void copy_sky_strip(const uint8_t *strip, uint8_t offset, uint8_t width, uint8_t *buffer, uint8_t rows) NONBANKED {
     uint8_t saved=CURRENT_BANK;
     uint8_t *ids=buffer;
     uint8_t *attrs=buffer+576;
     SWITCH_ROM(BANK(fh_sky_routes));
     strip+=offset;
-    for(uint8_t y=0;y!=7;++y) {
+    for(uint8_t y=0;y!=rows;++y) {
         memcpy(ids,strip,width);
         memcpy(attrs,strip+280,width);
         strip+=40;
@@ -234,6 +238,12 @@ static void raster_edge(void) {
             set_bkg_palette(3,1,welcome_mix_3);
             set_bkg_palette(7,1,welcome_mix_7);
         }
+    } else if (edge==51u) {
+        // Change the sprite ink after the lightning, but keep all 40 sky
+        // lines on the same scroll offset. An early SCX reset duplicated
+        // the bottom four roof lines 96 pixels away on left approaches.
+        LYC_REG=55u;
+        set_sprite_palette(4,1,road_ink==INK_TURN ? turn_obj : active_road_paint->obj);
     } else if (edge==98u) {
         // The last OBJ accent is on line 92. The BG posts continue lower.
         welcome_object_colors(0);
@@ -248,9 +258,6 @@ static void raster_edge(void) {
     } else {
         SCX_REG=0;
         LYC_REG=welcome_display ? 98u : 15u;
-        if (road_ink) {
-            set_sprite_palette(4,1,road_ink==INK_TURN ? turn_obj : active_road_paint->obj);
-        }
     }
 }
 

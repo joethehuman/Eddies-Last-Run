@@ -437,18 +437,27 @@ static uint8_t roadside_lot(uint8_t *age) {
         *age=(uint8_t)(distance-landmark_start);
         return active_lot;
     }
-    if (lot_clock<300u) return NO_LANDMARK;
+    if (lot_clock<290u) return NO_LANDMARK;
     uint16_t room=255u;
     for (uint8_t i=0; i<route_count; ++i) {
         const Event *ev=route_event(i);
-        if (ev->kind!=TURN || (ev->flags&EVENT_DONE)) continue;
+        // A hanging vine sweeps out across both shoulders. Let it
+        // clear, or finish the pass before it reaches the near verge.
+        uint8_t bend=ev->kind==TURN;
+        if (!bend && ev->kind!=ROOT) continue;
         int16_t ahead=ahead_of(ev);
-        if (ahead<=64) return NO_LANDMARK;
-        // Leave the final part of the bend clear, including a possible pace step.
-        room=((uint32_t)(ahead-64)<<8)/(pace+PACE_STEP);
-        break;
+        if (bend && (ev->flags&EVENT_DONE)) continue;
+        if (!bend && ahead < -5) continue;
+        // The sign and vines reach the outside columns only at the end
+        // of their approach. Leave space for the hazard preview and DMA.
+        if (ahead<=12) return NO_LANDMARK;
+        uint16_t ticks=((uint32_t)(ahead-12)<<8)/(pace+PACE_STEP);
+        if (ticks<room) room=ticks;
+        if (bend) break;
     }
-    if (room<90u || (lot_clock<346u && room>LANDMARK_DURATION+4u)) return NO_LANDMARK;
+    // Aim for 5.8 seconds, with up to a second of leeway on short blocks.
+    if (room<86u || (lot_clock<300u && room>100u) ||
+        (lot_clock<346u && room>LANDMARK_DURATION+4u)) return NO_LANDMARK;
     uint8_t mask=1u<<district;
     uint8_t lot=district+((alternate_lots & mask) ? 8u : 0u);
     alternate_lots^=mask;

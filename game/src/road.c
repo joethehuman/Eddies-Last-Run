@@ -28,6 +28,7 @@ extern const uint8_t rift_near_edges[];
 #define ROAD_MAP_SIZE 352u
 #define SKY_MAP_SIZE (MAP_SIZE-ROAD_MAP_SIZE)
 #define MAP_PAIR (2u*MAP_SIZE)
+#define LOT_END (12u*32u)  // Frontages end before scanline 96.
 #if FRONTAGE_TICKS != LANDMARK_DURATION
 #error "Frontage schedule must match the baked travel distance"
 #endif
@@ -209,11 +210,12 @@ static void stream(uint8_t vblank) {
             VBK_REG = stage-2u;
             target = page ? 0x9800u : 0x9c00u;
             size = MAP_SIZE;
-            // The HUD and panorama use WRAM. All 11 ground rows are already
-            // in DMA order in ROM, including their mirrored tile attributes.
-            if (offset<SKY_MAP_SIZE) {
+            // Read the HUD, sky and any patched rows from WRAM. Stream
+            // the remaining ground rows straight from their ROM bank.
+            uint16_t boundary=lot_count ? LOT_END : SKY_MAP_SIZE;
+            if (offset<boundary) {
                 src = (stage==2u ? buffer : buffer+MAP_SIZE)+offset;
-                blocks = (SKY_MAP_SIZE-offset)>>4;
+                blocks = (boundary-offset)>>4;
             } else {
                 src = (stage==2u ? ground_ids : ground_attrs)+(offset-SKY_MAP_SIZE);
                 blocks = (size-offset)>>4;
@@ -317,10 +319,13 @@ static void maps(const RoadFrame *f, uint8_t page_bank) {
             width=32u;
         }
         if (scene!=cached_scene || origin!=cached_origin || width!=cached_width) {
-            copy_sky_strip(strip,origin,width,buffer);
+            copy_sky_strip(strip,origin,width,buffer,7u);
             cached_scene=scene;
             cached_origin=origin;
             cached_width=width;
+        } else if (lot_count) {
+            // Only the bottom two sky rows can carry the previous roof.
+            copy_sky_strip(strip+5u*40u,origin,width,buffer+5u*32u,2u);
         }
         ground_ids=ground;
         ground_attrs=ground+(page_bank ? 2u : 1u)*ROAD_MAP_SIZE;
@@ -486,12 +491,9 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
             const uint8_t *data=(const uint8_t*)(0x4000u+pose%FRONTAGE_POSES*FRONTAGE_BYTES);
             lot_patterns=data+FRONTAGE_HEADER;
             lot_tone=1u+warm_lots[landmark];
-            // Patch the hidden map only. The next scene needs pristine sky.
-            cached_scene=255u;
-            copy_from_rom(f->bank,ground_ids,buffer+SKY_MAP_SIZE,ROAD_MAP_SIZE);
-            copy_from_rom(f->bank,ground_attrs,buffer+MAP_SIZE+SKY_MAP_SIZE,ROAD_MAP_SIZE);
-            ground_ids=buffer+SKY_MAP_SIZE;
-            ground_attrs=buffer+MAP_SIZE+SKY_MAP_SIZE;
+            // The shared patterns and the hidden map commit together.
+            copy_from_rom(f->bank,ground_ids,buffer+SKY_MAP_SIZE,LOT_END-SKY_MAP_SIZE);
+            copy_from_rom(f->bank,ground_attrs,buffer+MAP_SIZE+SKY_MAP_SIZE,LOT_END-SKY_MAP_SIZE);
             lot_count=patch_frontage(lot_bank,data,buffer,next_origin==64u ? 12u : 0u);
         }
         prepare_ink(page^1u);

@@ -17,15 +17,17 @@ def patch(kind, age, sky):
     offsets = []
     patterns = bytearray()
     # Bank 0, tiles 96..127. Below the skyline the first two tones
-    # are the earth bank. The game masks out pavement and hazards.
+    # are the earth bank. The game gives hazards and turn cues priority.
     left,top,right,bottom = layer.getbbox() or (0,0,0,0)
+    if bottom and (top<40 or bottom>96):
+        raise ValueError(f"Lot {kind} at {age} leaves the scenery strip")
     for y in range(top//8*8, bottom, 8):
         for x in range(left//8*8, right, 8):
             box = x,y,x+8,y+8
             chip = layer.crop(box)
             if not chip.getbbox():
                 continue
-            base = sky.crop(box).point(lambda c: min(1,c%4)) if y < 56 else Image.new("P",(8,8),1)
+            base = sky.crop(box) if y < 56 else Image.new("P",(8,8),1)
             base.paste(chip, (0,0), chip.point([0]+[255]*255, "L"))
             patterns.extend(tile(base,0,0))
             offsets.append(y//8*32+x//8)

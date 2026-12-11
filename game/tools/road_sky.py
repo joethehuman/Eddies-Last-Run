@@ -97,7 +97,10 @@ def road_vistas(sky):
         for y in range(56):
             for x in range(160):
                 group=1 if y>=40 else 0
-                out.putpixel((x,y),group*4+out.getpixel((x,y)))
+                # The treeline owns the two shared dark tones. Highlights
+                # in the same palette belong exclusively to approaching lots.
+                value = out.getpixel((x,y))
+                out.putpixel((x,y),4+min(1,value) if group else value)
         vistas.append(out)
     return vistas
 
@@ -138,10 +141,11 @@ def build_sky_assets(sky, tile, mirrored_tiles, pack_rows, bank_file):
         ident=len(resident);resident.append(t)
         for pattern,flip in mirrored_tiles(t):refs[pattern]=(ident,flip)
     exact={t:int.from_bytes(t,'big') for t in refs}
+    shadow = [t for t in exact if not any(t[1::2])]
     for t in samples:
         if t in refs:continue
         bits=int.from_bytes(t,'big')
-        best=min(exact,key=lambda old:(bits^exact[old]).bit_count())
+        best=min(exact if any(t[1::2]) else shadow,key=lambda old:(bits^exact[old]).bit_count())
         refs[t]=refs[best]
     bank_file('fh_panorama',b''.join(resident+[bytes(16)]*(168-len(resident))))
     cells=[]
@@ -155,6 +159,8 @@ def build_sky_assets(sky, tile, mirrored_tiles, pack_rows, bank_file):
                 pal=v.getpixel((x,y))//4
                 cell.append(((128+144+(n if n<56 else n-56))%256,flags+pal+(8 if n>=56 else 0)))
                 raw=next(pattern for pattern,flip in mirrored_tiles(resident[n]) if flip==flags)
+                if pal==1 and any(raw[1::2]):
+                    raise ValueError("Skyline overlaps frontage highlights")
                 for yy in range(8):
                     lo,hi=raw[2*yy:2*yy+2]
                     for xx in range(8):
