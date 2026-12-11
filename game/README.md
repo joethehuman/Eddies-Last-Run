@@ -72,9 +72,11 @@ python3 -B game/tools/build_road.py
 python3 -B game/tools/build_panels.py
 ```
 
-Edit **art/rooftop/title.png** and **title-strum.png** for the two guitar poses. Keep their 160×144 canvas and title palette. Repack both maps together, then check the running title against both illustrations with the Python environment that has PyBoy and Pillow.
+Edit **art/rooftop/title.aseprite** at 160×144. The rooftop illustration occupies rows 32–119. The picking arm has a rest and a downstroke cel. The guitar, performer, trailer, sky, and lettering have separate layers. Each 8×8 tile must fit one quartet from the title entry in **art/rooftop/panel-palettes.json**. Export both frames, repack them together, and check them against the running cartridge with PyBoy and Pillow.
 
 ```sh
+aseprite -b game/art/rooftop/title.aseprite --frame-range 0,0 --save-as game/art/rooftop/title.png
+aseprite -b game/art/rooftop/title.aseprite --frame-range 1,1 --save-as game/art/rooftop/title-strum.png
 python3 -B game/tools/build_panels.py
 python3 "$STUDIO" build game build/title-review.gbc
 python3 game/tools/check_title.py build/title-review.gbc
@@ -84,7 +86,7 @@ For small-sprite edits in Aseprite, keep the sheet indexed with color zero trans
 
 ## Credits
 
-Unofficial Stranger Things fan game. Eddie Munson, the Upside Down, the demobats, and the Hawkins settings are from the series. The rooftop performance and illustrated panels come from the local Night Chase review. The runner, both bat families, cassettes, shadows and lightning were redrawn for the accepted three-lane road.
+Unofficial Stranger Things fan game. Eddie Munson, the Upside Down, the demobats, and the Hawkins settings are from the series. The rooftop title was redrawn from the approved guitar pose study. The illustrated menu panels come from the local Night Chase review. The runner, both bat families, cassettes, shadows and lightning were redrawn for the accepted three-lane road.
 
 The GBDK runtime notice is in **credits/GBDK-runtime.txt**.
 
