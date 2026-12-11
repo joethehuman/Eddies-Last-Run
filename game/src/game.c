@@ -33,8 +33,8 @@ static uint8_t jump, slide, jump_buffer, slide_buffer, hit, streak, death_timer,
 static uint8_t district, turning, armed, new_record, tape_flash;
 static int8_t lane, offset, turn_direction, turn_origin;
 static uint8_t hud_delay, pace_flash, turn_length, hud_alert;
-static uint16_t landmark_start, next_landmark;
-static uint8_t active_lot, alternate_lots, street_entry, welcome_pending;
+static uint16_t landmark_start, lot_clock, lot_step;
+static uint8_t active_lot, alternate_lots, welcome_pending;
 static uint8_t rift_pending;
 static uint16_t footfall_time;
 static int8_t rift_contact;
@@ -97,12 +97,11 @@ static void begin_run(void) {
     offset=lane=chase=turning=armed=tape_flash=0;
     district=(uint8_t)(run_seed>>9)&7u;
     pace_flash=0;
-    next_landmark=route_welcome_at;
+    lot_clock=0;
     welcome_pending=1;
     rift_pending=0;
     alternate_lots=0;
     active_lot=NO_LANDMARK;
-    street_entry=0;
     next_speed=PACE_INTERVAL;
     pace=PACE_START;
     turn_direction=-1;
@@ -283,7 +282,6 @@ static void steer(uint8_t pressed) {
             turning=0;
             district=(district+8+turn_direction)&7u;
             active_lot=NO_LANDMARK;
-            street_entry=1;
             road_phase=road_turn_exit_phase()+arc-turn_length;
             offset=lane=0;
             return;
@@ -334,6 +332,7 @@ static void tick(uint8_t pressed) {
         return;
     }
 
+    if (lot_clock<600u) ++lot_clock;
     if (hit && --hit==10u) sound_fx(SFX_BATS);
     if (chase && --chase == 0) sound_fx(SFX_LANE);
     if (tape_flash) --tape_flash;
@@ -393,10 +392,10 @@ static void draw_wave(int16_t ahead) {
     }
 }
 
-// Reserve room to see a whole frontage before a ground hazard or turn
-// takes over the background. Bats and tapes can pass a normal building.
-static int16_t frontage_room(uint8_t lot) {
-    int16_t room=(lot==WELCOME_LOT ? WELCOME_TRAVEL : LANDMARK_DURATION)+8;
+// The four-color enamel still needs its own map. Only repeat it in
+// district zero when a complete stripe-aligned pass fits between events.
+static uint8_t welcome_fits(void) {
+    if (road_phase>5u) return 0;
     for (uint8_t i=0; i<route_count; ++i) {
         const Event *event=route_event(i);
         int16_t ahead=ahead_of(event);
@@ -406,73 +405,61 @@ static int16_t frontage_room(uint8_t lot) {
         if (event->kind==TURN) {
             if (event->flags & EVENT_DONE) continue;
             lead=TURN_LEAD;
-        } else if (event->kind==SWOOP) {
-            if (lot!=WELCOME_LOT) continue;
-            lead=180;
-        } else {
-            lead=156+2*((pace>>8)+1u);
-        }
-        int16_t gap=ahead-lead-4;
-        if (gap<room) room=gap;
+        } else if (event->kind==SWOOP) lead=180;
+        else lead=156+2*((pace>>8)+1u);
+        if (ahead-lead-4<(int16_t)WELCOME_TRAVEL) return 0;
     }
-    return room;
+    return 1;
 }
 
-static uint8_t entry_age(uint8_t lot) {
-    int16_t room=frontage_room(lot);
-    uint8_t duration=lot==WELCOME_LOT ? WELCOME_TRAVEL : LANDMARK_DURATION;
-    uint8_t start=road_phase;
-    if (street_entry && room<(int16_t)(duration-start)) start+=36u;
-    if (room<(int16_t)(duration-start)) return NO_LANDMARK;
-    return start;
-}
-
+// A complete approach takes 144 running ticks. Begin a little earlier
+// before a junction, or wait for the next straight when already banking.
+// The generator queues 570 units ahead, beyond the longest pass at top pace.
 static uint8_t roadside_lot(uint8_t *age) {
     if (turning) return NO_LANDMARK;
     if (active_lot!=NO_LANDMARK) {
-        uint16_t elapsed=distance-landmark_start;
+        uint16_t elapsed=active_lot==WELCOME_LOT ? distance-landmark_start :
+                         (lot_clock*lot_step)>>8;
         if (elapsed<(active_lot==WELCOME_LOT ? WELCOME_TRAVEL : LANDMARK_DURATION)) {
             *age=(uint8_t)elapsed;
             return active_lot;
         }
         active_lot=NO_LANDMARK;
     }
-    if (death_timer || (int16_t)(distance-next_landmark)<0) {
-        street_entry=0;
-        return NO_LANDMARK;
-    }
+    if (death_timer) return NO_LANDMARK;
     if (welcome_pending) {
+        if (distance<route_welcome_at) return NO_LANDMARK;
         welcome_pending=0;
         active_lot=WELCOME_LOT;
         landmark_start=route_welcome_at;
         alternate_lots|=1u;
-        next_landmark=landmark_start+WELCOME_TRAVEL+180u;
+        lot_clock=0;
         *age=(uint8_t)(distance-landmark_start);
         return active_lot;
     }
-    // Mid-block parcels enter on the road-stripe repeat. On opening a
-    // street the camera can already see part of a building around the bend.
-    if (!street_entry && road_phase>5u) return NO_LANDMARK;
+    if (lot_clock<300u) return NO_LANDMARK;
+    uint16_t room=255u;
+    for (uint8_t i=0; i<route_count; ++i) {
+        const Event *ev=route_event(i);
+        if (ev->kind!=TURN || (ev->flags&EVENT_DONE)) continue;
+        int16_t ahead=ahead_of(ev);
+        if (ahead<=64) return NO_LANDMARK;
+        // Leave the final part of the bend clear, including a possible pace step.
+        room=((uint32_t)(ahead-64)<<8)/(pace+PACE_STEP);
+        break;
+    }
+    if (room<90u || (lot_clock<346u && room>LANDMARK_DURATION+4u)) return NO_LANDMARK;
     uint8_t mask=1u<<district;
     uint8_t lot=district+((alternate_lots & mask) ? 8u : 0u);
-    uint8_t start=entry_age(lot);
-    if (lot==WELCOME_LOT && start==NO_LANDMARK) {
-        // The water tower can share this approach with a bat formation.
-        lot=8u;
-        start=entry_age(lot);
+    alternate_lots^=mask;
+    if (lot==WELCOME_LOT) {
+        if (welcome_fits()) landmark_start=distance-road_phase;
+        else lot=16u;  // An occupied street gets a bungalow opposite the tower.
     }
-    street_entry=0;
-    if (start==NO_LANDMARK) {
-        next_landmark=distance+8u;
-        return NO_LANDMARK;
-    }
+    lot_step=room<LANDMARK_DURATION ? (LANDMARK_DURATION*256u+room-1u)/room : 256u;
+    lot_clock=0;
+    *age=lot==WELCOME_LOT ? road_phase : 0u;
     active_lot=lot;
-    landmark_start=distance-start;
-    if (lot<8u) alternate_lots|=mask;
-    else alternate_lots&=~mask;
-    // The scenery has its own spacing and never draws from the hazard RNG.
-    next_landmark=distance+252u+36u*((district+(run_seed>>5)+(distance>>6))&3u);
-    *age=start;
     return lot;
 }
 

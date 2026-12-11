@@ -4,7 +4,7 @@
 #include "route.h"
 
 #define WELCOME_LOT 0u
-#define LANDMARK_DURATION 84u
+#define LANDMARK_DURATION 144u
 #define NO_LANDMARK 255u
 #define TURN_LEAD 220
 

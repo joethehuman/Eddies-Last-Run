@@ -14,6 +14,24 @@ void copy_from_rom(uint8_t bank, const uint8_t *src, uint8_t *dst, uint16_t len)
     SWITCH_ROM(saved);
 }
 
+// The road and hazards own the pavement. The sky scrolls independently
+// on a left turn, but the shoulder below it always starts at column zero.
+uint8_t patch_frontage(uint8_t bank,const uint8_t *data,uint8_t *buffer,uint8_t pan) NONBANKED {
+    uint8_t saved=CURRENT_BANK;
+    SWITCH_ROM(bank);
+    uint8_t count=*data++;
+    const uint16_t *cells=(const uint16_t*)data;
+    for (uint8_t i=0;i<count;++i) {
+        uint16_t index=*cells++;
+        if (index<224u) index+=pan;
+        else if ((buffer[576u+index]&7u)!=5u) continue;
+        buffer[index]=96u+i;
+        buffer[576u+index]=1u;
+    }
+    SWITCH_ROM(saved);
+    return count;
+}
+
 // All transfers finish before restoring the ROM bank.
 // All frame records and the two WRAM maps are 16-byte aligned.
 void road_dma(uint8_t bank, const uint8_t *source, uint16_t target, uint8_t control) NONBANKED {
@@ -128,7 +146,7 @@ void road_start_pan(int8_t direction, uint16_t pace, uint8_t length) {
 }
 
 const RoadPaint *active_road_paint;
-volatile uint8_t road_ink, welcome_display, frontage_display, notice_alert;
+volatile uint8_t road_ink, welcome_display, notice_alert;
 static palette_color_t chase_colors[4], shadow_colors[4];
 
 void road_save_actor_colors(const palette_color_t *colors) NONBANKED {
@@ -188,7 +206,7 @@ static void hud_vblank(void) {
         LCDC_REG |= LCDCF_BG8000;
         SCX_REG=0;
         LYC_REG=15;
-        if (road_ink || frontage_display) restore_hud_inks();
+        if (road_ink) restore_hud_inks();
     }
 }
 
@@ -212,9 +230,6 @@ static void raster_edge(void) {
         if (road_ink==INK_HAZARD) {
             set_bkg_palette(2,2,active_road_paint->bg);
             set_bkg_palette(6,2,active_road_paint->bg+8);
-        } else if (frontage_display) {
-            set_bkg_palette(3,1,lot_shade);
-            set_bkg_palette(7,1,lot_silver);
         } else if (welcome_display) {
             set_bkg_palette(3,1,welcome_mix_3);
             set_bkg_palette(7,1,welcome_mix_7);
@@ -250,7 +265,7 @@ void road_raster_pause(void) {
 void road_raster_resume(void) {
     SCX_REG=0;
     LYC_REG=15;
-    if (road_ink || welcome_display || frontage_display) restore_hud_inks();
+    if (road_ink || welcome_display) restore_hud_inks();
     if (welcome_display) welcome_object_colors(1);
     raster_active=1;
     IF_REG &= ~LCD_IFLAG;
@@ -262,7 +277,7 @@ void road_pan_unfreeze(void) { pan_frozen=0; }
 void road_raster_off(void) {
     pan_frozen=0;
     raster_active=0;
-    road_ink=frontage_display=0;
+    road_ink=0;
     if (welcome_display) road_welcome_palette(0);
     ENABLE_OAM_DMA;
     IE_REG &= ~LCD_IFLAG;

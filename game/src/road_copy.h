@@ -10,7 +10,7 @@ typedef struct {
     uint8_t count, positions[46];
 } RoadPaint;
 extern const RoadPaint *active_road_paint;
-extern volatile uint8_t road_ink, welcome_display, frontage_display, notice_alert;
+extern volatile uint8_t road_ink, welcome_display, notice_alert;
 void road_save_actor_colors(const palette_color_t *colors) NONBANKED;
 void road_welcome_palette(uint8_t active) NONBANKED;
 extern uint8_t roadside_slot, runner_slots;
@@ -27,6 +27,7 @@ void copy_from_rom(uint8_t bank, const uint8_t *src, uint8_t *dst, uint16_t len)
 void road_dma(uint8_t bank, const uint8_t *source, uint16_t target, uint8_t control) NONBANKED;
 void copy_sky_strip(const uint8_t *strip, uint8_t offset, uint8_t width, uint8_t *buffer) NONBANKED;
 
+uint8_t patch_frontage(uint8_t bank,const uint8_t *data,uint8_t *buffer,uint8_t pan) NONBANKED;
 void restore_sky_behind_lot(const uint8_t *strip, uint8_t offset, uint8_t *buffer) NONBANKED;
 
 #endif

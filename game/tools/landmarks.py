@@ -34,10 +34,11 @@ FRONTAGES = (
     Frontage("warm_trailer", -1, 2.19, 3.35),
     Frontage("ranch", 1, 2.46, 3.44, mailbox=True),
     Frontage("trailer", -1, 2.07, 3.12),
+    Frontage("house", -1, 2.25, 3.22, mailbox=True),  # Busy town entrance.
 )
 WELCOME_LENGTH = 120
-PASS_LENGTH = 84
-PASS_STEP = 3
+PASS_LENGTH = 144
+WELCOME_STEP = 3
 
 # Rectangles are exclusive at right and bottom. Paper and lettering use the
 # four indices following transparency in each editable master.
@@ -63,7 +64,7 @@ def frontage(name, side):
         # coat of paint. Always position whole native glyphs inside the enamel.
         bounds=(7,13,67,31)
         approach_bounds=(3,7,34,16)
-        plate=(bounds,(near.crop(bounds),far.crop(approach_bounds)),ramp+3,name)
+        plate=(bounds,(near.crop(bounds),source("type/Town lettering").point(transform)),ramp+3,name)
         near.paste(ramp+1,bounds)
         far.paste(ramp+1,approach_bounds)
     elif name in PLATES:
@@ -90,8 +91,24 @@ def small_type(name):
         return mask.crop(mask.getbbox())
     if name == "welcome":
         middle=atlas.crop((0,30,38,42)).point([25,24,25,26,27]+[0]*251)
-        return word(4),middle
+        return middle,
     return (word({"tower":0,"school":2,"lab":3}[name]),)
+
+
+# Seven native thumbnails on a 20x18 grid. Group the windows at this
+# scale so that losing one sample cannot black out an entire facade.
+HORIZON_CELS = ("tower","school","lab","house","trailer","ranch","warm_trailer")
+
+
+@lru_cache(None)
+def silhouette(name, side):
+    i = HORIZON_CELS.index(name)
+    cel = source("approach/Horizon").crop((20*i,0,20*i+20,18))
+    cel = cel.crop(cel.getbbox())
+    if side>0:
+        cel = cel.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    ramp = LOTS[name][3]
+    return cel.point([0]+list(range(ramp,ramp+4))+[0]*251)
 
 
 def lettered_pose(near, far, plate, size):
@@ -106,15 +123,14 @@ def lettered_pose(near, far, plate, size):
     w,h = max(1, round((r-l)*sx)), max(1, round((b-t)*sy))
     if name=="welcome":
         full,approach=mask
-        brush,middle=small_type(name)
+        middle,=small_type(name)
         for letters in (full,middle,approach):
             scale=min(w//letters.width,h//letters.height)
             if scale:
                 glyphs=letters.resize((letters.width*scale,letters.height*scale),Image.Resampling.NEAREST)
                 break
         else:
-            glyphs=Image.new("P",brush.size,25)
-            glyphs.paste(ink,(0,0,*brush.size),brush)
+            raise ValueError("The first pose must fit the complete town lettering")
         x=round((l+r)*sx/2-glyphs.width/2)
         y=round((t+b)*sy/2-glyphs.height/2)
         pose.paste(glyphs,(x,y))
@@ -167,29 +183,45 @@ def draw_landmark(image, kind, progress):
     lot = FRONTAGES[kind]
     side = lot.side
     setback = lot.setback
-    # The inboard wall crosses the screen edge at distance 78. The six
-    # remaining units are clear shoulder for the handoff to the next road pose.
-    duration=WELCOME_LENGTH if lot.subject=="welcome" else PASS_LENGTH
-    distance = setback*FOCAL/80 + (duration-6-progress)*WORLD_PER_DISTANCE
+    # Spend the first third at silhouette sizes. Ease into the original
+    # near projection, with a continuous foot and inboard wall throughout.
+    if kind == 0:
+        # Start with the complete 37x25 approach cel. The old 15x5
+        # fallback contained just the graffiti, without the town lettering.
+        remaining = 114-progress-52*max(0,1-progress/78)**1.25
+    else:
+        t = max(0, (PASS_LENGTH-4-progress)/(PASS_LENGTH-4))
+        remaining = 75*t + 190*t**5
+    distance = setback*FOCAL/80 + remaining*WORLD_PER_DISTANCE
     inner = round(80+side*setback*FOCAL/distance)
-    if progress == 0 or not 0 < inner < 160:
+    if not 0 < inner < 160:
         return []
     near,far,plate = frontage(lot.subject,side)
     scale = lot.scale/distance
     size = max(1,round(near.width*scale)), max(1,round(near.height*scale))
-    pose,bounds = lettered_pose(near,far,plate,size)
+    if kind and size[0]<=far.width*2//3:
+        pose = silhouette(lot.subject,side).resize(size,Image.Resampling.NEAREST)
+        bounds = None
+    else:
+        pose,bounds = lettered_pose(near,far,plate,size)
+    if lot.subject == "tower":
+        # Preserve the thin steel legs against the shoulder. The lower
+        # half of the source shares its shadow ink with the soil.
+        legs = pose.crop((0,size[1]*3//5,*size))
+        legs = legs.point([10 if i==9 else i for i in range(256)])
+        pose.paste(legs,(0,size[1]*3//5))
     x = inner if side>0 else inner-size[0]
     foot = round(HORIZON+HEIGHT*FOCAL/distance)
     # The far roof first appears over the low earth bank. Its base settles
     # onto the projected shoulder before the facade reaches reading distance.
     top,base = pose.getbbox()[1::2]
-    hidden = round((base-top)*max(0,12-progress)/12)
+    hidden = 0 if kind == 0 else round((base-top)*max(0,10-progress)/10)
     y = foot-base+1+hidden
     if hidden:
         pose = pose.crop((0,0,size[0],base-hidden))
     image.paste(pose,(x,y),pose.point([0]+[255]*255,mode="L"))
     if lot.mailbox:
-        draw_mailbox(image,side,progress)
+        draw_mailbox(image,side,78-remaining)
     if not bounds:
         return []
     l,t,r,b = bounds

@@ -249,178 +249,6 @@ BANKREF_EXTERN(forest_road_120)
 extern const uint8_t forest_road_120[];
 BANKREF_EXTERN(forest_road_121)
 extern const uint8_t forest_road_121[];
-BANKREF_EXTERN(forest_road_122)
-extern const uint8_t forest_road_122[];
-BANKREF_EXTERN(forest_road_123)
-extern const uint8_t forest_road_123[];
-BANKREF_EXTERN(forest_road_124)
-extern const uint8_t forest_road_124[];
-BANKREF_EXTERN(forest_road_125)
-extern const uint8_t forest_road_125[];
-BANKREF_EXTERN(forest_road_126)
-extern const uint8_t forest_road_126[];
-BANKREF_EXTERN(forest_road_127)
-extern const uint8_t forest_road_127[];
-BANKREF_EXTERN(forest_road_128)
-extern const uint8_t forest_road_128[];
-BANKREF_EXTERN(forest_road_129)
-extern const uint8_t forest_road_129[];
-BANKREF_EXTERN(forest_road_130)
-extern const uint8_t forest_road_130[];
-BANKREF_EXTERN(forest_road_131)
-extern const uint8_t forest_road_131[];
-BANKREF_EXTERN(forest_road_132)
-extern const uint8_t forest_road_132[];
-BANKREF_EXTERN(forest_road_133)
-extern const uint8_t forest_road_133[];
-BANKREF_EXTERN(forest_road_134)
-extern const uint8_t forest_road_134[];
-BANKREF_EXTERN(forest_road_135)
-extern const uint8_t forest_road_135[];
-BANKREF_EXTERN(forest_road_136)
-extern const uint8_t forest_road_136[];
-BANKREF_EXTERN(forest_road_137)
-extern const uint8_t forest_road_137[];
-BANKREF_EXTERN(forest_road_138)
-extern const uint8_t forest_road_138[];
-BANKREF_EXTERN(forest_road_139)
-extern const uint8_t forest_road_139[];
-BANKREF_EXTERN(forest_road_140)
-extern const uint8_t forest_road_140[];
-BANKREF_EXTERN(forest_road_141)
-extern const uint8_t forest_road_141[];
-BANKREF_EXTERN(forest_road_142)
-extern const uint8_t forest_road_142[];
-BANKREF_EXTERN(forest_road_143)
-extern const uint8_t forest_road_143[];
-BANKREF_EXTERN(forest_road_144)
-extern const uint8_t forest_road_144[];
-BANKREF_EXTERN(forest_road_145)
-extern const uint8_t forest_road_145[];
-BANKREF_EXTERN(forest_road_146)
-extern const uint8_t forest_road_146[];
-BANKREF_EXTERN(forest_road_147)
-extern const uint8_t forest_road_147[];
-BANKREF_EXTERN(forest_road_148)
-extern const uint8_t forest_road_148[];
-BANKREF_EXTERN(forest_road_149)
-extern const uint8_t forest_road_149[];
-BANKREF_EXTERN(forest_road_150)
-extern const uint8_t forest_road_150[];
-BANKREF_EXTERN(forest_road_151)
-extern const uint8_t forest_road_151[];
-BANKREF_EXTERN(forest_road_152)
-extern const uint8_t forest_road_152[];
-BANKREF_EXTERN(forest_road_153)
-extern const uint8_t forest_road_153[];
-BANKREF_EXTERN(forest_road_154)
-extern const uint8_t forest_road_154[];
-BANKREF_EXTERN(forest_road_155)
-extern const uint8_t forest_road_155[];
-BANKREF_EXTERN(forest_road_156)
-extern const uint8_t forest_road_156[];
-BANKREF_EXTERN(forest_road_157)
-extern const uint8_t forest_road_157[];
-BANKREF_EXTERN(forest_road_158)
-extern const uint8_t forest_road_158[];
-BANKREF_EXTERN(forest_road_159)
-extern const uint8_t forest_road_159[];
-BANKREF_EXTERN(forest_road_160)
-extern const uint8_t forest_road_160[];
-BANKREF_EXTERN(forest_road_161)
-extern const uint8_t forest_road_161[];
-BANKREF_EXTERN(forest_road_162)
-extern const uint8_t forest_road_162[];
-BANKREF_EXTERN(forest_road_163)
-extern const uint8_t forest_road_163[];
-BANKREF_EXTERN(forest_road_164)
-extern const uint8_t forest_road_164[];
-BANKREF_EXTERN(forest_road_165)
-extern const uint8_t forest_road_165[];
-BANKREF_EXTERN(forest_road_166)
-extern const uint8_t forest_road_166[];
-BANKREF_EXTERN(forest_road_167)
-extern const uint8_t forest_road_167[];
-BANKREF_EXTERN(forest_road_168)
-extern const uint8_t forest_road_168[];
-BANKREF_EXTERN(forest_road_169)
-extern const uint8_t forest_road_169[];
-BANKREF_EXTERN(forest_road_170)
-extern const uint8_t forest_road_170[];
-BANKREF_EXTERN(forest_road_171)
-extern const uint8_t forest_road_171[];
-BANKREF_EXTERN(forest_road_172)
-extern const uint8_t forest_road_172[];
-BANKREF_EXTERN(forest_road_173)
-extern const uint8_t forest_road_173[];
-BANKREF_EXTERN(forest_road_174)
-extern const uint8_t forest_road_174[];
-BANKREF_EXTERN(forest_road_175)
-extern const uint8_t forest_road_175[];
-BANKREF_EXTERN(forest_road_176)
-extern const uint8_t forest_road_176[];
-BANKREF_EXTERN(forest_road_177)
-extern const uint8_t forest_road_177[];
-BANKREF_EXTERN(forest_road_178)
-extern const uint8_t forest_road_178[];
-BANKREF_EXTERN(forest_road_179)
-extern const uint8_t forest_road_179[];
-BANKREF_EXTERN(forest_road_180)
-extern const uint8_t forest_road_180[];
-BANKREF_EXTERN(forest_road_181)
-extern const uint8_t forest_road_181[];
-BANKREF_EXTERN(forest_road_182)
-extern const uint8_t forest_road_182[];
-BANKREF_EXTERN(forest_road_183)
-extern const uint8_t forest_road_183[];
-BANKREF_EXTERN(forest_road_184)
-extern const uint8_t forest_road_184[];
-BANKREF_EXTERN(forest_road_185)
-extern const uint8_t forest_road_185[];
-BANKREF_EXTERN(forest_road_186)
-extern const uint8_t forest_road_186[];
-BANKREF_EXTERN(forest_road_187)
-extern const uint8_t forest_road_187[];
-BANKREF_EXTERN(forest_road_188)
-extern const uint8_t forest_road_188[];
-BANKREF_EXTERN(forest_road_189)
-extern const uint8_t forest_road_189[];
-BANKREF_EXTERN(forest_road_190)
-extern const uint8_t forest_road_190[];
-BANKREF_EXTERN(forest_road_191)
-extern const uint8_t forest_road_191[];
-BANKREF_EXTERN(forest_road_192)
-extern const uint8_t forest_road_192[];
-BANKREF_EXTERN(forest_road_193)
-extern const uint8_t forest_road_193[];
-BANKREF_EXTERN(forest_road_194)
-extern const uint8_t forest_road_194[];
-BANKREF_EXTERN(forest_road_195)
-extern const uint8_t forest_road_195[];
-BANKREF_EXTERN(forest_road_196)
-extern const uint8_t forest_road_196[];
-BANKREF_EXTERN(forest_road_197)
-extern const uint8_t forest_road_197[];
-BANKREF_EXTERN(forest_road_198)
-extern const uint8_t forest_road_198[];
-BANKREF_EXTERN(forest_road_199)
-extern const uint8_t forest_road_199[];
-BANKREF_EXTERN(forest_road_200)
-extern const uint8_t forest_road_200[];
-BANKREF_EXTERN(forest_road_201)
-extern const uint8_t forest_road_201[];
-BANKREF_EXTERN(forest_road_202)
-extern const uint8_t forest_road_202[];
-BANKREF_EXTERN(forest_road_203)
-extern const uint8_t forest_road_203[];
-BANKREF_EXTERN(forest_road_204)
-extern const uint8_t forest_road_204[];
-BANKREF_EXTERN(forest_road_205)
-extern const uint8_t forest_road_205[];
-BANKREF_EXTERN(forest_road_206)
-extern const uint8_t forest_road_206[];
-BANKREF_EXTERN(forest_road_207)
-extern const uint8_t forest_road_207[];
 #define ROAD_STRAIGHT 0u
 #define ROAD_APPROACH 36u
 #define ROAD_TURN 125u
@@ -437,8 +265,7 @@ extern const uint8_t forest_road_207[];
 #define TURN_EXIT_PHASE 12u
 #define APPROACH_LAST 88u
 #define APPROACH_LENGTH 220u
-#define LANDMARK_STEP 3u
-#define LANDMARK_FRAMES 28u
+#define WELCOME_STEP 3u
 #define WELCOME_FRAMES 40u
 #define PARTIAL_POSES 26u
 #define FULL_RIFT_POSES 45u
@@ -523,50 +350,50 @@ static const RoadFrame frames[] = {
     {BANK(forest_road_15), forest_road_15+3200, 1008},
     {BANK(forest_road_15), forest_road_15+6320, 1136},
     {BANK(forest_road_15), forest_road_15+9568, 1232},
-    {BANK(forest_road_16), forest_road_16+0, 1248},
-    {BANK(forest_road_16), forest_road_16+3360, 1392},
-    {BANK(forest_road_16), forest_road_16+6864, 1472},
-    {BANK(forest_road_16), forest_road_16+10448, 1376},
-    {BANK(forest_road_17), forest_road_17+0, 1232},
-    {BANK(forest_road_17), forest_road_17+3344, 1344},
-    {BANK(forest_road_17), forest_road_17+6800, 1392},
-    {BANK(forest_road_17), forest_road_17+10304, 1488},
+    {BANK(forest_road_16), forest_road_16+0, 1264},
+    {BANK(forest_road_16), forest_road_16+3376, 1408},
+    {BANK(forest_road_16), forest_road_16+6896, 1488},
+    {BANK(forest_road_16), forest_road_16+10496, 1392},
+    {BANK(forest_road_17), forest_road_17+0, 1248},
+    {BANK(forest_road_17), forest_road_17+3360, 1360},
+    {BANK(forest_road_17), forest_road_17+6832, 1392},
+    {BANK(forest_road_17), forest_road_17+10336, 1488},
     {BANK(forest_road_18), forest_road_18+0, 1312},
     {BANK(forest_road_18), forest_road_18+3424, 1120},
     {BANK(forest_road_18), forest_road_18+6656, 1184},
-    {BANK(forest_road_18), forest_road_18+9952, 1104},
-    {BANK(forest_road_19), forest_road_19+0, 1232},
-    {BANK(forest_road_19), forest_road_19+3344, 1392},
-    {BANK(forest_road_19), forest_road_19+6848, 1376},
-    {BANK(forest_road_19), forest_road_19+10336, 1296},
+    {BANK(forest_road_18), forest_road_18+9952, 1120},
+    {BANK(forest_road_19), forest_road_19+0, 1248},
+    {BANK(forest_road_19), forest_road_19+3360, 1408},
+    {BANK(forest_road_19), forest_road_19+6880, 1392},
+    {BANK(forest_road_19), forest_road_19+10384, 1312},
     {BANK(forest_road_20), forest_road_20+0, 1344},
     {BANK(forest_road_20), forest_road_20+3456, 1376},
-    {BANK(forest_road_20), forest_road_20+6944, 1200},
-    {BANK(forest_road_20), forest_road_20+10256, 1360},
-    {BANK(forest_road_21), forest_road_21+0, 1312},
-    {BANK(forest_road_21), forest_road_21+3424, 1472},
-    {BANK(forest_road_21), forest_road_21+7008, 1440},
-    {BANK(forest_road_21), forest_road_21+10560, 1312},
-    {BANK(forest_road_22), forest_road_22+0, 1184},
-    {BANK(forest_road_22), forest_road_22+3296, 1024},
-    {BANK(forest_road_22), forest_road_22+6432, 1104},
-    {BANK(forest_road_22), forest_road_22+9648, 1136},
+    {BANK(forest_road_20), forest_road_20+6944, 1216},
+    {BANK(forest_road_20), forest_road_20+10272, 1376},
+    {BANK(forest_road_21), forest_road_21+0, 1328},
+    {BANK(forest_road_21), forest_road_21+3440, 1488},
+    {BANK(forest_road_21), forest_road_21+7040, 1456},
+    {BANK(forest_road_21), forest_road_21+10608, 1328},
+    {BANK(forest_road_22), forest_road_22+0, 1200},
+    {BANK(forest_road_22), forest_road_22+3312, 1040},
+    {BANK(forest_road_22), forest_road_22+6464, 1120},
+    {BANK(forest_road_22), forest_road_22+9696, 1152},
     {BANK(forest_road_23), forest_road_23+0, 1184},
     {BANK(forest_road_23), forest_road_23+3296, 1264},
     {BANK(forest_road_23), forest_road_23+6672, 1264},
     {BANK(forest_road_23), forest_road_23+10048, 1408},
     {BANK(forest_road_24), forest_road_24+0, 1312},
-    {BANK(forest_road_24), forest_road_24+3424, 1456},
-    {BANK(forest_road_24), forest_road_24+6992, 1472},
-    {BANK(forest_road_24), forest_road_24+10576, 1488},
-    {BANK(forest_road_25), forest_road_25+0, 1536},
-    {BANK(forest_road_25), forest_road_25+3648, 1584},
-    {BANK(forest_road_25), forest_road_25+7344, 1472},
-    {BANK(forest_road_25), forest_road_25+10928, 1472},
-    {BANK(forest_road_26), forest_road_26+0, 1616},
-    {BANK(forest_road_26), forest_road_26+3728, 1712},
-    {BANK(forest_road_26), forest_road_26+7552, 1664},
-    {BANK(forest_road_26), forest_road_26+11328, 1776},
+    {BANK(forest_road_24), forest_road_24+3424, 1472},
+    {BANK(forest_road_24), forest_road_24+7008, 1488},
+    {BANK(forest_road_24), forest_road_24+10608, 1504},
+    {BANK(forest_road_25), forest_road_25+0, 1552},
+    {BANK(forest_road_25), forest_road_25+3664, 1600},
+    {BANK(forest_road_25), forest_road_25+7376, 1488},
+    {BANK(forest_road_25), forest_road_25+10976, 1488},
+    {BANK(forest_road_26), forest_road_26+0, 1632},
+    {BANK(forest_road_26), forest_road_26+3744, 1712},
+    {BANK(forest_road_26), forest_road_26+7568, 1664},
+    {BANK(forest_road_26), forest_road_26+11344, 1776},
     {BANK(forest_road_27), forest_road_27+0, 1760},
     {BANK(forest_road_27), forest_road_27+3872, 1808},
     {BANK(forest_road_27), forest_road_27+7792, 1808},
@@ -601,7 +428,7 @@ static const RoadFrame frames[] = {
     {BANK(forest_road_36), forest_road_36+0, 1584},
     {BANK(forest_road_36), forest_road_36+3696, 1728},
     {BANK(forest_road_36), forest_road_36+7536, 1728},
-    {BANK(forest_road_36), forest_road_36+11376, 1776},
+    {BANK(forest_road_36), forest_road_36+11376, 1792},
     {BANK(forest_road_37), forest_road_37+0, 1264},
     {BANK(forest_road_37), forest_road_37+2416, 1376},
     {BANK(forest_road_37), forest_road_37+4944, 1168},
@@ -641,8 +468,8 @@ static const RoadFrame frames[] = {
     {BANK(forest_road_43), forest_road_43+0, 1712},
     {BANK(forest_road_43), forest_road_43+2864, 1920},
     {BANK(forest_road_43), forest_road_43+5936, 2112},
-    {BANK(forest_road_43), forest_road_43+9200, 1920},
-    {BANK(forest_road_43), forest_road_43+12272, 1632},
+    {BANK(forest_road_43), forest_road_43+9200, 1936},
+    {BANK(forest_road_43), forest_road_43+12288, 1648},
     {BANK(forest_road_44), forest_road_44+0, 1200},
     {BANK(forest_road_44), forest_road_44+2352, 1152},
     {BANK(forest_road_44), forest_road_44+4656, 1232},
@@ -683,7 +510,7 @@ static const RoadFrame frames[] = {
     {BANK(forest_road_50), forest_road_50+2512, 1408},
     {BANK(forest_road_50), forest_road_50+5072, 1632},
     {BANK(forest_road_50), forest_road_50+7856, 1616},
-    {BANK(forest_road_50), forest_road_50+10624, 1824},
+    {BANK(forest_road_50), forest_road_50+10624, 1840},
     {BANK(forest_road_51), forest_road_51+0, 2240},
     {BANK(forest_road_51), forest_road_51+3392, 2208},
     {BANK(forest_road_51), forest_road_51+6752, 2192},
@@ -754,14 +581,14 @@ static const RoadFrame frames[] = {
     {BANK(forest_road_63), forest_road_63+0, 1264},
     {BANK(forest_road_63), forest_road_63+2416, 1456},
     {BANK(forest_road_63), forest_road_63+5024, 1312},
-    {BANK(forest_road_63), forest_road_63+7488, 1504},
-    {BANK(forest_road_63), forest_road_63+10144, 1712},
-    {BANK(forest_road_64), forest_road_64+0, 1712},
-    {BANK(forest_road_64), forest_road_64+2864, 1648},
-    {BANK(forest_road_64), forest_road_64+5664, 1568},
-    {BANK(forest_road_64), forest_road_64+8384, 1200},
-    {BANK(forest_road_64), forest_road_64+10736, 1152},
-    {BANK(forest_road_64), forest_road_64+13040, 1232},
+    {BANK(forest_road_63), forest_road_63+7488, 1520},
+    {BANK(forest_road_63), forest_road_63+10160, 1728},
+    {BANK(forest_road_64), forest_road_64+0, 1728},
+    {BANK(forest_road_64), forest_road_64+2880, 1648},
+    {BANK(forest_road_64), forest_road_64+5680, 1568},
+    {BANK(forest_road_64), forest_road_64+8400, 1200},
+    {BANK(forest_road_64), forest_road_64+10752, 1152},
+    {BANK(forest_road_64), forest_road_64+13056, 1232},
     {BANK(forest_road_65), forest_road_65+0, 1056},
     {BANK(forest_road_65), forest_road_65+2208, 1264},
     {BANK(forest_road_65), forest_road_65+4624, 912},
@@ -780,11 +607,11 @@ static const RoadFrame frames[] = {
     {BANK(forest_road_67), forest_road_67+6880, 1264},
     {BANK(forest_road_67), forest_road_67+9296, 1408},
     {BANK(forest_road_67), forest_road_67+11856, 1328},
-    {BANK(forest_road_68), forest_road_68+0, 1504},
-    {BANK(forest_road_68), forest_road_68+2656, 1696},
-    {BANK(forest_road_68), forest_road_68+5504, 1728},
-    {BANK(forest_road_68), forest_road_68+8384, 1632},
-    {BANK(forest_road_68), forest_road_68+11168, 1552},
+    {BANK(forest_road_68), forest_road_68+0, 1520},
+    {BANK(forest_road_68), forest_road_68+2672, 1712},
+    {BANK(forest_road_68), forest_road_68+5536, 1744},
+    {BANK(forest_road_68), forest_road_68+8432, 1632},
+    {BANK(forest_road_68), forest_road_68+11216, 1552},
     {BANK(forest_road_69), forest_road_69+0, 1200},
     {BANK(forest_road_69), forest_road_69+2352, 1152},
     {BANK(forest_road_69), forest_road_69+4656, 1232},
@@ -1035,464 +862,44 @@ static const RoadFrame frames[] = {
     {BANK(forest_road_112), forest_road_112+2320, 1152},
     {BANK(forest_road_112), forest_road_112+4624, 1232},
     {BANK(forest_road_112), forest_road_112+7008, 1056},
-    {BANK(forest_road_112), forest_road_112+9216, 880},
-    {BANK(forest_road_112), forest_road_112+11824, 1120},
-    {BANK(forest_road_113), forest_road_113+0, 1184},
-    {BANK(forest_road_113), forest_road_113+2912, 1248},
-    {BANK(forest_road_113), forest_road_113+5888, 1344},
-    {BANK(forest_road_113), forest_road_113+8960, 1424},
-    {BANK(forest_road_113), forest_road_113+12112, 1440},
-    {BANK(forest_road_114), forest_road_114+0, 1344},
-    {BANK(forest_road_114), forest_road_114+3072, 1376},
-    {BANK(forest_road_114), forest_road_114+6176, 1424},
-    {BANK(forest_road_114), forest_road_114+9328, 1440},
-    {BANK(forest_road_114), forest_road_114+12496, 1184},
-    {BANK(forest_road_115), forest_road_115+0, 1120},
-    {BANK(forest_road_115), forest_road_115+2848, 1184},
-    {BANK(forest_road_115), forest_road_115+5760, 1280},
-    {BANK(forest_road_115), forest_road_115+8768, 1456},
-    {BANK(forest_road_115), forest_road_115+11952, 1520},
-    {BANK(forest_road_116), forest_road_116+0, 1584},
-    {BANK(forest_road_116), forest_road_116+3312, 1584},
-    {BANK(forest_road_116), forest_road_116+6624, 1600},
-    {BANK(forest_road_116), forest_road_116+9952, 1616},
-    {BANK(forest_road_117), forest_road_117+0, 1504},
-    {BANK(forest_road_117), forest_road_117+3232, 1664},
-    {BANK(forest_road_117), forest_road_117+6624, 1376},
-    {BANK(forest_road_117), forest_road_117+9728, 1296},
-    {BANK(forest_road_118), forest_road_118+0, 1424},
-    {BANK(forest_road_118), forest_road_118+3152, 1616},
-    {BANK(forest_road_118), forest_road_118+6496, 1600},
-    {BANK(forest_road_118), forest_road_118+9824, 1600},
-    {BANK(forest_road_119), forest_road_119+0, 1680},
-    {BANK(forest_road_119), forest_road_119+3408, 1744},
-    {BANK(forest_road_119), forest_road_119+6880, 1632},
-    {BANK(forest_road_119), forest_road_119+10240, 1664},
-    {BANK(forest_road_120), forest_road_120+0, 1696},
-    {BANK(forest_road_120), forest_road_120+3424, 1520},
-    {BANK(forest_road_120), forest_road_120+6672, 1216},
-    {BANK(forest_road_120), forest_road_120+9616, 1104},
-    {BANK(forest_road_120), forest_road_120+12448, 1056},
-    {BANK(forest_road_121), forest_road_121+0, 1008},
-    {BANK(forest_road_121), forest_road_121+2736, 1120},
-    {BANK(forest_road_121), forest_road_121+5584, 880},
-    {BANK(forest_road_121), forest_road_121+8192, 976},
-    {BANK(forest_road_121), forest_road_121+10896, 1072},
-    {BANK(forest_road_122), forest_road_122+0, 1216},
-    {BANK(forest_road_122), forest_road_122+2944, 1264},
-    {BANK(forest_road_122), forest_road_122+5936, 1424},
-    {BANK(forest_road_122), forest_road_122+9088, 1440},
-    {BANK(forest_road_122), forest_road_122+12256, 1328},
-    {BANK(forest_road_123), forest_road_123+0, 1392},
-    {BANK(forest_road_123), forest_road_123+3120, 1456},
-    {BANK(forest_road_123), forest_road_123+6304, 1392},
-    {BANK(forest_road_123), forest_road_123+9424, 1168},
-    {BANK(forest_road_123), forest_road_123+12320, 1088},
-    {BANK(forest_road_124), forest_road_124+0, 1184},
-    {BANK(forest_road_124), forest_road_124+2912, 1248},
-    {BANK(forest_road_124), forest_road_124+5888, 1360},
-    {BANK(forest_road_124), forest_road_124+8976, 1408},
-    {BANK(forest_road_124), forest_road_124+12112, 1488},
-    {BANK(forest_road_125), forest_road_125+0, 1472},
-    {BANK(forest_road_125), forest_road_125+3200, 1392},
-    {BANK(forest_road_125), forest_road_125+6320, 1424},
-    {BANK(forest_road_125), forest_road_125+9472, 1392},
-    {BANK(forest_road_125), forest_road_125+12592, 1328},
-    {BANK(forest_road_126), forest_road_126+0, 1088},
-    {BANK(forest_road_126), forest_road_126+2816, 992},
-    {BANK(forest_road_126), forest_road_126+5536, 1008},
-    {BANK(forest_road_126), forest_road_126+8272, 1008},
-    {BANK(forest_road_126), forest_road_126+11008, 1120},
-    {BANK(forest_road_127), forest_road_127+0, 880},
-    {BANK(forest_road_127), forest_road_127+2608, 992},
-    {BANK(forest_road_127), forest_road_127+5328, 1104},
-    {BANK(forest_road_127), forest_road_127+8160, 1280},
-    {BANK(forest_road_127), forest_road_127+11168, 1360},
-    {BANK(forest_road_128), forest_road_128+0, 1408},
-    {BANK(forest_road_128), forest_road_128+3136, 1440},
-    {BANK(forest_road_128), forest_road_128+6304, 1376},
-    {BANK(forest_road_128), forest_road_128+9408, 1440},
-    {BANK(forest_road_129), forest_road_129+0, 1520},
-    {BANK(forest_road_129), forest_road_129+3248, 1440},
-    {BANK(forest_road_129), forest_road_129+6416, 1200},
-    {BANK(forest_road_129), forest_road_129+9344, 1184},
-    {BANK(forest_road_129), forest_road_129+12256, 1232},
-    {BANK(forest_road_130), forest_road_130+0, 1280},
-    {BANK(forest_road_130), forest_road_130+3008, 1392},
-    {BANK(forest_road_130), forest_road_130+6128, 1440},
-    {BANK(forest_road_130), forest_road_130+9296, 1472},
-    {BANK(forest_road_130), forest_road_130+12496, 1472},
-    {BANK(forest_road_131), forest_road_131+0, 1376},
-    {BANK(forest_road_131), forest_road_131+3104, 1392},
-    {BANK(forest_road_131), forest_road_131+6224, 1376},
-    {BANK(forest_road_131), forest_road_131+9328, 1296},
-    {BANK(forest_road_131), forest_road_131+12352, 1024},
-    {BANK(forest_road_132), forest_road_132+0, 992},
-    {BANK(forest_road_132), forest_road_132+2720, 976},
-    {BANK(forest_road_132), forest_road_132+5424, 1008},
-    {BANK(forest_road_132), forest_road_132+8160, 1120},
-    {BANK(forest_road_132), forest_road_132+11008, 880},
-    {BANK(forest_road_133), forest_road_133+0, 960},
-    {BANK(forest_road_133), forest_road_133+2688, 1072},
-    {BANK(forest_road_133), forest_road_133+5488, 1200},
-    {BANK(forest_road_133), forest_road_133+8416, 1296},
-    {BANK(forest_road_133), forest_road_133+11440, 1360},
-    {BANK(forest_road_134), forest_road_134+0, 1376},
-    {BANK(forest_road_134), forest_road_134+3104, 1312},
-    {BANK(forest_road_134), forest_road_134+6144, 1344},
-    {BANK(forest_road_134), forest_road_134+9216, 1392},
-    {BANK(forest_road_134), forest_road_134+12336, 1344},
-    {BANK(forest_road_135), forest_road_135+0, 1168},
-    {BANK(forest_road_135), forest_road_135+2896, 1120},
-    {BANK(forest_road_135), forest_road_135+5744, 1152},
-    {BANK(forest_road_135), forest_road_135+8624, 1280},
-    {BANK(forest_road_135), forest_road_135+11632, 1392},
-    {BANK(forest_road_136), forest_road_136+0, 1392},
-    {BANK(forest_road_136), forest_road_136+3120, 1472},
-    {BANK(forest_road_136), forest_road_136+6320, 1440},
-    {BANK(forest_road_136), forest_road_136+9488, 1344},
-    {BANK(forest_road_136), forest_road_136+12560, 1392},
-    {BANK(forest_road_137), forest_road_137+0, 1376},
-    {BANK(forest_road_137), forest_road_137+3104, 1280},
-    {BANK(forest_road_137), forest_road_137+6112, 1056},
-    {BANK(forest_road_137), forest_road_137+8896, 992},
-    {BANK(forest_road_137), forest_road_137+11616, 992},
-    {BANK(forest_road_138), forest_road_138+0, 1008},
-    {BANK(forest_road_138), forest_road_138+2736, 1120},
-    {BANK(forest_road_138), forest_road_138+5584, 880},
-    {BANK(forest_road_138), forest_road_138+8192, 976},
-    {BANK(forest_road_138), forest_road_138+10896, 1072},
-    {BANK(forest_road_139), forest_road_139+0, 1184},
-    {BANK(forest_road_139), forest_road_139+2912, 1312},
-    {BANK(forest_road_139), forest_road_139+5952, 1376},
-    {BANK(forest_road_139), forest_road_139+9056, 1392},
-    {BANK(forest_road_139), forest_road_139+12176, 1296},
-    {BANK(forest_road_140), forest_road_140+0, 1360},
-    {BANK(forest_road_140), forest_road_140+3088, 1408},
-    {BANK(forest_road_140), forest_road_140+6224, 1360},
-    {BANK(forest_road_140), forest_road_140+9312, 1104},
-    {BANK(forest_road_140), forest_road_140+12144, 1088},
-    {BANK(forest_road_141), forest_road_141+0, 1216},
-    {BANK(forest_road_141), forest_road_141+2944, 1264},
-    {BANK(forest_road_141), forest_road_141+5936, 1376},
-    {BANK(forest_road_141), forest_road_141+9040, 1456},
-    {BANK(forest_road_141), forest_road_141+12224, 1568},
-    {BANK(forest_road_142), forest_road_142+0, 1568},
-    {BANK(forest_road_142), forest_road_142+3296, 1408},
-    {BANK(forest_road_142), forest_road_142+6432, 1456},
-    {BANK(forest_road_142), forest_road_142+9616, 1424},
-    {BANK(forest_road_143), forest_road_143+0, 1344},
-    {BANK(forest_road_143), forest_road_143+3072, 1072},
-    {BANK(forest_road_143), forest_road_143+5872, 1008},
-    {BANK(forest_road_143), forest_road_143+8608, 944},
-    {BANK(forest_road_143), forest_road_143+11280, 1008},
-    {BANK(forest_road_144), forest_road_144+0, 1120},
-    {BANK(forest_road_144), forest_road_144+2848, 880},
-    {BANK(forest_road_144), forest_road_144+5456, 992},
-    {BANK(forest_road_144), forest_road_144+8176, 1056},
-    {BANK(forest_road_144), forest_road_144+10960, 1232},
-    {BANK(forest_road_145), forest_road_145+0, 1344},
-    {BANK(forest_road_145), forest_road_145+3072, 1424},
-    {BANK(forest_road_145), forest_road_145+6224, 1456},
-    {BANK(forest_road_145), forest_road_145+9408, 1312},
-    {BANK(forest_road_145), forest_road_145+12448, 1424},
-    {BANK(forest_road_146), forest_road_146+0, 1424},
-    {BANK(forest_road_146), forest_road_146+3152, 1440},
-    {BANK(forest_road_146), forest_road_146+6320, 1184},
-    {BANK(forest_road_146), forest_road_146+9232, 1136},
-    {BANK(forest_road_146), forest_road_146+12096, 1200},
-    {BANK(forest_road_147), forest_road_147+0, 1280},
-    {BANK(forest_road_147), forest_road_147+3008, 1376},
-    {BANK(forest_road_147), forest_road_147+6112, 1440},
-    {BANK(forest_road_147), forest_road_147+9280, 1520},
-    {BANK(forest_road_147), forest_road_147+12528, 1440},
-    {BANK(forest_road_148), forest_road_148+0, 1360},
-    {BANK(forest_road_148), forest_road_148+3088, 1376},
-    {BANK(forest_road_148), forest_road_148+6192, 1376},
-    {BANK(forest_road_148), forest_road_148+9296, 1296},
-    {BANK(forest_road_148), forest_road_148+12320, 1040},
-    {BANK(forest_road_149), forest_road_149+0, 976},
-    {BANK(forest_road_149), forest_road_149+2704, 976},
-    {BANK(forest_road_149), forest_road_149+5408, 1008},
-    {BANK(forest_road_149), forest_road_149+8144, 1120},
-    {BANK(forest_road_149), forest_road_149+10992, 880},
-    {BANK(forest_road_150), forest_road_150+0, 944},
-    {BANK(forest_road_150), forest_road_150+2672, 1056},
-    {BANK(forest_road_150), forest_road_150+5456, 1168},
-    {BANK(forest_road_150), forest_road_150+8352, 1232},
-    {BANK(forest_road_150), forest_road_150+11312, 1328},
-    {BANK(forest_road_151), forest_road_151+0, 1360},
-    {BANK(forest_road_151), forest_road_151+3088, 1264},
-    {BANK(forest_road_151), forest_road_151+6080, 1312},
-    {BANK(forest_road_151), forest_road_151+9120, 1392},
-    {BANK(forest_road_151), forest_road_151+12240, 1280},
-    {BANK(forest_road_152), forest_road_152+0, 1072},
-    {BANK(forest_road_152), forest_road_152+2800, 1056},
-    {BANK(forest_road_152), forest_road_152+5584, 1104},
-    {BANK(forest_road_152), forest_road_152+8416, 1216},
-    {BANK(forest_road_152), forest_road_152+11360, 1296},
-    {BANK(forest_road_153), forest_road_153+0, 1344},
-    {BANK(forest_road_153), forest_road_153+3072, 1408},
-    {BANK(forest_road_153), forest_road_153+6208, 1440},
-    {BANK(forest_road_153), forest_road_153+9376, 1328},
-    {BANK(forest_road_153), forest_road_153+12432, 1408},
-    {BANK(forest_road_154), forest_road_154+0, 1408},
-    {BANK(forest_road_154), forest_road_154+3136, 1296},
-    {BANK(forest_road_154), forest_road_154+6160, 1088},
-    {BANK(forest_road_154), forest_road_154+8976, 992},
-    {BANK(forest_road_154), forest_road_154+11696, 992},
-    {BANK(forest_road_155), forest_road_155+0, 1008},
-    {BANK(forest_road_155), forest_road_155+2736, 1120},
-    {BANK(forest_road_155), forest_road_155+5584, 880},
-    {BANK(forest_road_155), forest_road_155+8192, 992},
-    {BANK(forest_road_155), forest_road_155+10912, 1072},
-    {BANK(forest_road_156), forest_road_156+0, 1232},
-    {BANK(forest_road_156), forest_road_156+2960, 1328},
-    {BANK(forest_road_156), forest_road_156+6016, 1392},
-    {BANK(forest_road_156), forest_road_156+9136, 1472},
-    {BANK(forest_road_156), forest_road_156+12336, 1344},
-    {BANK(forest_road_157), forest_road_157+0, 1392},
-    {BANK(forest_road_157), forest_road_157+3120, 1424},
-    {BANK(forest_road_157), forest_road_157+6272, 1440},
-    {BANK(forest_road_157), forest_road_157+9440, 1200},
-    {BANK(forest_road_157), forest_road_157+12368, 1152},
-    {BANK(forest_road_158), forest_road_158+0, 1232},
-    {BANK(forest_road_158), forest_road_158+2960, 1360},
-    {BANK(forest_road_158), forest_road_158+6048, 1456},
-    {BANK(forest_road_158), forest_road_158+9232, 1536},
-    {BANK(forest_road_159), forest_road_159+0, 1584},
-    {BANK(forest_road_159), forest_road_159+3312, 1568},
-    {BANK(forest_road_159), forest_road_159+6608, 1440},
-    {BANK(forest_road_159), forest_road_159+9776, 1472},
-    {BANK(forest_road_160), forest_road_160+0, 1440},
-    {BANK(forest_road_160), forest_road_160+3168, 1360},
-    {BANK(forest_road_160), forest_road_160+6256, 1072},
-    {BANK(forest_road_160), forest_road_160+9056, 976},
-    {BANK(forest_road_160), forest_road_160+11760, 976},
-    {BANK(forest_road_161), forest_road_161+0, 1008},
-    {BANK(forest_road_161), forest_road_161+2736, 1120},
-    {BANK(forest_road_161), forest_road_161+5584, 880},
-    {BANK(forest_road_161), forest_road_161+8192, 992},
-    {BANK(forest_road_161), forest_road_161+10912, 1056},
-    {BANK(forest_road_162), forest_road_162+0, 1216},
-    {BANK(forest_road_162), forest_road_162+2944, 1296},
-    {BANK(forest_road_162), forest_road_162+5968, 1376},
-    {BANK(forest_road_162), forest_road_162+9072, 1392},
-    {BANK(forest_road_162), forest_road_162+12192, 1296},
-    {BANK(forest_road_163), forest_road_163+0, 1344},
-    {BANK(forest_road_163), forest_road_163+3072, 1392},
-    {BANK(forest_road_163), forest_road_163+6192, 1392},
-    {BANK(forest_road_163), forest_road_163+9312, 1104},
-    {BANK(forest_road_163), forest_road_163+12144, 1088},
-    {BANK(forest_road_164), forest_road_164+0, 1200},
-    {BANK(forest_road_164), forest_road_164+2928, 1296},
-    {BANK(forest_road_164), forest_road_164+5952, 1424},
-    {BANK(forest_road_164), forest_road_164+9104, 1504},
-    {BANK(forest_road_164), forest_road_164+12336, 1600},
-    {BANK(forest_road_165), forest_road_165+0, 1552},
-    {BANK(forest_road_165), forest_road_165+3280, 1424},
-    {BANK(forest_road_165), forest_road_165+6432, 1472},
-    {BANK(forest_road_165), forest_road_165+9632, 1472},
-    {BANK(forest_road_166), forest_road_166+0, 1360},
-    {BANK(forest_road_166), forest_road_166+3088, 1120},
-    {BANK(forest_road_166), forest_road_166+5936, 992},
-    {BANK(forest_road_166), forest_road_166+8656, 928},
-    {BANK(forest_road_166), forest_road_166+11312, 1008},
-    {BANK(forest_road_167), forest_road_167+0, 1120},
-    {BANK(forest_road_167), forest_road_167+2848, 880},
-    {BANK(forest_road_167), forest_road_167+5456, 992},
-    {BANK(forest_road_167), forest_road_167+8176, 1072},
-    {BANK(forest_road_167), forest_road_167+10976, 1232},
-    {BANK(forest_road_168), forest_road_168+0, 1328},
-    {BANK(forest_road_168), forest_road_168+3056, 1376},
-    {BANK(forest_road_168), forest_road_168+6160, 1440},
-    {BANK(forest_road_168), forest_road_168+9328, 1344},
-    {BANK(forest_road_168), forest_road_168+12400, 1360},
-    {BANK(forest_road_169), forest_road_169+0, 1424},
-    {BANK(forest_road_169), forest_road_169+3152, 1440},
-    {BANK(forest_road_169), forest_road_169+6320, 1200},
-    {BANK(forest_road_169), forest_road_169+9248, 1152},
-    {BANK(forest_road_169), forest_road_169+12128, 1232},
-    {BANK(forest_road_170), forest_road_170+0, 1360},
-    {BANK(forest_road_170), forest_road_170+3088, 1456},
-    {BANK(forest_road_170), forest_road_170+6272, 1536},
-    {BANK(forest_road_170), forest_road_170+9536, 1584},
-    {BANK(forest_road_171), forest_road_171+0, 1568},
-    {BANK(forest_road_171), forest_road_171+3296, 1424},
-    {BANK(forest_road_171), forest_road_171+6448, 1472},
-    {BANK(forest_road_171), forest_road_171+9648, 1456},
-    {BANK(forest_road_172), forest_road_172+0, 1360},
-    {BANK(forest_road_172), forest_road_172+3088, 1104},
-    {BANK(forest_road_172), forest_road_172+5920, 992},
-    {BANK(forest_road_172), forest_road_172+8640, 976},
-    {BANK(forest_road_172), forest_road_172+11344, 1008},
-    {BANK(forest_road_173), forest_road_173+0, 1120},
-    {BANK(forest_road_173), forest_road_173+2848, 880},
-    {BANK(forest_road_173), forest_road_173+5456, 960},
-    {BANK(forest_road_173), forest_road_173+8144, 1056},
-    {BANK(forest_road_173), forest_road_173+10928, 1168},
-    {BANK(forest_road_174), forest_road_174+0, 1248},
-    {BANK(forest_road_174), forest_road_174+2976, 1344},
-    {BANK(forest_road_174), forest_road_174+6048, 1360},
-    {BANK(forest_road_174), forest_road_174+9136, 1280},
-    {BANK(forest_road_174), forest_road_174+12144, 1328},
-    {BANK(forest_road_175), forest_road_175+0, 1408},
-    {BANK(forest_road_175), forest_road_175+3136, 1312},
-    {BANK(forest_road_175), forest_road_175+6176, 1104},
-    {BANK(forest_road_175), forest_road_175+9008, 1088},
-    {BANK(forest_road_175), forest_road_175+11824, 1104},
-    {BANK(forest_road_176), forest_road_176+0, 1248},
-    {BANK(forest_road_176), forest_road_176+2976, 1344},
-    {BANK(forest_road_176), forest_road_176+6048, 1328},
-    {BANK(forest_road_176), forest_road_176+9104, 1424},
-    {BANK(forest_road_176), forest_road_176+12256, 1440},
-    {BANK(forest_road_177), forest_road_177+0, 1344},
-    {BANK(forest_road_177), forest_road_177+3072, 1392},
-    {BANK(forest_road_177), forest_road_177+6192, 1392},
-    {BANK(forest_road_177), forest_road_177+9312, 1280},
-    {BANK(forest_road_177), forest_road_177+12320, 1072},
-    {BANK(forest_road_178), forest_road_178+0, 992},
-    {BANK(forest_road_178), forest_road_178+2720, 992},
-    {BANK(forest_road_178), forest_road_178+5440, 1008},
-    {BANK(forest_road_178), forest_road_178+8176, 1120},
-    {BANK(forest_road_178), forest_road_178+11024, 880},
-    {BANK(forest_road_179), forest_road_179+0, 992},
-    {BANK(forest_road_179), forest_road_179+2720, 1088},
-    {BANK(forest_road_179), forest_road_179+5536, 1248},
-    {BANK(forest_road_179), forest_road_179+8512, 1360},
-    {BANK(forest_road_179), forest_road_179+11600, 1424},
-    {BANK(forest_road_180), forest_road_180+0, 1456},
-    {BANK(forest_road_180), forest_road_180+3184, 1312},
-    {BANK(forest_road_180), forest_road_180+6224, 1424},
-    {BANK(forest_road_180), forest_road_180+9376, 1408},
-    {BANK(forest_road_180), forest_road_180+12512, 1408},
-    {BANK(forest_road_181), forest_road_181+0, 1120},
-    {BANK(forest_road_181), forest_road_181+2848, 1120},
-    {BANK(forest_road_181), forest_road_181+5696, 1168},
-    {BANK(forest_road_181), forest_road_181+8592, 1232},
-    {BANK(forest_road_181), forest_road_181+11552, 1344},
-    {BANK(forest_road_182), forest_road_182+0, 1376},
-    {BANK(forest_road_182), forest_road_182+3104, 1440},
-    {BANK(forest_road_182), forest_road_182+6272, 1424},
-    {BANK(forest_road_182), forest_road_182+9424, 1344},
-    {BANK(forest_road_182), forest_road_182+12496, 1376},
-    {BANK(forest_road_183), forest_road_183+0, 1376},
-    {BANK(forest_road_183), forest_road_183+3104, 1280},
-    {BANK(forest_road_183), forest_road_183+6112, 1040},
-    {BANK(forest_road_183), forest_road_183+8880, 976},
-    {BANK(forest_road_183), forest_road_183+11584, 976},
-    {BANK(forest_road_184), forest_road_184+0, 1008},
-    {BANK(forest_road_184), forest_road_184+2736, 1120},
-    {BANK(forest_road_184), forest_road_184+5584, 880},
-    {BANK(forest_road_184), forest_road_184+8192, 944},
-    {BANK(forest_road_184), forest_road_184+10864, 1056},
-    {BANK(forest_road_185), forest_road_185+0, 1200},
-    {BANK(forest_road_185), forest_road_185+2928, 1296},
-    {BANK(forest_road_185), forest_road_185+5952, 1360},
-    {BANK(forest_road_185), forest_road_185+9040, 1392},
-    {BANK(forest_road_185), forest_road_185+12160, 1280},
-    {BANK(forest_road_186), forest_road_186+0, 1344},
-    {BANK(forest_road_186), forest_road_186+3072, 1392},
-    {BANK(forest_road_186), forest_road_186+6192, 1376},
-    {BANK(forest_road_186), forest_road_186+9296, 1152},
-    {BANK(forest_road_186), forest_road_186+12176, 1120},
-    {BANK(forest_road_187), forest_road_187+0, 1216},
-    {BANK(forest_road_187), forest_road_187+2944, 1312},
-    {BANK(forest_road_187), forest_road_187+5984, 1440},
-    {BANK(forest_road_187), forest_road_187+9152, 1456},
-    {BANK(forest_road_187), forest_road_187+12336, 1520},
-    {BANK(forest_road_188), forest_road_188+0, 1504},
-    {BANK(forest_road_188), forest_road_188+3232, 1392},
-    {BANK(forest_road_188), forest_road_188+6352, 1440},
-    {BANK(forest_road_188), forest_road_188+9520, 1408},
-    {BANK(forest_road_189), forest_road_189+0, 1344},
-    {BANK(forest_road_189), forest_road_189+3072, 1072},
-    {BANK(forest_road_189), forest_road_189+5872, 976},
-    {BANK(forest_road_189), forest_road_189+8576, 992},
-    {BANK(forest_road_189), forest_road_189+11296, 1008},
-    {BANK(forest_road_190), forest_road_190+0, 1120},
-    {BANK(forest_road_190), forest_road_190+2848, 880},
-    {BANK(forest_road_190), forest_road_190+5456, 960},
-    {BANK(forest_road_190), forest_road_190+8144, 1072},
-    {BANK(forest_road_190), forest_road_190+10944, 1184},
-    {BANK(forest_road_191), forest_road_191+0, 1264},
-    {BANK(forest_road_191), forest_road_191+2992, 1360},
-    {BANK(forest_road_191), forest_road_191+6080, 1376},
-    {BANK(forest_road_191), forest_road_191+9184, 1312},
-    {BANK(forest_road_191), forest_road_191+12224, 1328},
-    {BANK(forest_road_192), forest_road_192+0, 1392},
-    {BANK(forest_road_192), forest_road_192+3120, 1360},
-    {BANK(forest_road_192), forest_road_192+6208, 1136},
-    {BANK(forest_road_192), forest_road_192+9072, 1104},
-    {BANK(forest_road_192), forest_road_192+11904, 1104},
-    {BANK(forest_road_193), forest_road_193+0, 1232},
-    {BANK(forest_road_193), forest_road_193+2960, 1360},
-    {BANK(forest_road_193), forest_road_193+6048, 1376},
-    {BANK(forest_road_193), forest_road_193+9152, 1440},
-    {BANK(forest_road_193), forest_road_193+12320, 1424},
-    {BANK(forest_road_194), forest_road_194+0, 1360},
-    {BANK(forest_road_194), forest_road_194+3088, 1392},
-    {BANK(forest_road_194), forest_road_194+6208, 1376},
-    {BANK(forest_road_194), forest_road_194+9312, 1296},
-    {BANK(forest_road_194), forest_road_194+12336, 1040},
-    {BANK(forest_road_195), forest_road_195+0, 992},
-    {BANK(forest_road_195), forest_road_195+2720, 992},
-    {BANK(forest_road_195), forest_road_195+5440, 1008},
-    {BANK(forest_road_195), forest_road_195+8176, 1120},
-    {BANK(forest_road_195), forest_road_195+11024, 880},
-    {BANK(forest_road_196), forest_road_196+0, 992},
-    {BANK(forest_road_196), forest_road_196+2720, 1072},
-    {BANK(forest_road_196), forest_road_196+5520, 1232},
-    {BANK(forest_road_196), forest_road_196+8480, 1344},
-    {BANK(forest_road_196), forest_road_196+11552, 1408},
-    {BANK(forest_road_197), forest_road_197+0, 1440},
-    {BANK(forest_road_197), forest_road_197+3168, 1312},
-    {BANK(forest_road_197), forest_road_197+6208, 1392},
-    {BANK(forest_road_197), forest_road_197+9328, 1440},
-    {BANK(forest_road_197), forest_road_197+12496, 1408},
-    {BANK(forest_road_198), forest_road_198+0, 1168},
-    {BANK(forest_road_198), forest_road_198+2896, 1088},
-    {BANK(forest_road_198), forest_road_198+5712, 1168},
-    {BANK(forest_road_198), forest_road_198+8608, 1280},
-    {BANK(forest_road_198), forest_road_198+11616, 1344},
-    {BANK(forest_road_199), forest_road_199+0, 1440},
-    {BANK(forest_road_199), forest_road_199+3168, 1488},
-    {BANK(forest_road_199), forest_road_199+6384, 1440},
-    {BANK(forest_road_199), forest_road_199+9552, 1344},
-    {BANK(forest_road_200), forest_road_200+0, 1376},
-    {BANK(forest_road_200), forest_road_200+3104, 1376},
-    {BANK(forest_road_200), forest_road_200+6208, 1296},
-    {BANK(forest_road_200), forest_road_200+9232, 1040},
-    {BANK(forest_road_200), forest_road_200+12000, 976},
-    {BANK(forest_road_201), forest_road_201+0, 976},
-    {BANK(forest_road_201), forest_road_201+2704, 1008},
-    {BANK(forest_road_201), forest_road_201+5440, 1120},
-    {BANK(forest_road_201), forest_road_201+8288, 880},
-    {BANK(forest_road_201), forest_road_201+10896, 960},
-    {BANK(forest_road_202), forest_road_202+0, 1056},
-    {BANK(forest_road_202), forest_road_202+2784, 1168},
-    {BANK(forest_road_202), forest_road_202+5680, 1248},
-    {BANK(forest_road_202), forest_road_202+8656, 1344},
-    {BANK(forest_road_202), forest_road_202+11728, 1360},
-    {BANK(forest_road_203), forest_road_203+0, 1264},
-    {BANK(forest_road_203), forest_road_203+2992, 1328},
-    {BANK(forest_road_203), forest_road_203+6048, 1376},
-    {BANK(forest_road_203), forest_road_203+9152, 1312},
-    {BANK(forest_road_203), forest_road_203+12192, 1056},
-    {BANK(forest_road_204), forest_road_204+0, 1056},
-    {BANK(forest_road_204), forest_road_204+2784, 1104},
-    {BANK(forest_road_204), forest_road_204+5616, 1248},
-    {BANK(forest_road_204), forest_road_204+8592, 1344},
-    {BANK(forest_road_204), forest_road_204+11664, 1344},
-    {BANK(forest_road_205), forest_road_205+0, 1408},
-    {BANK(forest_road_205), forest_road_205+3136, 1440},
-    {BANK(forest_road_205), forest_road_205+6304, 1328},
-    {BANK(forest_road_205), forest_road_205+9360, 1392},
-    {BANK(forest_road_205), forest_road_205+12480, 1408},
-    {BANK(forest_road_206), forest_road_206+0, 1296},
-    {BANK(forest_road_206), forest_road_206+3024, 1072},
-    {BANK(forest_road_206), forest_road_206+5824, 992},
-    {BANK(forest_road_206), forest_road_206+8544, 992},
-    {BANK(forest_road_206), forest_road_206+11264, 1008},
-    {BANK(forest_road_207), forest_road_207+0, 1120},
+    {BANK(forest_road_112), forest_road_112+9216, 1184},
+    {BANK(forest_road_112), forest_road_112+12128, 1232},
+    {BANK(forest_road_113), forest_road_113+0, 1248},
+    {BANK(forest_road_113), forest_road_113+2976, 1488},
+    {BANK(forest_road_113), forest_road_113+6192, 1520},
+    {BANK(forest_road_113), forest_road_113+9440, 1600},
+    {BANK(forest_road_114), forest_road_114+0, 1504},
+    {BANK(forest_road_114), forest_road_114+3232, 1472},
+    {BANK(forest_road_114), forest_road_114+6432, 1616},
+    {BANK(forest_road_114), forest_road_114+9776, 1632},
+    {BANK(forest_road_115), forest_road_115+0, 1632},
+    {BANK(forest_road_115), forest_road_115+3360, 1216},
+    {BANK(forest_road_115), forest_road_115+6304, 1296},
+    {BANK(forest_road_115), forest_road_115+9328, 1376},
+    {BANK(forest_road_115), forest_road_115+12432, 1392},
+    {BANK(forest_road_116), forest_road_116+0, 1408},
+    {BANK(forest_road_116), forest_road_116+3136, 1536},
+    {BANK(forest_road_116), forest_road_116+6400, 1616},
+    {BANK(forest_road_116), forest_road_116+9744, 1712},
+    {BANK(forest_road_117), forest_road_117+0, 1696},
+    {BANK(forest_road_117), forest_road_117+3424, 1712},
+    {BANK(forest_road_117), forest_road_117+6864, 1680},
+    {BANK(forest_road_117), forest_road_117+10272, 1616},
+    {BANK(forest_road_118), forest_road_118+0, 1392},
+    {BANK(forest_road_118), forest_road_118+3120, 1360},
+    {BANK(forest_road_118), forest_road_118+6208, 1440},
+    {BANK(forest_road_118), forest_road_118+9376, 1616},
+    {BANK(forest_road_119), forest_road_119+0, 1600},
+    {BANK(forest_road_119), forest_road_119+3328, 1600},
+    {BANK(forest_road_119), forest_road_119+6656, 1680},
+    {BANK(forest_road_119), forest_road_119+10064, 1744},
+    {BANK(forest_road_120), forest_road_120+0, 1632},
+    {BANK(forest_road_120), forest_road_120+3360, 1712},
+    {BANK(forest_road_120), forest_road_120+6800, 1696},
+    {BANK(forest_road_120), forest_road_120+10224, 1504},
+    {BANK(forest_road_121), forest_road_121+0, 1216},
+    {BANK(forest_road_121), forest_road_121+2944, 1104},
+    {BANK(forest_road_121), forest_road_121+5776, 1056},
+    {BANK(forest_road_121), forest_road_121+8560, 1008},
+    {BANK(forest_road_121), forest_road_121+11296, 1120},
 };

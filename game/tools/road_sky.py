@@ -134,7 +134,7 @@ def build_sky_assets(sky, tile, mirrored_tiles, pack_rows, bank_file):
             landmarks.extend(tile(vistas[scene],x,y) for y in range(top,56,8) for x in range(left,right,8))
     for t in landmarks+[t for t,_ in samples.most_common()]:
         if t in refs:continue
-        if len(resident)>=168:continue
+        if len(resident)>=150:break  # Bank 1 tiles 110..127 hold obstacle overflow.
         ident=len(resident);resident.append(t)
         for pattern,flip in mirrored_tiles(t):refs[pattern]=(ident,flip)
     exact={t:int.from_bytes(t,'big') for t in refs}

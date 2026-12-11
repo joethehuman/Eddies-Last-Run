@@ -14,6 +14,7 @@ typedef struct {
     uint16_t tile_bytes;
 } RoadFrame;
 #include "road_frames.h"
+#include "frontages.h"
 #include "road_palettes.h"
 #include "turn_overlay.h"
 #include "welcome_overlay.h"
@@ -27,10 +28,10 @@ extern const uint8_t rift_near_edges[];
 #define ROAD_MAP_SIZE 352u
 #define SKY_MAP_SIZE (MAP_SIZE-ROAD_MAP_SIZE)
 #define MAP_PAIR (2u*MAP_SIZE)
-#if LANDMARK_FRAMES * LANDMARK_STEP != LANDMARK_DURATION
+#if FRONTAGE_TICKS != LANDMARK_DURATION
 #error "Frontage schedule must match the baked travel distance"
 #endif
-#if WELCOME_FRAMES * LANDMARK_STEP != WELCOME_TRAVEL
+#if WELCOME_FRAMES * WELCOME_STEP != WELCOME_TRAVEL
 #error "Opening sign and road schedule must share the same travel distance"
 #endif
 #if TURN_LEAD != APPROACH_LENGTH
@@ -46,6 +47,10 @@ static uint8_t cached_scene, cached_origin, cached_width;
 static uint8_t next_origin;
 static uint8_t page, stage, scene, sky_shift, mirror, last_scene;
 static uint16_t view, visible, visible_since, offset, frozen_rift;
+// The next map and its frontage patterns become visible in the same VBlank.
+static uint8_t lot_bank, lot_count, lot_tone, visible_tone;
+static const uint8_t *lot_patterns;
+static uint16_t lot_pose;
 static uint8_t *hud;
 static uint8_t hud_alert, visible_hud_alert, hud_dirty;
 
@@ -146,14 +151,12 @@ static void prepare_ink(uint8_t bank) {
 }
 
 static const palette_color_t *roadside_colors(uint16_t frame) {
-    if (frame < ROAD_LANDMARK) return road_colors+24;
-    return frame < ROAD_LANDMARK+WELCOME_FRAMES ? welcome_colors : brick_colors;
+    return frame < ROAD_LANDMARK ? road_colors+24 : welcome_colors;
 }
 
 static const palette_color_t *road_edge_colors(uint16_t frame) {
     if (frame >= ROAD_APPROACH && frame < ROAD_RIFT) return pavement_sign_colors;
-    if (frame >= ROAD_LANDMARK && frame < ROAD_LANDMARK+WELCOME_FRAMES) return welcome_mix_2;
-    if (frame >= ROAD_LANDMARK) return building_colors;
+    if (frame >= ROAD_LANDMARK) return welcome_mix_2;
     return road_colors+8;
 }
 
@@ -234,9 +237,13 @@ void road_present(void) BANKED {
         // These optional tiles are shared by both map pages. Replace them
         // atomically in early VBlank, immediately before switching the map.
         if (line<144u || line>149u) return;
-        if (ready->tile_bytes>PAGE_TILE_BYTES) {
+        if (lot_count) {
             VBK_REG=0;
-            road_dma(ready->bank,ready->bytes+PAGE_TILE_BYTES,0x9480u+SHARED_GROUND_COUNT*16u,
+            road_dma(lot_bank,lot_patterns,0x9600u,lot_count-1u);
+        }
+        if (ready->tile_bytes>PAGE_TILE_BYTES) {
+            VBK_REG=1;
+            road_dma(ready->bank,ready->bytes+PAGE_TILE_BYTES,0x96e0u,
                      ((ready->tile_bytes-PAGE_TILE_BYTES)>>4)-1u);
         }
         uint8_t next_hazard=is_hazard(view);
@@ -247,7 +254,10 @@ void road_present(void) BANKED {
         }
         uint8_t was_ink=road_ink || welcome_display;
         uint8_t next_welcome=welcome_page[page^1u];
-        frontage_display=view>=ROAD_LANDMARK+WELCOME_FRAMES;
+        if (lot_tone!=visible_tone) {
+            set_bkg_palette(1,1,lot_tone==2u ? brick_colors : lot_tone ? building_colors : road_colors+4);
+            visible_tone=lot_tone;
+        }
         if (welcome_display!=next_welcome) road_welcome_palette(next_welcome);
         road_ink=INK_NONE;
         if (next_hazard) {
@@ -359,6 +369,7 @@ void road_init(uint8_t district, int8_t direction) BANKED {
     spare_oam=ink_oam[1]+64;
     accents[0]=accents[1]=0;
     page=stage=view=visible=mirror=0;
+    lot_pose=lot_count=lot_tone=visible_tone=0;
     cached_scene=255u;
     frozen_rift=0;
     scene = last_scene = district*2u+(direction>0);
@@ -368,13 +379,7 @@ void road_init(uint8_t district, int8_t direction) BANKED {
 
     visible_hud_alert=0;
     VBK_REG=0;
-    uint16_t first_size=frames[0].tile_bytes;
-    if (first_size>PAGE_TILE_BYTES) {
-        upload_road_tiles(frames[0].bank,frames[0].bytes+PAGE_TILE_BYTES,
-                      (uint8_t*)(0x9480u+SHARED_GROUND_COUNT*16u),first_size-PAGE_TILE_BYTES);
-        first_size=PAGE_TILE_BYTES;
-    }
-    upload_road_tiles(frames[0].bank,frames[0].bytes,(uint8_t*)0x8800u,first_size);
+    upload_road_tiles(frames[0].bank,frames[0].bytes,(uint8_t*)0x8800u,frames[0].tile_bytes);
     maps(&frames[0],0);
     road_dma(CURRENT_BANK,buffer,0x9800u,0x80u | (SKY_MAP_SIZE/16u-1u));
     road_dma(frames[0].bank,ground_ids,0x9800u+SKY_MAP_SIZE,0x80u | (ROAD_MAP_SIZE/16u-1u));
@@ -460,17 +465,35 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
         } else if (turn_ahead <= TURN_LEAD && turn_ahead >= 0) {
             choice = ROAD_APPROACH + APPROACH_LAST - ((uint16_t)turn_ahead*2u+2u)/5u;
             flip = direction > 0;
-        } else if (landmark != NO_LANDMARK) {
-            choice = (landmark==WELCOME_LOT ? ROAD_LANDMARK :
-                      ROAD_LANDMARK+WELCOME_FRAMES+(landmark-1u)*LANDMARK_FRAMES) + landmark_age/LANDMARK_STEP;
+        } else if (landmark==WELCOME_LOT) {
+            choice=ROAD_LANDMARK+landmark_age/WELCOME_STEP;
         }
-        if (choice == visible && flip == mirror && next_scene == last_scene) return;
+        uint16_t pose=0;
+        if (landmark!=NO_LANDMARK && landmark!=WELCOME_LOT)
+            pose=1u+(landmark-1u)*(FRONTAGE_TICKS/FRONTAGE_STEP)+landmark_age/FRONTAGE_STEP;
+        if (choice==visible && flip==mirror && next_scene==last_scene && pose==lot_pose) return;
+        lot_pose=pose;
         view=choice;
         mirror=flip;
         scene=last_scene=next_scene;
         sky_shift = direction > 0 ? angle : 20u-angle;
         f=&frames[view];
         maps(f,page^1u);
+        lot_count=lot_tone=0;
+        if (pose) {
+            --pose;
+            lot_bank=FRONTAGE_BANK+pose/FRONTAGE_POSES;
+            const uint8_t *data=(const uint8_t*)(0x4000u+pose%FRONTAGE_POSES*FRONTAGE_BYTES);
+            lot_patterns=data+FRONTAGE_HEADER;
+            lot_tone=1u+warm_lots[landmark];
+            // Patch the hidden map only. The next scene needs pristine sky.
+            cached_scene=255u;
+            copy_from_rom(f->bank,ground_ids,buffer+SKY_MAP_SIZE,ROAD_MAP_SIZE);
+            copy_from_rom(f->bank,ground_attrs,buffer+MAP_SIZE+SKY_MAP_SIZE,ROAD_MAP_SIZE);
+            ground_ids=buffer+SKY_MAP_SIZE;
+            ground_attrs=buffer+MAP_SIZE+SKY_MAP_SIZE;
+            lot_count=patch_frontage(lot_bank,data,buffer,next_origin==64u ? 12u : 0u);
+        }
         prepare_ink(page^1u);
         offset=0;
         stage=1;
