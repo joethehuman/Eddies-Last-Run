@@ -518,10 +518,17 @@ def build():
     welcome_positions=[]
     welcome_offsets=[]
     lot_palettes[24:28] = WELCOME
+    previous_left = None
     for progress in range(0,WELCOME_LENGTH,WELCOME_STEP):
         ground,attrs=straight[progress%ROAD_REPEAT]
         full=scene_base(vistas[0],ground,attrs)
         signs=draw_landmark(full,0,progress)
+        if signs:
+            # New asphalt alone can hide a stalled inscription in a frame diff.
+            left = signs[0][0]
+            if previous_left is not None and left >= previous_left:
+                raise ValueError(f"Welcome lettering stalls at road distance {progress}")
+            previous_left = left
         # The short lightning tip in build_bolt.py can reach LCD row 44.
         assert full.crop((0,0,160,45)).tobytes()==vistas[0].crop((0,0,160,45)).tobytes()
         size,record,pieces=pack_landmark(full,vistas[0],resident,lot_palettes,signs,sky_changes)

@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 from frontage_art import FAR, FIRST, LAST, CELL, distant
 
 from build_roadside import LOTS, source
-from road_geometry import FOCAL, HEIGHT, HORIZON, WORLD_PER_DISTANCE
+from road_geometry import HORIZON
 
 class Frontage(NamedTuple):
     subject: str
@@ -77,34 +77,22 @@ def distant_type(d, mid, cy, width):
 
 
 def draw_welcome(image, progress):
-    # Grow from a distant road marker, leave time to read the inscription,
-    # then accelerate off the left edge. Project both edges independently.
-    if progress < 44:
-        t = progress/44
-        width = round(4 + 43*t)
-        radius = round(8 + 13*t)
-        cy = HORIZON + round(4*t)
-        # Round the roof directly so the center moving down one pixel
-        # never pulls the roof down during the approach.
-        half = cy - (HORIZON - 1 - round(4*t))
-        foot = HORIZON + 3 + round(16*t)
-    else:
-        remaining = 114-progress-52*max(0,1-progress/78)**1.25
-        distance = 1.26*FOCAL/80 + remaining*WORLD_PER_DISTANCE
-        radius = 1.26*FOCAL/distance
-        width = round(radius*2.9)+7-round(radius)
-        foot = round(HORIZON+HEIGHT*FOCAL/distance)
-        cy = HORIZON+round(.17*radius)
-        half = max(9,8+round((radius-19)*.13))
-    right = 79-round(radius)
+    # Keep the lettering on a moving center, including the frame where
+    # the full inscription fits. The center advances at least one pixel
+    # per two-unit drawing and accelerates as the posts leave the screen.
+    mid = 69 - progress//2 - round((progress/30)**2 + .019*max(0,progress-70)**2)
+    width = 4 + round(progress * (1 - .002*progress))
+    right = mid + width//2
     if right < 0:
         return []
     left = right-width+1
-    mid = (left+right)//2
-    top, bottom = cy-half, cy+half
+    cy = HORIZON + round((width-4)*.09)
+    top = HORIZON - min(5, 1 + round((width-4)*.1))
+    bottom = 2*cy - top
+    foot = HORIZON + 3 + round((width-4)*.39)
     d = ImageDraw.Draw(image)
-    post = width//20 if progress<44 else max(2,round(.09*radius))
-    inset = round(width*.17) if progress<44 else round(radius*.37)
+    post = width//20
+    inset = round(width*.17)
     for x in (left+inset,right-inset):
         d.rectangle((x-post,bottom,x+post,foot),24)
         if post:
@@ -113,7 +101,7 @@ def draw_welcome(image, progress):
         d.rectangle((left,top,right,bottom),25)
         d.line((left,top,right,top),26)
         return []
-    crest = round(width*.14) if progress<44 else round(.31*radius)
+    crest = round(width*.14)
     rise = min(3, width//10)
     for inset,ink in enumerate((24,26,25)):
         l,r,t,b = left+inset,right-inset,top+inset,bottom-inset
