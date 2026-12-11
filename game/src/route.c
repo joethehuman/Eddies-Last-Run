@@ -123,7 +123,7 @@ void route_update(uint16_t distance, uint8_t level) BANKED {
         if (++route_head == ROUTE_CAPACITY) route_head = 0;
         --route_count;
     }
-    while (route_count < ROUTE_CAPACITY && (int16_t)(next_at-distance) < 570) {
+    while (route_count < ROUTE_CAPACITY && (int16_t)(next_at-distance) < ROUTE_LOOKAHEAD) {
         uint8_t roll = random_byte();
         if (!street_beats) {
             queue(next_at,TURN,NO_TAPE,roll&1u ? 1 : -1,ALL_LANES,1,level);
@@ -168,8 +168,8 @@ void route_update(uint16_t distance, uint8_t level) BANKED {
         }
         queue(next_at,kind,lane,0,lanes,length,level);
         --street_beats;
-        uint8_t gap=street_beats ? (level<3u ? 132u : 122u) : 156u;
-        next_at+=gap+(random_byte()&15u);
+        uint8_t gap=street_beats ? (level<3u ? 132u : 122u) : JUNCTION_GAP;
+        next_at+=gap+(random_byte()&GAP_JITTER);
         if (opening) {
             // Give the town sign its full pass before the second hazard enters view.
             next_at=route_welcome_at+WELCOME_TRAVEL+184u;

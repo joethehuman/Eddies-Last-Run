@@ -21,8 +21,9 @@ struct FallPiece { uint8_t column, y, palette; };
 #define FALL_ROWS (144u-FALL_TOP)
 #define FALL_FIRST ((OBJ_PAIRS-64u)*2u)
 #define FALL_SLOTS (FALL_COUNT>9u ? FALL_COUNT : 9u)
-#if FALL_FIRST+2u*FALL_COUNT > FONT_FIRST
-#error "Rift fall patterns overlap the HUD"
+#define SHORT_TIP (FONT_FIRST-2u)
+#if FALL_FIRST+2u*FALL_COUNT > SHORT_TIP
+#error "Rift fall patterns overlap the short lightning tip"
 #endif
 static uint8_t fall_cut[sizeof(fall_columns)][FALL_ROWS];
 static uint8_t fall_storage[sizeof(fall_source)+15u], *fall_buffer;
@@ -124,6 +125,7 @@ void art_init(void) BANKED {
     ui_upload_tiles(0,128,obj_tiles);
     VBK_REG=1;
     ui_upload_tiles(0,(OBJ_PAIRS-64u)*2u,obj_tiles+2048);
+    ui_upload_tiles(SHORT_TIP,2u,short_tip);
     ui_upload_tiles(124u,4u,bolt_tiles);
     VBK_REG=0;
     set_sprite_palette(0,8,obj_palettes);
@@ -226,7 +228,7 @@ void art_pickup(uint8_t distance, uint8_t lane) BANKED {
 }
 
 // Add sky pieces after gameplay objects. A crowded foreground gets first choice
-// of slots. Both bolt tiles are resident, so no tile upload competes with the road.
+// of slots. All bolt tiles are resident, so no tile upload competes with the road.
 static void bolt_piece(uint8_t tile, uint8_t x, uint8_t y, uint8_t flip) {
     if (roadside_slot >= 32u) return;
     set_sprite_tile(roadside_slot,tile);
@@ -246,7 +248,10 @@ void art_roadside_end(void) BANKED {
         }
         bolt_piece(124u,bolt_x,y,flip);
         if (bolt_stage != BOLT_LEADER) {
-            bolt_piece(126u,bolt_x+slope*7,y+16u,flip);
+            // The sign combines opaque background and transparent object
+            // pixels. Keep a left-hand strike entirely above both layers.
+            uint8_t tip = welcome_display && bolt_x<80u ? SHORT_TIP : 126u;
+            bolt_piece(tip,bolt_x+slope*7,y+16u,flip);
             if (bolt_style & 2u) {
                 bolt_piece(126u,bolt_x-slope*5,y+6u,flip ^ S_FLIPX);
             }

@@ -34,7 +34,7 @@ static uint8_t district, turning, armed, new_record, tape_flash;
 static int8_t lane, offset, turn_direction, turn_origin;
 static uint8_t hud_delay, pace_flash, turn_length, hud_alert;
 static uint16_t landmark_start, lot_clock, lot_step;
-static uint8_t active_lot, alternate_lots, welcome_pending;
+static uint8_t active_lot, alternate_lots, welcome_pending, turn_settle;
 static uint8_t rift_pending;
 static uint16_t footfall_time;
 static int8_t rift_contact;
@@ -113,6 +113,7 @@ static void begin_run(void) {
     pace_flash=0;
     lot_clock=0;
     welcome_pending=1;
+    turn_settle=0;
     rift_pending=0;
     alternate_lots=0;
     active_lot=NO_LANDMARK;
@@ -295,6 +296,7 @@ static void steer(uint8_t pressed) {
         if (arc >= turn_length) {
             turning=0;
             district=(district+8+turn_direction)&7u;
+            turn_settle=8u;
             active_lot=NO_LANDMARK;
             road_phase=road_turn_exit_phase()+arc-turn_length;
             offset=lane=0;
@@ -347,6 +349,7 @@ static void tick(uint8_t pressed) {
     }
 
     if (lot_clock<600u) ++lot_clock;
+    if (turn_settle) --turn_settle;
     if (hit && --hit==10u) sound_fx(SFX_BATS);
     if (chase && --chase == 0) sound_fx(SFX_LANE);
     if (tape_flash) --tape_flash;
@@ -400,11 +403,11 @@ static uint8_t welcome_fits(void) {
     return 1;
 }
 
-// A complete approach takes 144 running ticks. Begin a little earlier
-// before a junction, or wait for the next straight when already banking.
-// The generator queues 570 units ahead, beyond the longest pass at top pace.
+// find_turn cannot show a junction until the preceding hazard clears.
+// Reserve its longest possible gap and nine units for the last page swap.
+#define JUNCTION_CLEARANCE (JUNCTION_GAP + GAP_JITTER + 9u)
 static uint8_t roadside_lot(uint8_t *age) {
-    if (turning) return NO_LANDMARK;
+    if (turning || turn_settle) return NO_LANDMARK;
     if (active_lot!=NO_LANDMARK) {
         uint16_t elapsed=active_lot==WELCOME_LOT ? distance-landmark_start :
                          (lot_clock*lot_step)>>8;
@@ -425,8 +428,10 @@ static uint8_t roadside_lot(uint8_t *age) {
         *age=(uint8_t)(distance-landmark_start);
         return active_lot;
     }
-    if (lot_clock<290u) return NO_LANDMARK;
-    uint16_t room=255u;
+    if (lot_clock<276u) return NO_LANDMARK;
+    // Even an unqueued junction just beyond the horizon must be safe.
+    // This span is shorter than a pace interval, so reserve one speedup.
+    uint16_t space=ROUTE_LOOKAHEAD-JUNCTION_CLEARANCE;
     for (uint8_t i=0; i<route_count; ++i) {
         const Event *ev=route_event(i);
         // A hanging vine sweeps out across both shoulders. Let it
@@ -436,16 +441,15 @@ static uint8_t roadside_lot(uint8_t *age) {
         int16_t ahead=ahead_of(ev);
         if (bend && (ev->flags&EVENT_DONE)) continue;
         if (!bend && ahead < -5) continue;
-        // The sign and vines reach the outside columns only at the end
-        // of their approach. Leave space for the hazard preview and DMA.
-        if (ahead<=12) return NO_LANDMARK;
-        uint16_t ticks=((uint32_t)(ahead-12)<<8)/(pace+PACE_STEP);
-        if (ticks<room) room=ticks;
+        ahead-=bend ? JUNCTION_CLEARANCE : 12;
+        if (ahead<=0) return NO_LANDMARK;
+        if ((uint16_t)ahead<space) space=ahead;
         if (bend) break;
     }
-    // Aim for 5.8 seconds, with up to a second of leeway on short blocks.
-    if (room<86u || (lot_clock<300u && room>100u) ||
-        (lot_clock<346u && room>LANDMARK_DURATION+4u)) return NO_LANDMARK;
+    uint16_t room=((uint32_t)space<<8)/(pace+PACE_STEP);
+    // Aim for 5.4 seconds. Take the last usable straight a little early
+    // if waiting would push the entire pass beyond a corner or vine.
+    if (room<78u || (lot_clock<322u && room>84u)) return NO_LANDMARK;
     uint8_t mask=1u<<district;
     uint8_t lot=district+((alternate_lots & mask) ? 8u : 0u);
     alternate_lots^=mask;

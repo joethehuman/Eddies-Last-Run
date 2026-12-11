@@ -46,35 +46,84 @@ def town_sign():
     return plate.point([25,24,25,26,27]+[0]*251)
 
 
+def distant_type(d, mid, cy, width):
+    """Two lines of enamel. Resolve the town name and overpaint together."""
+    if width >= 34:
+        # A three-pixel cap height bridges the gap to the native title.
+        for dy, line in enumerate((
+            "#.#.###.#....##..#..#.#.###",
+            "#.#.##..#...#...#.#.###.##.",
+            "###.###.###..##..#..#.#.###",
+            "...........................",
+            "#.#..#..#.#.#.#..#..#.#..##",
+            "###.#.#.#.#.##...#..###..#.",
+            "#.#.###.###.#.#..#..#.#.##.",
+        )):
+            for dx, ink in enumerate(line):
+                if ink == "#":
+                    d.point((mid-13+dx,cy-3+dy),26)
+        d.line((mid-9,cy+3,mid+9,cy+1),27,width=2)
+    else:
+        span = (width-6)//2
+        y = cy - max(1, width//12)
+        for x in range(mid-span,mid+span,3):
+            d.line((x,y,x+1,y),26)
+            if width >= 22:
+                d.point((x,y+1),26)
+        if width >= 14:
+            spread = round(width*.28)
+            d.line((mid-spread,cy+1,mid+spread,cy+1),26)
+            d.line((mid-spread+2,cy+1,mid+spread-2,cy+2),27)
+
+
 def draw_welcome(image, progress):
-    remaining = 114-progress-52*max(0,1-progress/78)**1.25
-    distance = 1.26*FOCAL/80 + remaining*WORLD_PER_DISTANCE
-    radius = 1.26*FOCAL/distance
+    # Grow from a distant road marker, leave time to read the inscription,
+    # then accelerate off the left edge. Project both edges independently.
+    if progress < 44:
+        t = progress/44
+        width = round(4 + 43*t)
+        radius = round(8 + 13*t)
+        cy = HORIZON + round(4*t)
+        # Round the roof directly so the center moving down one pixel
+        # never pulls the roof down during the approach.
+        half = cy - (HORIZON - 1 - round(4*t))
+        foot = HORIZON + 3 + round(16*t)
+    else:
+        remaining = 114-progress-52*max(0,1-progress/78)**1.25
+        distance = 1.26*FOCAL/80 + remaining*WORLD_PER_DISTANCE
+        radius = 1.26*FOCAL/distance
+        width = round(radius*2.9)+7-round(radius)
+        foot = round(HORIZON+HEIGHT*FOCAL/distance)
+        cy = HORIZON+round(.17*radius)
+        half = max(9,8+round((radius-19)*.13))
     right = 79-round(radius)
     if right < 0:
         return []
-    # Anchor the post bottoms and lettering independently to the horizon.
-    # Rounding a scaled plate, then subtracting its height, made the type
-    # bounce as the camera crossed each intermediate pixel boundary.
-    left = 80-round(radius*2.9)-7
+    left = right-width+1
     mid = (left+right)//2
-    foot = round(HORIZON+HEIGHT*FOCAL/distance)
-    cy = HORIZON+round(.17*radius)
-    half = max(9,8+round((radius-19)*.13))
     top, bottom = cy-half, cy+half
     d = ImageDraw.Draw(image)
-    post = max(2,round(.09*radius))
-    inset = round(radius*.37)
+    post = width//20 if progress<44 else max(2,round(.09*radius))
+    inset = round(width*.17) if progress<44 else round(radius*.37)
     for x in (left+inset,right-inset):
         d.rectangle((x-post,bottom,x+post,foot),24)
-        d.rectangle((x-post+1,bottom,x+post-1,foot-1),26)
+        if post:
+            d.rectangle((x-post+1,bottom,x+post-1,foot-1),26)
+    if width < 10:
+        d.rectangle((left,top,right,bottom),25)
+        d.line((left,top,right,top),26)
+        return []
+    crest = round(width*.14) if progress<44 else round(.31*radius)
+    rise = min(3, width//10)
     for inset,ink in enumerate((24,26,25)):
         l,r,t,b = left+inset,right-inset,top+inset,bottom-inset
         d.rectangle((l,t+1,r,b-1),ink)
         d.rectangle((l+1,t,r-1,b),ink)
-        crest = round(.31*radius)
-        d.polygon(((mid-crest-2,t),(mid-crest+2,t-3),
-                   (mid+crest-2,t-3),(mid+crest+2,t)),ink)
+        d.polygon(((mid-crest-2,t),(mid-crest+2,t-rise),
+                   (mid+crest-2,t-rise),(mid+crest+2,t)),ink)
+    if width < 42:
+        distant_type(d,mid,cy,width)
+        return []
     letters = town_sign()
     l,t = mid-letters.width//2,cy-letters.height//2
     image.paste(letters,(l,t))

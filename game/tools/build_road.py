@@ -522,7 +522,8 @@ def build():
         ground,attrs=straight[progress%ROAD_REPEAT]
         full=scene_base(vistas[0],ground,attrs)
         signs=draw_landmark(full,0,progress)
-        assert full.crop((0,0,160,40)).tobytes()==vistas[0].crop((0,0,160,40)).tobytes()
+        # The short lightning tip in build_bolt.py can reach LCD row 44.
+        assert full.crop((0,0,160,45)).tobytes()==vistas[0].crop((0,0,160,45)).tobytes()
         size,record,pieces=pack_landmark(full,vistas[0],resident,lot_palettes,signs,sky_changes)
         views.append(("landmark",size,record))
         welcome_offsets.append(len(welcome_positions))

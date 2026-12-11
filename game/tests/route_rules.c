@@ -64,6 +64,10 @@ static void check_street(uint16_t seed) {
             unsigned position=d+(unsigned)ahead;
             if (previous_kind==TAPES) assert(position-previous>=192u);
             if (e->kind==TURN) {
+                // Roadside passes reserve this interval for the junction.
+                assert(previous_kind!=TAPES && previous_kind!=TURN);
+                assert(position-previous>=JUNCTION_GAP);
+                assert(position-previous<=JUNCTION_GAP+GAP_JITTER);
                 assert(e->tape_lane==NO_TAPE);
                 ++junctions;
             } else if (e->kind==TAPES) {
