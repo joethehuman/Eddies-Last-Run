@@ -74,6 +74,10 @@ void ui_title(uint32_t best) BANKED {
 void ui_title_frame(void) BANKED {
     set_bkg_palette(0,8,title_colors);
     if (title_age<120u) {
+        // Switch the strum map in VBlank. Only the shadow OAM for the next
+        // refresh needs to move while this frame starts scanning out.
+        if ((title_age&7u)<3u) LCDC_REG|=LCDCF_BG9C00;
+        else LCDC_REG&=~LCDCF_BG9C00;
         for (uint8_t bat=0;bat<2u;++bat) {
             int16_t time=(int16_t)title_age-(int16_t)bat*10;
             uint8_t pose=time<24 ? 0u : time<36 ? 1u : 2u+(((uint8_t)time>>3)&1u);
@@ -87,8 +91,6 @@ void ui_title_frame(void) BANKED {
             }
         }
         if (!(title_age&7u)) sound_title_note(title_age>>3);
-        if ((title_age&7u)<3u) LCDC_REG|=LCDCF_BG9C00;
-        else LCDC_REG&=~LCDCF_BG9C00;
         if (++title_age==120u) {
             LCDC_REG&=~LCDCF_BG9C00;
             sound_stop();
