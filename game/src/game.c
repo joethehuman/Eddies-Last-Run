@@ -579,7 +579,7 @@ static const char *hazard_notice(uint8_t *alert) {
         *alert=1;
         return "BATS CLOSE";
     }
-    if (tape_flash) return "+ CASSETTE";
+    if (tape_flash) return line_flash>LINE_GLOW ? "3 TAPES   +1X" : "+ CASSETTE";
     if (pace_flash) return pace_notice;
     return "";
 }
