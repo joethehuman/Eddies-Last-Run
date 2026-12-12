@@ -503,6 +503,23 @@ void road_freeze_rift(const Event *rift, int16_t ahead, uint8_t left, uint8_t *e
 
 uint8_t road_fall_ready(void) BANKED { return visible==frozen_rift; }
 
+// The junction begins 21 travel units before the origin of the baked
+// straight, with a road repeat of 36. Enter on the nearest matching stripe
+// and ease the residual out before the turn. Never shift the input clock.
+static uint8_t approach_pose(uint8_t ahead, uint8_t phase) {
+    if (ahead>24u) {
+        uint16_t delta=8u*36u+18u-21u-ahead-phase;
+        if (delta>=144u) delta-=144u;
+        if (delta>=72u) delta-=72u;
+        if (delta>=36u) delta-=36u;
+        int16_t error=(int16_t)delta-18;
+        if (ahead<120u) error=error*(ahead-24)/96;
+        ahead+=error;
+        if (ahead>TURN_LEAD) ahead=TURN_LEAD;
+    }
+    return APPROACH_LAST-((uint16_t)ahead*2u+2u)/5u;
+}
+
 void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
                uint8_t arc_step, uint8_t phase, const Event *hazard, int16_t ahead,
                uint8_t landmark, uint8_t landmark_age) BANKED {
@@ -542,7 +559,7 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
                 if (hazard->lanes & RIGHT_LANE) choice+=PARTIAL_POSES;
             }
         } else if (turn_ahead <= TURN_LEAD && turn_ahead >= 0) {
-            choice = ROAD_APPROACH + APPROACH_LAST - ((uint16_t)turn_ahead*2u+2u)/5u;
+            choice = ROAD_APPROACH + approach_pose(turn_ahead,phase);
             flip = direction > 0;
         } else if (landmark==WELCOME_LOT) {
             choice=ROAD_LANDMARK+landmark_age/WELCOME_STEP;

@@ -274,7 +274,6 @@ void route_reset(uint16_t seed) BANKED {
     lots_left=last_lot=0;
     route_head = route_count = tail = 0;
     next_at = OPENING_MIN + (random_byte() & 31u);
-    route_welcome_at=((next_at+24u+35u)/36u)*36u;
     uint8_t roll=random_byte();
     side=roll&2u;
     bend=(roll>>2)&1u;
@@ -310,6 +309,9 @@ void route_update(uint16_t distance, uint8_t level) BANKED {
         uint8_t stage=pace_at(next_at,level)==PACE_MAX ? PACE_UPGRADES : next_at/PACE_INTERVAL;
         if (opening==1u) {
             regular(OFFER,0,roll);
+            // A ground hazard sets the stripe phase from its four-unit
+            // opening preview. A bat wave leaves the original road moving.
+            route_welcome_at=last_kind==SWOOP ? ((next_at+24u+35u)/36u)*36u : next_at+32u;
             --step;
             opening=2u;
             next_at=route_welcome_at+148u+(random_byte()&7u);

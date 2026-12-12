@@ -47,7 +47,8 @@ static void check_opening(uint16_t seed) {
     const Event *first=route_event(0);
     assert(first->kind==TEAR || first->kind==CREEPER || first->kind==ROOT || first->kind==SWOOP);
     assert(first->at>=180u && first->at<=245u && first->tape_lane<=NO_TAPE);
-    assert(route_welcome_at%36u==0 && route_welcome_at>=first->at+24u);
+    assert(route_welcome_at>=first->at+24u);
+    assert(first->kind==SWOOP ? route_welcome_at%36u==0 : route_welcome_at==first->at+32u);
     route_update(40u,0);
     assert(route_count>=3u);
     const Event *sign=route_event(1);
@@ -78,7 +79,7 @@ static void check_opening(uint16_t seed) {
             } else if (e->kind==SPLIT) {
                 if (!narrow) {
                     assert(turned && (e->lanes==3 || e->lanes==6));
-                    assert(e->at-SPLIT_LENGTH>=900 && e->at-SPLIT_LENGTH<1400);
+                    assert(e->at-SPLIT_LENGTH>=890 && e->at-SPLIT_LENGTH<1400);
                     ++forced_first;
                     narrow=1;
                 }

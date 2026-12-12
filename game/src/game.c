@@ -37,6 +37,8 @@ static uint8_t active_lot, welcome_pending, turn_settle;
 static uint8_t rift_pending;
 static uint16_t footfall_time;
 static int16_t rift_contact;
+static uint16_t easing_at;
+static uint8_t easing_span;
 
 static const char *hud_notice;
 static char pace_notice[] = "PACE UP  01";
@@ -115,6 +117,7 @@ static void begin_run(void) {
     welcome_pending=1;
     turn_settle=0;
     rift_pending=0;
+    easing_at=easing_span=0;
     active_lot=NO_LANDMARK;
     next_speed=PACE_INTERVAL;
     pace=PACE_START;
@@ -602,13 +605,13 @@ static void draw_run(void) {
         art_eddie(80+offset,ROAD_FEET,height,pose,rhythm>>(level>=8u ? 2u : 3u));
     uint8_t landmark_age=0;
     uint8_t landmark=roadside_lot(&landmark_age);
+    if (landmark==WELCOME_LOT) road_phase=landmark_age%36u;
     const Event *road_hazard=draw_events(&landmark);
     int16_t road_ahead=road_hazard ? ahead_of(road_hazard) : 0;
     art_bats(80+offset,chase || (death_timer && fail_reason!=END_RIFT),rhythm);
     _shadow_OAM_base=actor_page;
     // Poses take up to three VBlanks to stream into the hidden map.
     int16_t preview=road_ahead-((pace>>8)+1u)*2u;
-    if (preview < -20 && road_ahead >= -20) preview=-20;
     // Show the exact native cel used to decide support throughout the takeoff window.
     if (rift_pending) preview=rift_contact;
     uint8_t arc_step=turning ? 1u+(uint8_t)(distance-turn_start) : 0u;
@@ -622,10 +625,16 @@ static void draw_run(void) {
         while (target>=36u) target-=36u;
         if (approach<=60) road_phase=floor=(uint8_t)target;
         else {
+            // A close pair can hide much of the second approach. Start
+            // blending on its first draw instead of jumping halfway in.
+            if (!easing_span || road_hazard->at!=easing_at) {
+                easing_at=road_hazard->at;
+                easing_span=(uint8_t)(approach-60);
+            }
             int16_t error=floor-target;
             if (error>=18) error-=36;
             if (error< -18) error+=36;
-            int8_t step=target+error*(approach-60)/96;
+            int8_t step=target+error*(approach-60)/easing_span;
             floor=step<0 ? step+36 : step>=36 ? step-36 : step;
         }
     }
