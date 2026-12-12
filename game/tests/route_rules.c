@@ -9,7 +9,7 @@ static uint8_t opening_orders[4096];
 static unsigned hazards, junctions, free_trails, paired, deep_rifts[3][3];
 static unsigned splits, split_masks, opening_sides, forced_first, offer_count;
 
-static unsigned first_landmarks;
+static unsigned first_landmarks, full_cracks, partial_cracks, must_jump;
 
 static unsigned tier_at(unsigned d) {
     unsigned level=d<PACE_BREAK_AT ? d/PACE_INTERVAL :
@@ -106,7 +106,7 @@ static void check_opening(uint16_t seed) {
 
 static void check_street(uint16_t seed) {
     unsigned previous=0, previous_kind=0, bag=0, bag_count=0, last_hazard=0;
-    unsigned straight=0, since_narrow=0, same=0;
+    unsigned straight=0, since_narrow=0, same=0, prior_width=0, same_width=0;
     int bend=0;
     route_reset(seed);
     for (unsigned d=0; d<73000u; d+=8u) {
@@ -147,7 +147,7 @@ static void check_street(uint16_t seed) {
                 same=bend==e->direction ? same+1u : 1u;
                 bend=e->direction;
                 assert((bend==1 || bend==-1) && same<=3u);
-                assert(++since_narrow<=3u);
+                assert(++since_narrow<=4u);
                 assert(position-previous>=JUNCTION_GAP);
                 assert(position-previous<=JUNCTION_GAP+GAP_JITTER);
                 assert(e->tape_lane==NO_TAPE);
@@ -172,6 +172,12 @@ static void check_street(uint16_t seed) {
                 if (e->kind==ROOT || e->kind==SWOOP) assert(e->lanes==ALL_LANES);
                 if (e->kind==TEAR) {
                     assert(e->rift_length>=1 && e->rift_length<=3);
+                    unsigned width=e->lanes==ALL_LANES ? 3 : 2;
+                    same_width=width==prior_width ? same_width+1u : 1u;
+                    assert(same_width<=2u);
+                    prior_width=width;
+                    if (width==3) ++full_cracks;
+                    else ++partial_cracks;
                     ++deep_rifts[e->lanes==3u ? 0 : e->lanes==6u ? 1 : 2][e->rift_length-1u];
                 }
                 if (e->tape_lane<3u) {
@@ -179,6 +185,7 @@ static void check_street(uint16_t seed) {
                     if (e->lanes!=ALL_LANES && e->tape_lane!=1) ++offer_count;
                     ++paired;
                 }
+                if ((e->kind==TEAR || e->kind==CREEPER) && e->lanes==ALL_LANES) ++must_jump;
                 assert(last_hazard!=e->kind && !(bag & (1u<<e->kind)));
                 last_hazard=e->kind;
                 bag|=1u<<e->kind;
@@ -208,6 +215,14 @@ int main(void) {
     for (unsigned mask=0;mask<3;++mask)
         for (unsigned depth=0;depth<3;++depth) assert(deep_rifts[mask][depth]);
     assert(free_trails && paired && junctions && offer_count && split_masks==0x5eu);
+    // Broad bands catch a regression to near-exclusive detours without
+    // prescribing a quota on any one street, run or segment.
+    unsigned rifts=splits+full_cracks+partial_cracks;
+    assert(100*splits>28*rifts && 100*splits<42*rifts);
+    assert(100*partial_cracks>23*rifts && 100*partial_cracks<37*rifts);
+    assert(100*full_cracks>28*rifts && 100*full_cracks<42*rifts);
+    assert(100*must_jump>18*hazards);
+    printf("Rifts %u long, %u partial, %u full. %u forced jumps.\n",splits,partial_cracks,full_cracks,must_jump);
     printf("65535 start seeds, %u hazard orders, first centers %u–%u\n",order_count,min_first,max_first);
     printf("First rifts %u, low vines %u, high vines %u, bat waves %u\n",
            first_kind[TEAR],first_kind[CREEPER],first_kind[ROOT],first_kind[SWOOP]);

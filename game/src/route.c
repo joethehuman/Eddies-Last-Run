@@ -7,7 +7,7 @@
 Event route[ROUTE_CAPACITY];
 uint8_t route_head, route_count;
 uint16_t route_seed, route_welcome_at;
-static uint8_t opening;
+static uint8_t opening, pace_capped;
 static uint8_t tail, prior_kind;
 static uint8_t hazard_bag[4], hazards_left;
 static uint16_t next_at;
@@ -69,7 +69,7 @@ static uint8_t random_byte(void) {
 // placing lines and shaping the road. An independent bag supplies the
 // actual jumps and ducks. The last line can point into the bend.
 enum Beat {
-    END, OFFER, CHANGE, ANSWER, FAST, INSIDE, REST,
+    END, OFFER, CHANGE, ANSWER, FAST, INSIDE, REST, SWITCH, REPLY,
     NARROW, CROSS, ISLAND, SHOULDER
 };
 static const uint8_t streets[][6] = {
@@ -90,11 +90,20 @@ static const uint8_t streets[][6] = {
     { FAST, CHANGE, ISLAND, INSIDE },    // 14
     { CHANGE, NARROW, ANSWER, CROSS },   // 15
     { OFFER, ANSWER, FAST, FAST, INSIDE }, // 16
-    { ISLAND, OFFER, FAST, INSIDE }      // 17
+    { ISLAND, OFFER, FAST, INSIDE },     // 17
+    { CHANGE, FAST, ANSWER, INSIDE },    // 18
+    { OFFER, SWITCH, FAST },             // 19  leave the tempting lane
+    { CHANGE, REPLY, SWITCH, REST },     // 20  two actions then a crossing
+    { FAST, CHANGE, REPLY, INSIDE },     // 21
+    { FAST, CHANGE, REPLY, FAST, INSIDE }, // 22
+    { CHANGE, REPLY, NARROW, SWITCH },   // 23  come back across after the cut
+    { OFFER, REPLY, FAST, CHANGE, INSIDE }, // 24
+    { CHANGE, SWITCH, FAST, REPLY, REST },  // 25
+    { OFFER, REPLY, ISLAND, FAST, INSIDE }  // 26
 };
 static uint8_t street, older, step, side, line, bend, same_bend;
 static uint8_t without_narrow, without_rest, first_street;
-static uint8_t last_kind, last_clearance;
+static uint8_t last_kind, last_clearance, last_full, same_width;
 static uint16_t last_at;
 
 static uint8_t jump_kind(uint8_t kind) { return kind==TEAR || kind==CREEPER; }
@@ -115,7 +124,7 @@ static uint8_t next_hazard(uint8_t beat, uint8_t level) {
     uint8_t choices=hazards_left;
     if (choices==4u && prior_kind) --choices;
     uint8_t slot=random_byte()%choices;
-    if (level>=3u && (beat==OFFER || beat==ANSWER)) {
+    if (level>=3u && (beat==OFFER || beat==ANSWER || beat==REPLY)) {
         uint8_t want_jump=beat==OFFER || !jump_kind(prior_kind);
         for (uint8_t i=0;i<choices;++i) {
             if (jump_kind(hazard_bag[slot])==want_jump) break;
@@ -127,30 +136,31 @@ static uint8_t next_hazard(uint8_t beat, uint8_t level) {
     return prior_kind;
 }
 
-static uint8_t level_at(uint16_t distance, uint8_t current_level) {
-    if (current_level >= PACE_UPGRADES) return PACE_UPGRADES;
+static uint8_t level_at(uint16_t distance) {
+    if (pace_capped) return PACE_UPGRADES;
     uint16_t upgrades = distance<PACE_BREAK_AT ? distance/PACE_INTERVAL :
                         PACE_BREAK+(distance-PACE_BREAK_AT)/EXPERT_INTERVAL;
     if (upgrades > PACE_UPGRADES) upgrades = PACE_UPGRADES;
     return upgrades;
 }
 
-static uint16_t pace_at(uint16_t distance, uint8_t current_level) {
-    return PACE_START+level_at(distance,current_level)*PACE_STEP;
+static uint16_t pace_at(uint16_t distance) {
+    return PACE_START+level_at(distance)*PACE_STEP;
 }
 
 static uint8_t travel(uint16_t speed, uint8_t frames) {
     return (speed*frames+255u)>>8;
 }
 
-static uint8_t rift_trail_end(uint16_t at, uint8_t length, uint8_t level) {
+static uint8_t rift_trail_end(uint16_t at, uint8_t length) {
     uint8_t half = length*RIFT_HALF_LENGTH;
-    uint16_t lip_pace = pace_at(at-half,level);
-    uint16_t approach_pace = pace_at(at-MAX_TAPE_LEAD,level);
+    uint16_t lip_pace = pace_at(at-half);
+    uint16_t approach_pace = pace_at(at-MAX_TAPE_LEAD);
     uint8_t lead = travel(lip_pace,RIFT_TAPE_LEAD_FRAMES);
     // A jump right after the pickup still has to clear the far lip.
     // Use the slower approach speed when this trail crosses a pace step.
-    uint8_t flight=JUMP_TICKS(level_at(at,level))-4u;
+    uint8_t tier=level_at(at);
+    uint8_t flight=JUMP_TICKS(tier)-4u;
     uint8_t safe_lead = ((approach_pace*flight)>>8)-2u*half;
     return half+(lead < safe_lead ? lead : safe_lead);
 }
@@ -171,18 +181,18 @@ Event *route_event(uint8_t index) NONBANKED {
 // next_at is the next *entrance*. All following gaps start at the exit
 // of a long cut. Reserve the faster pace before placing a line since a
 // delay for landing or a lane crossing can move it across a tier change.
-static void queue(uint8_t kind, uint8_t lane, uint8_t lanes, uint8_t depth, uint8_t level) {
+static void queue(uint8_t kind, uint8_t lane, uint8_t lanes, uint8_t depth) {
     Event *ev = &route[tail];
     uint8_t last=0;
     if (kind==SPLIT) {
         next_at+=SPLIT_LENGTH;
         last=89u-(random_byte()&7u);
     } else if (kind==TAPES && !opening) {
-        uint16_t earliest=last_at+travel(pace_at(next_at+96u,level),38u)+2u*TAPE_SPACING;
+        uint16_t earliest=last_at+travel(pace_at(next_at+96u),38u)+2u*TAPE_SPACING;
         if (last_kind==TURN) earliest+=33u;
         if ((int16_t)(earliest-next_at)>0) next_at=earliest;
     } else if (lane!=NO_TAPE && kind!=TAPES) {
-        uint16_t speed=pace_at(next_at+112u,level);
+        uint16_t speed=pace_at(next_at+112u);
         uint8_t frames=kind==CREEPER ? 23u : kind==TEAR ? RIFT_TAPE_LEAD_FRAMES : 17u;
         uint8_t lead=travel(speed,frames);
         if (kind==TEAR) lead+=depth*RIFT_HALF_LENGTH;
@@ -195,8 +205,8 @@ static void queue(uint8_t kind, uint8_t lane, uint8_t lanes, uint8_t depth, uint
             if (last_kind==TURN) earliest+=33u+travel(speed,9u);
             if ((int16_t)(earliest-next_at)>0) next_at=earliest;
         }
-        last=kind==TEAR ? rift_trail_end(next_at,depth,level) :
-             travel(pace_at(next_at,level),frames);
+        last=kind==TEAR ? rift_trail_end(next_at,depth) :
+             travel(pace_at(next_at),frames);
     }
     ev->at = last_at = next_at;
     ev->kind = last_kind = kind;
@@ -212,27 +222,43 @@ static void queue(uint8_t kind, uint8_t lane, uint8_t lanes, uint8_t depth, uint
     if (lane!=NO_TAPE) line=lane;
 }
 
-// Reflect a street and choose a bend independently. Limit long strings
-// of same-way turns, skipped forced moves and uninterrupted action.
+// Select the shape of the street before choosing a layout. In the first
+// deck, a street has its own line of jumps, ducks and crossings. In the
+// second, a longer fracture temporarily closes at least one lane.
+static const uint8_t open_streets[]={4,5,9,10,12,16,18,19,20,21,22,24,25};
+static const uint8_t cut_streets[]={0,1,2,3,6,7,8,11,13,14,15,17,23,26};
+static const uint8_t narrow_streets[]={0,1,2,3,6,11,15,23};
+static const uint8_t easy_streets[]={9,3,1,20,25};
+
+static uint8_t choose_street(const uint8_t *set, uint8_t count, uint8_t roll) {
+    uint8_t slot=roll%count;
+    while (set[slot]==street || set[slot]==older) {
+        if (++slot==count) slot=0;
+    }
+    return set[slot];
+}
+
 static void pick_street(uint8_t level) {
-    uint8_t count=level<4u ? 7u : level<8u ? 11u : level<14u ? 15u : 18u;
-    uint8_t choice=random_byte()%count;
+    uint8_t roll=random_byte(), choice;
     if (first_street) {
-        // The first long cut always has just one clear side and a line.
-        choice&=1u;
+        choice=(roll%7u)&1u;
         first_street=0;
-    } else if (without_narrow>=2u) {
-        choice=level>=8u && (choice&1u) ? 11u : choice&3u;
-    } else if (without_rest>=4u) choice=(choice&1u) ? 3u : 9u;
-    if (choice==street || choice==older) {
-        // All of the first four include a narrow section. Preserve the
-        // guarantee when avoiding a repeated pattern.
-        if (without_narrow>=2u) {
-            for (uint8_t i=0;i<3u && (choice==street || choice==older);++i)
-                choice=(choice+1u)&3u;
-        } else {
-            do { if (++choice==count) choice=0; } while (choice==street || choice==older);
-        }
+    } else if (without_narrow>=3u) {
+        // Never go four whole streets without a single dry side.
+        choice=choose_street(narrow_streets,level<8u ? 5u : level<14u ? 6u : level<24u ? 7u : 8u,roll);
+    } else if (without_rest>=4u) {
+        choice=choose_street(easy_streets,level<18u ? 3u : level<30u ? 4u : 5u,roll);
+    } else if (without_narrow && (roll&7u)<(without_narrow==1u ? 1u : 3u)) {
+        choice=choose_street(cut_streets,level<4u ? 5u : level<8u ? 7u :
+                 level<14u ? 10u : level<24u ? 12u : level<30u ? 13u : 14u,random_byte());
+    } else {
+        uint8_t count=level<4u ? 3u : level<8u ? 4u : level<14u ? 5u :
+                      level<18u ? 8u : level<24u ? 9u : level<27u ? 10u :
+                      level<30u ? 11u : 13u;
+        // Retain simpler action pairs and recovery streets, with more of
+        // the fast replies in the final tiers.
+        if (level>=24u && (roll&16u)) choice=choose_street(open_streets+6,count-6u,random_byte());
+        else choice=choose_street(open_streets,count,random_byte());
     }
     older=street;
     street=choice;
@@ -240,7 +266,7 @@ static void pick_street(uint8_t level) {
     line=1;
     ++without_narrow;
     ++without_rest;
-    uint8_t roll=random_byte();
+    roll=random_byte();
     side=roll&2u;
     uint8_t next_bend=roll&1u;
     if (same_bend==3u) next_bend=bend^1u;
@@ -269,10 +295,23 @@ static void regular(uint8_t beat, uint8_t level, uint8_t roll) {
         if ((street==1u && step==1u && level<3u) ||
             (!jump_kind(kind) && line!=1u && (roll&1u))) lane=1u;
     }
+    else if (beat==SWITCH) lane=line==1u ? side : 2u-line;
     else if (beat==CHANGE || (beat==ANSWER && (roll&3u))) lane=next_lane(roll,level);
     else if (last_kind==SPLIT && level<6u) lane=1u;
     if (jump_kind(kind)) {
-        if (beat==OFFER || opening==1u || (roll&24u)!=0) {
+        // Keep the opening passable on an outside lane. Later OFFER
+        // beats favor a detour; other cracks more often demand a jump.
+        uint8_t full=0;
+        if (opening!=1u) {
+            if (kind==TEAR) full=(roll&7u)<(beat==OFFER ? 2u : 6u);
+            else full=beat!=OFFER && (roll&8u);
+        }
+        if (kind==TEAR) {
+            if (same_width==2u) full=!last_full;
+            same_width=last_full==full ? same_width+1u : 1u;
+            last_full=full;
+        }
+        if (!full) {
             uint8_t blocked=lane==NO_TAPE || lane==1u ? (roll&64u) : lane;
             if (lane==NO_TAPE && last_kind==SPLIT) blocked=line;
             lanes=blocked ? CENTER_LANE|RIGHT_LANE : LEFT_LANE|CENTER_LANE;
@@ -284,7 +323,7 @@ static void regular(uint8_t beat, uint8_t level, uint8_t roll) {
             depth=1u+random_byte()%depths;
         }
     }
-    queue(kind,lane,lanes,depth,level);
+    queue(kind,lane,lanes,depth);
 }
 
 void route_reset(uint16_t seed) BANKED {
@@ -302,12 +341,12 @@ void route_reset(uint16_t seed) BANKED {
     step=2u+(roll&1u);
     line=1u;
     without_narrow=without_rest=0;
-    hazards_left=prior_kind=last_kind=0;
+    hazards_left=prior_kind=last_kind=last_full=same_width=0;
 }
 
 static void place_beat(uint8_t beat, uint8_t level, uint8_t roll) {
     if (beat==REST) {
-        queue(TAPES,step==1u ? side : 1u,0,1,level);
+        queue(TAPES,step==1u ? side : 1u,0,1);
         without_rest=0;
     } else if (beat>=NARROW) {
         // Don't pay out two consecutive lines just for camping on an
@@ -320,7 +359,7 @@ static void place_beat(uint8_t beat, uint8_t level, uint8_t roll) {
             if (line!=1u && (roll&1u)) dry=1u;
         } else if (beat==ISLAND) lanes=CENTER_LANE;
         else without_narrow=0;
-        queue(SPLIT,dry,lanes,SPLIT_LENGTH,level);
+        queue(SPLIT,dry,lanes,SPLIT_LENGTH);
     } else regular(beat,level,roll);
 }
 
@@ -331,7 +370,11 @@ void route_update(uint16_t distance, uint8_t level) BANKED {
     }
     while (route_count < ROUTE_CAPACITY && (int16_t)(next_at-distance) < ROUTE_LOOKAHEAD) {
         uint8_t roll=random_byte();
-        uint8_t stage=level_at(next_at,level);
+        // Never apply the final speed to the approach just because the
+        // far lip will reach it. Only the live clock can lock the cap
+        // through the later 16-bit distance wraps.
+        pace_capped=level>=PACE_UPGRADES;
+        uint8_t stage=level_at(next_at);
         if (opening==1u) {
             regular(OFFER,0,roll);
             // A ground hazard sets the stripe phase from its four-unit
@@ -344,7 +387,7 @@ void route_update(uint16_t distance, uint8_t level) BANKED {
         }
         if (opening==2u) {
             if (line!=1u) side=2u-line;
-            queue(TAPES,side,0,1,0);
+            queue(TAPES,side,0,1);
             opening=3u;
             next_at=route_welcome_at+WELCOME_TRAVEL+184u+(roll&GAP_JITTER);
             continue;
@@ -355,7 +398,7 @@ void route_update(uint16_t distance, uint8_t level) BANKED {
             if (step) { --step; ++opening; }
         } else beat=streets[street][step++];
         if (beat==END) {
-            queue(TURN,NO_TAPE,ALL_LANES,1u,stage);
+            queue(TURN,NO_TAPE,ALL_LANES,1u);
             opening=0;
             pick_street(stage);
         } else place_beat(beat,stage,roll);
@@ -370,6 +413,12 @@ void route_update(uint16_t distance, uint8_t level) BANKED {
         else if (next>=NARROW) gap=172u;
         else if (last_kind==TAPES) gap=156u;
         else if (last_kind==SPLIT) gap=142u;
+        else if (stage>=20u && (jump_kind(last_kind) || next==REPLY || next==FAST)) {
+            // Only the unmarked beats tighten. A late jump still has to
+            // land before the next action. Keep the tape windows intact.
+            if (jump_kind(last_kind)) gap=stage>=27u ? 138u : 132u;
+            else gap=stage>=30u ? 112u : stage>=25u ? 116u : 120u;
+        }
         next_at+=gap+(random_byte()&GAP_JITTER);
     }
 }
