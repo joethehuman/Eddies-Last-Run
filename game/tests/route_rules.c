@@ -7,6 +7,7 @@ static unsigned first_kind[7], first_lane[4], first_direction[2], first_distance
 static unsigned min_first=UINT_MAX, max_first, order_count;
 static uint8_t opening_orders[4096];
 static unsigned hazards, junctions, free_trails, paired, deep_rifts[3][3];
+static unsigned splits, split_masks, opening_sides, forced_first, offer_count;
 
 static unsigned first_landmarks;
 
@@ -48,15 +49,21 @@ static void check_opening(uint16_t seed) {
     assert(first->at>=180u && first->at<=245u && first->tape_lane<=NO_TAPE);
     assert(route_welcome_at%36u==0 && route_welcome_at>=first->at+24u);
     route_update(40u,0);
-    assert(route_count>=2u && route_event(1)->at>=route_welcome_at+WELCOME_TRAVEL+184u);
+    assert(route_count>=3u);
+    const Event *sign=route_event(1);
+    assert(sign->kind==TAPES && (sign->tape_lane==0 || sign->tape_lane==2));
+    assert(sign->tape_lane!=first->tape_lane);
+    opening_sides |= 1u<<sign->tape_lane;
+    assert(sign->at>=route_welcome_at+148u && sign->at<=route_welcome_at+155u);
+    assert(route_event(2)->at>=route_welcome_at+WELCOME_TRAVEL+184u);
     ++first_kind[first->kind];
     ++first_lane[first->tape_lane];
     ++first_distance[first->at];
     if (first->at<min_first) min_first=first->at;
     if (first->at>max_first) max_first=first->at;
 
-    unsigned order=0, count=0, seen=0, last=0, turned=0;
-    for (unsigned d=0; (count<4 || !turned) && d<1600; d+=200) {
+    unsigned order=0, count=0, seen=0, last=0, turned=0, narrow=0;
+    for (unsigned d=0; (count<4 || !narrow) && d<3200; d+=200) {
         route_update(d,d/PACE_INTERVAL);
         for (uint8_t i=0;i<route_count;++i) {
             const Event *e=route_event(i);
@@ -68,6 +75,13 @@ static void check_opening(uint16_t seed) {
                     ++first_direction[e->direction>0];
                     turned=1;
                 }
+            } else if (e->kind==SPLIT) {
+                if (!narrow) {
+                    assert(turned && (e->lanes==3 || e->lanes==6));
+                    assert(e->at-SPLIT_LENGTH>=900 && e->at-SPLIT_LENGTH<1400);
+                    ++forced_first;
+                    narrow=1;
+                }
             } else if (e->kind!=TAPES && count<4) {
                 assert(!(seen & (1u<<e->kind)));
                 seen|=1u<<e->kind;
@@ -76,7 +90,7 @@ static void check_opening(uint16_t seed) {
             }
         }
     }
-    assert(count==4 && turned);
+    assert(count==4 && turned && narrow);
     if (!opening_orders[order]) {
         opening_orders[order]=1;
         ++order_count;
@@ -85,6 +99,8 @@ static void check_opening(uint16_t seed) {
 
 static void check_street(uint16_t seed) {
     unsigned previous=0, previous_kind=0, bag=0, bag_count=0, last_hazard=0;
+    unsigned straight=0, since_narrow=0, same=0;
+    int bend=0;
     route_reset(seed);
     for (unsigned d=0; d<73000u; d+=8u) {
         unsigned level=d/PACE_INTERVAL;
@@ -94,18 +110,55 @@ static void check_street(uint16_t seed) {
             int ahead=(int16_t)(e->at-(uint16_t)d);
             if (ahead<0 || ahead>=8) continue;
             unsigned position=d+(unsigned)ahead;
-            if (previous_kind==TAPES) assert(position-previous>=192u);
+            unsigned entry=position-(e->kind==SPLIT ? SPLIT_LENGTH : 0);
+            assert(entry>previous && entry-previous>=120u);
+            if (previous_kind==TURN) assert(entry-previous>=198u);
+            if (previous_kind==TAPES && previous>500 && e->kind!=TURN)
+                assert(entry-previous>=192u);
+            if (e->tape_lane<NO_TAPE) {
+                unsigned first=position-tape_distance(e,0);
+                unsigned tier=first/PACE_INTERVAL;
+                unsigned pace=tier<PACE_UPGRADES ? PACE_START+tier*PACE_STEP : PACE_MAX;
+                assert(first>previous);
+                assert(tape_distance(e,0)>tape_distance(e,1) && tape_distance(e,1)>tape_distance(e,2));
+                if (previous_kind==TURN) assert((first-previous-33u)*256>=pace*37u);
+                if (previous_kind==TEAR || previous_kind==CREEPER)
+                    assert((first-previous)*256>=pace*37u);
+                if (previous_kind==SPLIT) assert((first-previous)*256>=pace*36u);
+                if (e->kind==TEAR) {
+                    unsigned half=e->rift_length*RIFT_HALF_LENGTH;
+                    assert(tape_distance(e,2)>half);
+                    assert((tape_distance(e,2)+half)*256<=pace*33u);
+                }
+            }
             if (e->kind==TURN) {
                 // Roadside passes reserve this interval for the junction.
-                assert(previous_kind!=TAPES && previous_kind!=TURN);
+                assert(straight>=2u && straight<=5u);
+                straight=0;
+                same=bend==e->direction ? same+1u : 1u;
+                bend=e->direction;
+                assert((bend==1 || bend==-1) && same<=3u);
+                assert(++since_narrow<=3u);
                 assert(position-previous>=JUNCTION_GAP);
                 assert(position-previous<=JUNCTION_GAP+GAP_JITTER);
                 assert(e->tape_lane==NO_TAPE);
                 ++junctions;
+            } else if (e->kind==SPLIT) {
+                assert(e->lanes>=1 && e->lanes<7 && e->lanes!=5);
+                assert(e->rift_length==SPLIT_LENGTH && e->rift_length*256u>PACE_MAX*38u);
+                assert(e->tape_lane<3u && !(e->lanes & (1u<<e->tape_lane)));
+                assert(tape_distance(e,0)<=SPLIT_LENGTH && tape_distance(e,2)>0);
+                assert(entry-previous>=180u);
+                if (e->lanes==3 || e->lanes==6) since_narrow=0;
+                ++straight;
+                split_masks|=1u<<e->lanes;
+                ++splits;
             } else if (e->kind==TAPES) {
                 assert(e->tape_lane<3u && !e->lanes && !tape_distance(e,2));
+                if (position>500u) ++straight;
                 ++free_trails;
             } else {
+                ++straight;
                 assert(e->lanes==3u || e->lanes==6u || e->lanes==7u);
                 if (e->kind==ROOT || e->kind==SWOOP) assert(e->lanes==ALL_LANES);
                 if (e->kind==TEAR) {
@@ -114,8 +167,7 @@ static void check_street(uint16_t seed) {
                 }
                 if (e->tape_lane<3u) {
                     assert(e->lanes & (1u<<e->tape_lane));
-                    assert(position-tape_distance(e,0)>previous);
-                    assert(tape_distance(e,0)>tape_distance(e,1) && tape_distance(e,1)>tape_distance(e,2));
+                    if (e->lanes!=ALL_LANES && e->tape_lane!=1) ++offer_count;
                     ++paired;
                 }
                 assert(last_hazard!=e->kind && !(bag & (1u<<e->kind)));
@@ -133,6 +185,7 @@ static void check_street(uint16_t seed) {
 int main(void) {
     for (unsigned seed=1;seed<=65535u;++seed) check_opening((uint16_t)seed);
     assert(first_landmarks==(2u<<LOT_DESIGNS)-2u);
+    assert(opening_sides==5u && forced_first==65535u);
     assert(order_count==24 && first_direction[0] && first_direction[1]);
     assert(first_kind[TEAR] && first_kind[CREEPER] && first_kind[ROOT] && first_kind[SWOOP]);
     for (unsigned lane=0;lane<4;++lane) assert(first_lane[lane]);
@@ -140,11 +193,13 @@ int main(void) {
     for (unsigned seed=1;seed<=256;++seed) check_street((uint16_t)(251u*seed));
     for (unsigned mask=0;mask<3;++mask)
         for (unsigned depth=0;depth<3;++depth) assert(deep_rifts[mask][depth]);
-    assert(free_trails && paired && junctions);
+    assert(free_trails && paired && junctions && offer_count && split_masks==0x5eu);
     printf("65535 start seeds, %u hazard orders, first centers %u–%u\n",order_count,min_first,max_first);
     printf("First rifts %u, low vines %u, high vines %u, bat waves %u\n",
            first_kind[TEAR],first_kind[CREEPER],first_kind[ROOT],first_kind[SWOOP]);
     printf("256 routes through 73000 units each: %u hazards, %u turns, %u paired and %u standalone trails\n",
            hazards,junctions,paired,free_trails);
+    printf("%u long cuts in five layouts and %u optional outside lines over short hazards\n",
+           splits,offer_count);
     return 0;
 }
