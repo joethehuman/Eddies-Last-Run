@@ -11,6 +11,12 @@ static unsigned splits, split_masks, opening_sides, forced_first, offer_count;
 
 static unsigned first_landmarks;
 
+static unsigned tier_at(unsigned d) {
+    unsigned level=d<PACE_BREAK_AT ? d/PACE_INTERVAL :
+                   PACE_BREAK+(d-PACE_BREAK_AT)/EXPERT_INTERVAL;
+    return level<PACE_UPGRADES ? level : PACE_UPGRADES;
+}
+
 static void check_landmarks(void) {
     uint16_t seed=route_seed;
     unsigned previous=0, last_house=0, last_ranch=0;
@@ -104,7 +110,7 @@ static void check_street(uint16_t seed) {
     int bend=0;
     route_reset(seed);
     for (unsigned d=0; d<73000u; d+=8u) {
-        unsigned level=d/PACE_INTERVAL;
+        unsigned level=tier_at(d);
         route_update((uint16_t)d,level>PACE_UPGRADES ? PACE_UPGRADES : level);
         for (uint8_t i=0;i<route_count;++i) {
             const Event *e=route_event(i);
@@ -118,7 +124,7 @@ static void check_street(uint16_t seed) {
                 assert(entry-previous>=148u);
             if (e->tape_lane<NO_TAPE) {
                 unsigned first=position-tape_distance(e,0);
-                unsigned tier=first/PACE_INTERVAL;
+                unsigned tier=tier_at(first);
                 unsigned pace=tier<PACE_UPGRADES ? PACE_START+tier*PACE_STEP : PACE_MAX;
                 assert(first>previous);
                 assert(tape_distance(e,0)>tape_distance(e,1) && tape_distance(e,1)>tape_distance(e,2));
@@ -131,7 +137,7 @@ static void check_street(uint16_t seed) {
                 if (e->kind==TEAR) {
                     unsigned half=e->rift_length*RIFT_HALF_LENGTH;
                     assert(tape_distance(e,2)>half);
-                    assert((tape_distance(e,2)+half)*256<=pace*33u);
+                    assert((tape_distance(e,2)+half)*256<=pace*(JUMP_TICKS(tier_at(position))-4u));
                 }
             }
             if (e->kind==TURN) {
@@ -148,7 +154,7 @@ static void check_street(uint16_t seed) {
                 ++junctions;
             } else if (e->kind==SPLIT) {
                 assert(e->lanes>=1 && e->lanes<7 && e->lanes!=5);
-                assert(e->rift_length==SPLIT_LENGTH && e->rift_length*256u>PACE_MAX*38u);
+                assert(e->rift_length==SPLIT_LENGTH);
                 assert(e->tape_lane<3u && !(e->lanes & (1u<<e->tape_lane)));
                 assert(tape_distance(e,0)<=SPLIT_LENGTH && tape_distance(e,2)>0);
                 assert(entry-previous>=172u);
@@ -186,6 +192,11 @@ static void check_street(uint16_t seed) {
 }
 
 int main(void) {
+    for (unsigned level=0;level<=PACE_UPGRADES;++level) {
+        unsigned fastest=PACE_START+(level==PACE_UPGRADES ? level : level+1)*PACE_STEP;
+        assert(JUMP_TICKS(level)*fastest < SPLIT_LENGTH*256u);
+        assert((fastest*23u+255u)/256u+2*TAPE_SPACING<=SPLIT_LENGTH);
+    }
     for (unsigned seed=1;seed<=65535u;++seed) check_opening((uint16_t)seed);
     assert(first_landmarks==(2u<<LOT_DESIGNS)-2u);
     assert(opening_sides==5u && forced_first==65535u);

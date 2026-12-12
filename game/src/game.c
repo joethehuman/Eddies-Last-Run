@@ -13,16 +13,12 @@
 #define ROAD_FEET 128u
 #define LANE_WIDTH 34
 #define TAPE_SIGHT 148
-#define TURN_PRESS_TICKS 34u
-#define TURN_GRACE_TICKS 3u
-#define JUMP_LENGTH 38u
-#define SLIDE_LENGTH 29u
 #define RECOVERY 420u
 
-static const uint8_t jump_arc[JUMP_LENGTH] = {
-    0,4,7,10,13,16,18,20,22,24,25,26,27,28,29,29,30,30,30,
-    30,30,29,29,28,27,26,25,24,22,20,18,16,13,10,7,4,2,0
-};
+// Keep the ascent and descent independent of the pace. Shorter flights
+// remove frames near the peak only, and a pace change cannot cut a jump.
+static const uint8_t rise[] = {0,4,7,10,13,16,18,20,22,24,25,26,27,28,29,29,30,30,30};
+static uint8_t jump_span, flight, crouch, turn_ticks, turn_grace, hold_lead;
 
 // Display work may skip a pose while the simulation follows the VBlank clock.
 static uint16_t distance, pace, next_speed, chase, turn_start, run_seed;
@@ -97,6 +93,18 @@ static void present_road(void) {
     hud_notice = 0;
 }
 
+// Level is zero based. Gradually narrow the tap and held-entry windows.
+// 'hold_lead' includes the direct tap window, in ticks before the corner.
+static void tune_controls(void) {
+    uint8_t band=level>>1;
+    turn_ticks=33u-band;
+    if (turn_ticks<16u) turn_ticks=16u;
+    turn_grace=level<12u ? 3u : 2u;
+    hold_lead=level>=24u ? 0u : turn_ticks+(24u-level)*2u;
+    flight=JUMP_TICKS(level);
+    crouch=29u-level/5u;
+}
+
 static void begin_run(void) {
     turn_length=road_turn_length();
     uint16_t clock_bits=sys_time ^ ((uint16_t)DIV_REG<<8);
@@ -121,6 +129,7 @@ static void begin_run(void) {
     active_lot=NO_LANDMARK;
     next_speed=PACE_INTERVAL;
     pace=PACE_START;
+    tune_controls();
     turn_direction=-1;
     road_start_pan(-1,0,turn_length);
     score_digits(hud_score+6,0);
@@ -142,7 +151,11 @@ static int16_t find_turn(int8_t *direction) {
     return NO_TURN;
 }
 
-static uint8_t jump_height(void) { return jump ? jump_arc[JUMP_LENGTH-jump] : 0; }
+static uint8_t jump_height(void) {
+    if (!jump) return 0;
+    uint8_t age=jump_span-jump;
+    return rise[age<jump ? age : jump-1u];
+}
 
 static void register_record(void) {
     new_record = score > best;
@@ -243,8 +256,8 @@ static void check_events(void) {
             if (death_timer) return;
             if (!passed) continue;
         } else if (ahead>0) continue;
-        // Keep the intersection live through the last three ticks of steering.
-        if (ev->kind==TURN && !armed && -ahead<=(int16_t)((pace*TURN_GRACE_TICKS+255u)>>8)) continue;
+        // Keep the intersection live through the last steering sample.
+        if (ev->kind==TURN && !armed && -ahead<=(int16_t)((pace*turn_grace+255u)>>8)) continue;
         ev->flags |= EVENT_DONE;
         if (ev->kind==TAPES) continue;
         if (ev->kind==TURN) {
@@ -281,10 +294,10 @@ static void handle_actions(uint8_t pressed) {
     if (!jump && hit < 13u && !turning) {
         if (jump_buffer) {
             slide=slide_buffer=jump_buffer=0;
-            jump=JUMP_LENGTH;
+            jump=jump_span=flight;
             sound_fx(SFX_JUMP);
         } else if (slide_buffer && !slide) {
-            slide=SLIDE_LENGTH;
+            slide=crouch;
             slide_buffer=0;
             sound_fx(SFX_DUCK);
         }
@@ -319,13 +332,15 @@ static void steer(uint8_t pressed) {
     int16_t ahead=find_turn(&direction);
     uint8_t inside=direction<0 ? J_LEFT : J_RIGHT;
     uint8_t horizontal=pressed & (J_LEFT|J_RIGHT);
-    // On approach a tap still changes lanes. Only a *new* press made after
-    // the previous encounter, held into TAP, can also take the corner.
-    // A direction carried from the preceding straight never turns for you.
+    // An edge in the entry buffer can become a turn only if held until
+    // TAP. Earlier presses steer only. At tier 25 and up require a tap.
     if (ahead>TURN_LEAD || (sampled_keys & (J_LEFT|J_RIGHT))!=inside) turn_hold=0;
-    else if (horizontal) turn_hold=horizontal==inside;
-    if ((horizontal || turn_hold) && ahead<=(int16_t)((pace*TURN_PRESS_TICKS+255u)>>8) &&
-        ahead>=-(int16_t)((pace*TURN_GRACE_TICKS+255u)>>8)) {
+    else if (horizontal) {
+        turn_hold=horizontal==inside && (level<4u ||
+                  (hold_lead && ahead<=(int16_t)((pace*hold_lead+255u)>>8)));
+    }
+    if ((horizontal || turn_hold) && ahead<=(int16_t)((pace*turn_ticks+255u)>>8) &&
+        ahead>=-(int16_t)((pace*turn_grace+255u)>>8)) {
         uint8_t commit=horizontal ? horizontal==inside : turn_hold;
         if (commit!=armed) sound_fx(SFX_LANE);
         armed=commit;
@@ -385,7 +400,8 @@ static void tick(uint8_t pressed) {
         pace_flash=180u;
         pace_notice[9]='0'+(level+1u)/10u;
         pace_notice[10]='0'+(level+1u)%10u;
-        next_speed += PACE_INTERVAL;
+        next_speed += PACE_GAP(level);
+        tune_controls();
     }
     points_fraction += stride;
     if (points_fraction >= 8u) {
@@ -531,12 +547,12 @@ static const char *hazard_notice(uint8_t *alert) {
         // Boots need three ticks of rise to clear a low vine. Give that
         // command four more ticks (two normal road drawings) to respond.
         uint8_t cue=ev->kind==CREEPER ? 28u : half ? 24u : 26u;
-        // The first five tiers give a beginner three more ticks. An
-        // immediate response must still clear the whole obstacle.
         if (level<5u) cue+=3u;
+        else if (level>=25u) cue-=(level-22u)/4u;
+        if (!half && ev->kind!=CREEPER && cue>crouch) cue=crouch;
         uint8_t start=((pace*cue)>>8)+half;
         if (half) {
-            uint8_t far_limit=(pace*33u>>8)-half;
+            uint8_t far_limit=(pace*(flight-4u)>>8)-half;
             if (start>far_limit) start=far_limit;
         }
         if (ahead>start) return approach_notice(ev);
@@ -570,7 +586,10 @@ static void update_hud(int16_t turn_ahead, int8_t direction) {
     } else if (turn_ahead <= TURN_LEAD) {
         alert=1;
         if (armed) message=direction<0 ? "<<  LEFT READY" : "RIGHT READY  >>";
-        else if (turn_ahead<=(int16_t)((pace*TURN_PRESS_TICKS+255u)>>8)) message=direction<0 ? "<<  TAP LEFT" : "TAP RIGHT  >>";
+        // The notice reaches the visible page about two ticks after
+        // this draw. Let the first readable TAP coincide with the window.
+        else if (turn_ahead<=(int16_t)((pace*(turn_ticks+2u)+255u)>>8))
+            message=direction<0 ? "<<  TAP LEFT" : "TAP RIGHT  >>";
         else if (turn_hold) message=direction<0 ? "<<  HOLD LEFT" : "HOLD RIGHT  >>";
         else message=direction<0 ? "<<  LEFT TURN AHEAD" : "RIGHT TURN AHEAD  >>";
     } else message=hazard_notice(&alert);

@@ -13,13 +13,19 @@ enum Landmark {
 enum LaneMask { LEFT_LANE = 1, CENTER_LANE = 2, RIGHT_LANE = 4, ALL_LANES = 7 };
 #define WELCOME_TRAVEL 120u
 #define RIFT_HALF_LENGTH 4u
-// A split is measured from its exit. Even at the cap one jump travels
-// less than 116 units. The dry side is supported throughout.
+// A split is measured from its exit. Even the longest airborne travel
+// for a given pace band must leave Eddie short of that exit.
 #define SPLIT_LENGTH 132
 #define PACE_START 296u
-#define PACE_MAX 776u
+#define PACE_MAX 976u
 #define PACE_STEP 20u
 #define PACE_INTERVAL 570u
+#define PACE_BREAK 24u
+#define PACE_BREAK_AT (PACE_BREAK*PACE_INTERVAL)
+#define EXPERT_INTERVAL 1560u
+#define PACE_GAP(level) ((level)<PACE_BREAK ? PACE_INTERVAL : EXPERT_INTERVAL)
+// Only shorten the hang at the apex. Keep the same takeoff and landing.
+#define JUMP_TICKS(l) ((l)<13u ? 38u : (l)<20u ? 36u : (l)<27u ? 34u : (l)<32u ? 32u : 30u)
 #define PACE_UPGRADES ((PACE_MAX-PACE_START)/PACE_STEP)
 #define TAPE_SPACING 21u
 #define RIFT_TAPE_LEAD_FRAMES 20u

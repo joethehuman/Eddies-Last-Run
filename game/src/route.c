@@ -4,8 +4,6 @@
 // Vary the approach around the sprite build's three-second opening.
 #define OPENING_MIN 205u
 #define TAPE_LAST_DEFAULT 22u
-// Conservative landing frame for a jump taken on the third cassette.
-#define JUMP_LAST_CLEAR_FRAME 33u
 Event route[ROUTE_CAPACITY];
 uint8_t route_head, route_count;
 uint16_t route_seed, route_welcome_at;
@@ -131,7 +129,8 @@ static uint8_t next_hazard(uint8_t beat, uint8_t level) {
 
 static uint8_t level_at(uint16_t distance, uint8_t current_level) {
     if (current_level >= PACE_UPGRADES) return PACE_UPGRADES;
-    uint16_t upgrades = distance/PACE_INTERVAL;
+    uint16_t upgrades = distance<PACE_BREAK_AT ? distance/PACE_INTERVAL :
+                        PACE_BREAK+(distance-PACE_BREAK_AT)/EXPERT_INTERVAL;
     if (upgrades > PACE_UPGRADES) upgrades = PACE_UPGRADES;
     return upgrades;
 }
@@ -151,7 +150,8 @@ static uint8_t rift_trail_end(uint16_t at, uint8_t length, uint8_t level) {
     uint8_t lead = travel(lip_pace,RIFT_TAPE_LEAD_FRAMES);
     // A jump right after the pickup still has to clear the far lip.
     // Use the slower approach speed when this trail crosses a pace step.
-    uint8_t safe_lead = ((approach_pace*JUMP_LAST_CLEAR_FRAME)>>8)-2u*half;
+    uint8_t flight=JUMP_TICKS(level_at(at,level))-4u;
+    uint8_t safe_lead = ((approach_pace*flight)>>8)-2u*half;
     return half+(lead < safe_lead ? lead : safe_lead);
 }
 

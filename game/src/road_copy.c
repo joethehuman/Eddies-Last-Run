@@ -174,11 +174,12 @@ void restore_sky_behind_lot(const uint8_t *strip, uint8_t offset, uint8_t *buffe
 // between Eddie's art and the lightning. The rest of the frame uses signed
 // tiles. The skyline alone scrolls within a 32-column section of the panorama.
 volatile uint8_t pan_origin, pan_target;
-static volatile uint8_t pan_step, pan_fraction;
+static volatile uint16_t pan_step;
+static volatile uint8_t pan_fraction;
 static int8_t pan_direction;
 
 void road_start_pan(int8_t direction, uint16_t pace, uint8_t length) {
-    uint8_t step=pace*10u/length;  // 160 panorama pixels, in sixteenths.
+    uint16_t step=pace*10u/length;  // 160 panorama pixels, in sixteenths.
     __critical {
         pan_direction=direction;
         pan_target=direction>0 ? 0u : 160u;
@@ -301,7 +302,7 @@ static void hud_vblank(void) {
         }
         if (fall_pending) art_present_fall();
         if (pan_step && !pan_frozen) {
-            uint8_t travel=pan_fraction+pan_step;
+            uint16_t travel=pan_fraction+pan_step;
             uint8_t pixels=travel>>4;
             pan_fraction=travel&15u;
             uint8_t left=pan_direction>0 ? 160u-pan_target : pan_target;
