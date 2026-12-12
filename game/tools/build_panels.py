@@ -6,13 +6,19 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageOps
 
 from forest_hills_art import carray, pack
-from title_hardware import build_title
+from title_hardware import DARK, GOLD, RED, WINE, build_illustrations
+
+# Match the cabinet lettering and borders to the two illustrations while
+# retaining the lighter blue-gray for the guide's smallest instructions.
+MENU_INKS = {
+    (8,16,24): DARK, (240,216,168): GOLD, (248,40,64): RED,
+    (112,48,72): WINE, (32,32,56): (32,24,48),
+}
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "art" / "rooftop"
 SRC = ROOT / "src"
-GLYPHS = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-./!><'"
-REASONS = ("CAUGHT BY BATS!", "MISSED THE TURN!", "FELL IN THE RIFT!", "RUN ENDED!")
+
 
 
 def sheet(name):
@@ -30,6 +36,14 @@ def glyphs():
 
 def ink_mask(image):
     return Image.frombytes("L", image.size, image.tobytes()).point(lambda n: 255 if n else 0)
+
+
+def harmonize(image):
+    panel = Image.new("RGB", image.size)
+    pixels = image.load()
+    panel.putdata([MENU_INKS.get(pixels[x, y], pixels[x, y])
+                   for y in range(image.height) for x in range(image.width)])
+    return panel
 
 
 def guide():
@@ -79,24 +93,12 @@ def guide():
         for glyph, x in layout:
             key = ImageOps.colorize(masks[glyph], "#081018", "#e0e0d0")
             image.paste(key, (x, 27 + row * 27))
-    return image
-
-
-def reason_strip(master, glyph_images, phrase):
-    text = Image.new("L", (len(phrase) * 8, 8))
-    for i, char in enumerate(phrase):
-        ink = ink_mask(glyph_images[GLYPHS.index(char)])
-        text.paste(ink, (i * 8, 0))
-    text = text.crop(text.getbbox())
-    strip = master.crop((0, 96, 160, 128))
-    x = (strip.width - text.width) // 2
-    y = (strip.height - text.height) // 2 - 1
-    strip.paste((248, 40, 64), (x, y, x + text.width, y + text.height), text)
-    return strip
+    return harmonize(image)
 
 
 def write_panel(out, name, choices, font):
     palettes = [[tuple(bytes.fromhex(color)) for color in row] for row in choices[name]]
+    palettes = [[MENU_INKS.get(c, c) for c in row] for row in palettes]
     tiles = {bytes(pack(glyph)): i for i, glyph in enumerate(font[:11])}
     if len(tiles) != 11:
         raise ValueError("Live digits must occupy the first eleven tiles")
@@ -120,17 +122,8 @@ def write_panel(out, name, choices, font):
         carray(out, "uint8_t", label + "_map", ids)
         carray(out, "uint8_t", label + "_attrs", attrs)
 
-    master = guide() if name == "guide" else sheet(name).convert("RGB")
+    master = guide() if name == "guide" else harmonize(sheet(name).convert("RGB"))
     write_map(name, master)
-    if name == "memorial":
-        for i, reason in enumerate(REASONS):
-            write_map(f"reason{i}", reason_strip(master, font, reason))
-        label = master.crop((0, 72, 160, 88))
-        label.paste(sheet("memorial-record").convert("RGB"), (80, 4))
-        write_map("record", label)
-        for suffix in ("map", "attrs"):
-            maps = ",".join(f"reason{i}_{suffix}" for i in range(len(REASONS)))
-            out.write(f"const uint8_t * const reasons_{suffix}[] = {{{maps}}};\n")
     if len(tiles) > (128 if name == "pause" else 320):
         raise ValueError(f"{name} tile budget exceeded ({len(tiles)})")
     carray(out, "uint8_t", name + "_tiles", b"".join(tiles))
@@ -142,16 +135,11 @@ def write_panel(out, name, choices, font):
 def build():
     choices = json.loads((ART / "panel-palettes.json").read_text())
     font = glyphs()
-    build_title(SRC, font)
-    banks = (
-        ("menu_panel_data.h", ("guide", "pause")),
-        ("result_panel_data.h", ("memorial",)),
-    )
-    for filename, names in banks:
-        with (SRC / filename).open("w") as out:
-            out.write("/* Generated from art/rooftop by tools/build_panels.py. */\n")
-            for name in names:
-                write_panel(out, name, choices, font)
+    build_illustrations(SRC)
+    with (SRC / "menu_panel_data.h").open("w") as out:
+        out.write("/* Generated from art/rooftop by tools/build_panels.py. */\n")
+        for name in ("guide", "pause"):
+            write_panel(out, name, choices, font)
 
 
 if __name__ == "__main__":

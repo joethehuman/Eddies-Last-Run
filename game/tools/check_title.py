@@ -7,41 +7,34 @@ import numpy as np
 from PIL import Image
 from pyboy import PyBoy
 
-from build_panels import ART, glyphs, guide
-from title_hardware import UI
+from build_panels import ART, guide, harmonize
+from title_hardware import RED, REASONS, illustration, number, strip
 
 
 def title_poses(score):
-    poses = [Image.open(ART / name).convert("RGB") for name in ("title.png", "title-strum.png")]
-    digits = glyphs()[1:11]
-    colors = [channel for ink in UI[7] for channel in bytes.fromhex(ink)]
-    for i, char in enumerate(f"{score:08d}"):
-        digit = digits[int(char)].copy()
-        digit.putpalette(colors)
-        for pose in poses:
-            pose.paste(digit.convert("RGB"), (72 + i * 8, 136))
+    poses = [illustration(name) for name in ("Title", "Strum")]
+    for pose in poses:
+        pose.paste(number(score), (64, 136))
     return [np.array(pose) for pose in poses]
 
 
-def expected_frame(poses, wings, tick):
-    stroke = 1 <= tick < 120 and (tick - 1) % 8 < 3
-    frame = poses[int(stroke)].copy()
-    # The map flips this refresh. OAM for the two bats arrives on the next VBlank.
-    if tick < 2:
-        return frame
-    age = min(tick - 2, 119)
-    inks = np.array([(0,0,0), (24,8,24), (160,56,80), (248,160,136)], np.uint8)
-    for bat in range(2):
-        t = age - bat * 10
-        pose = 0 if t < 24 else 1 if t < 36 else 2 + (t // 8 % 2)
-        x = 131 + 9 * bat + (int(t / 4) if t < 24 else 6 - (t - 24) // 3)
-        y = 40 + 10 * bat + max(0, (t - 32) // 10)
-        sprite = wings[:, pose * 16:pose * 16 + 16]
-        dy, dx = np.nonzero(sprite)
-        visible = x + dx < 160
-        dx, dy = dx[visible], dy[visible]
-        frame[y + dy, x + dx] = inks[sprite[dy, dx]]
-    return frame
+def expected_frame(poses, tick):
+    return poses[int(2 <= tick < 120 and tick % 8 in (2, 3, 4))]
+
+
+def results(score, best, record, reason):
+    frame = illustration("Results")
+    frame.paste(number(score, 1), (8, 96))
+    frame.paste(number(best, 1), (88, 96))
+    frame.paste(strip(REASONS[reason], RED, True), (0, 112))
+    if record:
+        frame.paste(strip("NEW RECORD!"), (80, 88))
+    return np.asarray(frame)
+
+
+def read_score(frame):
+    glyphs = {number(i, 1).crop((56, 0, 64, 8)).tobytes(): str(i) for i in range(10)}
+    return int("".join(glyphs[frame[96:104, x:x+8].tobytes()] for x in range(8, 72, 8)))
 
 
 def lcd(emulator):
@@ -60,8 +53,7 @@ def check(rom, captures=None):
     data = rom.read_bytes()
     dedication = np.array(Image.open(ART.parent / "dedication.png").convert("RGB")) & 0xf8
     guide_frame = np.array(guide())
-    wings = np.array(Image.open(ART / "title-bats.png"))
-    pause_top = np.array(Image.open(ART / "pause.png").convert("RGB"))[:55]
+    pause_top = np.array(harmonize(Image.open(ART / "pause.png").convert("RGB")))[:55]
     for skip, score in ((None, 0), ("a", 12345678), ("start", 0)):
         ram = bytearray(8192)
         if score:
@@ -90,7 +82,7 @@ def check(rom, captures=None):
             for tick in range(145 if skip is None else 12):
                 if tick:
                     emulator.tick(1, True)
-                if not np.array_equal(lcd(emulator), expected_frame(poses, wings, tick)):
+                if not np.array_equal(lcd(emulator), expected_frame(poses, tick)):
                     raise ValueError(f"Title LCD mismatch on refresh {tick} with record {score:08d}")
                 if captures and skip is None and tick in (0, 18):
                     captures.mkdir(parents=True, exist_ok=True)
@@ -113,10 +105,23 @@ def check(rom, captures=None):
             emulator.tick(35, True)
             if np.array_equal(lcd(emulator)[:55], pause_top):
                 raise ValueError("Start did not resume the run")
+            emulator.tick(40, True)
+            emulator.button("start", 2)
+            emulator.tick(30, True)
+            emulator.button("select", 2)
+            emulator.tick(40, True)
+            actual = lcd(emulator)
+            run = read_score(actual)
+            if not run or not np.array_equal(actual, results(run, max(run, score), run > score, 3)):
+                raise ValueError(f"Incorrect memorial after {run}, previous best {score}")
+            if captures and not skip:
+                emulator.screen.image.convert("RGB").save(captures / "results.png")
+            emulator.button("b", 2)
+            advance_to(emulator, title_poses(max(run, score))[0], 75)
         finally:
             emulator.stop(save=False)
-    print("145 full LCD frames match the native title, strum and flying bats.")
-    print("Cold boot, both dedication skips, saved digits 12345678, guide, start, pause and resume passed.")
+    print("145 full LCD frames match the native title and strum.")
+    print("Cold boot, both dedication skips, saved digits 12345678, guide, start, pause, resume, record, memorial and title return passed.")
 
 
 if __name__ == "__main__":

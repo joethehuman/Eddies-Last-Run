@@ -34,7 +34,7 @@ Scenery has an independent random sequence. After the sign, each seven passes in
 
 ## Red Storm study
 
-The slate asphalt, plum shoulders, fractured rift walls, water tower, and pursuing bats are native artwork. Reflectors follow both curbs through each junction. The hand-pixeled turn arrow stands on a single mast behind the outer fence. The layered title and the illustrated guide, pause and results pages live in **art/rooftop**. Storm strikes follow an independent clock seeded when the run starts. The sky lights in stages and some bolts strike twice. Thunder uses the noise channel for a crack and low roll. **tools/build_bolt.py** packs the editable **art/storm-bolt.png** into two 8×16 object pairs. **src/art.c** assembles these above the treeline and **src/road.c** colors the cloud shelf.
+The slate asphalt, plum shoulders, fractured rift walls, water tower, and pursuing bats are native artwork. Reflectors follow both curbs through each junction. The hand-pixeled turn arrow stands on a single mast behind the outer fence. The title and memorial live in **art/storm**. The guide and pause use the original **art/rooftop** plates with matching cabinet colors. Storm strikes follow an independent clock seeded when the run starts. The sky lights in stages and some bolts strike twice. Thunder uses the noise channel for a crack and low roll. **tools/build_bolt.py** packs the editable **art/storm-bolt.png** into two 8×16 object pairs. **src/art.c** assembles these above the treeline and **src/road.c** colors the cloud shelf.
 
 ## Editable source
 
@@ -53,7 +53,7 @@ This GBDK 4.5.0 project is a separate copy of **Eddie's Last Run - Endless**. Th
 - **art/small-sprites.aseprite** contains the cassettes and shadows. **tools/build_art.py** packs their indexed export alongside the separate bat and runner masters. It also computes mirrored object lists and the per-distance positions of the cassettes and incoming bats. Regenerate those tables if the lane width or projection changes.
 - **art/eddie-runner.aseprite** is the editable 128×144 indexed sheet for Eddie. Export to **art/eddie-runner.png** with palette order intact and color zero transparent. Its four columns by three rows hold the straight run, left bank, and the four action poses (rise/land, jump tuck, duck/slide, stumble). **tools/runner_art.py** packs the same pixels without resampling. The GBC mirrors the left-bank cels for right banks. **art/sprite-studies.png** shows the packed runner and every small-sprite size.
 - **art/eddie-rift-fall.png** is the indexed 32×48 loss pose. The road packer derives each rift’s foreground edge from its painted shape. During the fall the renderer clips Eddie to that edge.
-- **art/rooftop/** holds the native title and strum frame, four title-bat poses, guide controls, pause cassette, memorial, record label, font and panel palettes. **tools/build_panels.py** packs them without resampling. The title alternates two background maps while its flock turns toward the guitar. The pause borrows the lower 128 tile patterns in bank zero and restores them on resume.
+- **art/storm/** holds the two V4 Aseprite masters. The original layers are under separate refinements. The title has two wrist cels. Static 8×16 objects provide the extra colors on each screen. The packer rejects a color or tile that does not fit. The old **art/rooftop/** artwork is preserved, and its guide, pause and control art remain active. Pause borrows the lower 128 tile patterns in bank zero and restores them on resume.
 - **src/sound.c** contains the four-bar score and action cues. **src/save.c** saves the record across two checksummed SRAM slots.
 
 From the extracted source folder on the original Mac, build the candidate into a separate ROM with the installed GBDK helper.
@@ -94,7 +94,7 @@ python3 -B game/tools/build_road.py
 python3 -B game/tools/build_panels.py
 ```
 
-Edit **art/rooftop/title.ora** at 160×144 in an OpenRaster editor. The roof scene occupies rows 32–119. **strum-hand.png** supplies a transparent downstroke cel at (40, 72). **title-palettes.txt** assigns each of the scene’s 20×11 tiles to a background palette. The packer keeps every visible RGB555 sample, places fine details on transparent objects and schedules color changes in LCD blanking intervals. Both title maps use live cartridge digits for the record.
+Use native 160×144 RGB555 (every RGB channel a multiple of eight). Export the first two cels of **art/storm/Title.aseprite** to **Title.png** and **Strum.png**. Export the visible composite of **Results.aseprite** to **Results.png**. Keep the live number areas clear. **Title.json** and **Results.json** specify the eight four-color background palettes, eight three-color object palettes, and object rectangles as [left, top, palette]. The first and last pens in background slot seven draw the score. **tools/title_hardware.py** picks an exact background palette per tile and sends only the remaining colors to objects. Both VRAM banks supply patterns. It does not resample the art, change color RAM during scanout, or require a solver. The generated maps and wrist overlays change together in VBlank.
 
 ```sh
 python3 -B game/tools/build_panels.py
@@ -106,10 +106,10 @@ For small-sprite edits in Aseprite, keep the sheet indexed with color zero trans
 
 ## Credits
 
-Unofficial Stranger Things fan game. Eddie Munson, the Upside Down, the demobats, and the Hawkins settings are from the series. The rooftop title was redrawn from the approved guitar pose study. The illustrated menu panels come from the local Night Chase review. The runner, both bat families, cassettes, shadows and lightning were redrawn for the accepted three-lane road.
+Unofficial Stranger Things fan game. Eddie Munson, the Upside Down, the demobats, and the Hawkins settings are from the series. The current layered title and memorial were adapted from Joe’s Eddie-Title-V4 and Eddie-Results-V4 Aseprite artwork. The guide and pause plates come from the local Night Chase review. The runner, both bat families, cassettes, shadows and lightning were redrawn for the accepted three-lane road.
 
 The GBDK runtime notice is in **credits/GBDK-runtime.txt**.
 
-The current memorial is **art/rooftop/memorial.png**. Its gold record label is a separate editable image. The earlier portrait is credited in **credits/Portrait.txt**.
+The earlier portrait is credited in **credits/Portrait.txt**.
 
 To edit roadside poses, change the indexed PNG sheets in **art/roadside/passes/** or edit the geometry in **tools/frontage_art.py** and run it to replace those seven sheets. Keep index zero transparent and use up to four material inks. Run **tools/build_road.py** after editing the sheets, sky or type. It reads the pose PNGs directly and leaves them intact.
