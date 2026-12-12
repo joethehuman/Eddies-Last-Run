@@ -125,6 +125,8 @@ static void check_street(uint16_t seed) {
                 if (previous_kind==TURN) assert((first-previous-33u)*256>=pace*37u);
                 if (previous_kind==TEAR || previous_kind==CREEPER)
                     assert((first-previous)*256>=pace*37u);
+                if (previous_kind==TAPES)
+                    assert((first-previous)*256>=pace*38u);
                 if (previous_kind==SPLIT) assert((first-previous)*256>=pace*36u);
                 if (e->kind==TEAR) {
                     unsigned half=e->rift_length*RIFT_HALF_LENGTH;
