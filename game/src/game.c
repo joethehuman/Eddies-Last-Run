@@ -515,7 +515,10 @@ static const char *hazard_notice(uint8_t *alert) {
                     return *alert ? "LONG RIFT  RIGHT >>>" : "LONG RIFT STAY RIGHT";
                 case CENTER_LANE|RIGHT_LANE:
                     return *alert ? "<<< LEFT   LONG RIFT" : "STAY LEFT  LONG RIFT";
-                case CENTER_LANE: return "< EITHER SIDE >";
+                case CENTER_LANE:
+                    if (ahead<=SPLIT_LENGTH && !*alert)
+                        return offset<0 ? "STAY LEFT  LONG RIFT" : "LONG RIFT STAY RIGHT";
+                    return ev->tape_lane==0 ? "<TAPES   RIFT  OPEN>" : "<OPEN   RIFT  TAPES>";
                 case LEFT_LANE: return "CENTER OR RIGHT  >>";
                 default: return "<<  LEFT OR CENTER";
             }
@@ -528,6 +531,9 @@ static const char *hazard_notice(uint8_t *alert) {
         // Boots need three ticks of rise to clear a low vine. Give that
         // command four more ticks (two normal road drawings) to respond.
         uint8_t cue=ev->kind==CREEPER ? 28u : half ? 24u : 26u;
+        // The first five tiers give a beginner three more ticks. An
+        // immediate response must still clear the whole obstacle.
+        if (level<5u) cue+=3u;
         uint8_t start=((pace*cue)>>8)+half;
         if (half) {
             uint8_t far_limit=(pace*33u>>8)-half;

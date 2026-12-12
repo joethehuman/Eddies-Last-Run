@@ -278,7 +278,9 @@ static void regular(uint8_t beat, uint8_t level, uint8_t roll) {
             lanes=blocked ? CENTER_LANE|RIGHT_LANE : LEFT_LANE|CENTER_LANE;
         }
         if (kind==TEAR && opening!=1u) {
-            uint8_t depths=level<3u ? 2u : 3u;
+            // A slow jump covers fewer road units. Introduce the deeper
+            // short gaps only once a prompt can allow a full reaction.
+            uint8_t depths=level<4u ? 1u : level<10u ? 2u : 3u;
             depth=1u+random_byte()%depths;
         }
     }
