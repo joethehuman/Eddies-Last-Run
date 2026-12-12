@@ -33,7 +33,23 @@ def ink_mask(image):
 
 
 def guide():
+    from build_art import FONT
+
     image = sheet("guide").convert("RGB")
+    # Use the original five-pixel letterforms and two inks. Both kinds of
+    # rift need a plain-language instruction on the existing controls page.
+    rows = ("MOVE OR TURN", "DODGE LONG RIFTS",
+            "JUMP LOW VINES", "AND SHORT RIFTS",
+            "DUCK UNDER BATS", "AND HIGH VINES")
+    for i, line in enumerate(rows):
+        y = 31 + (i // 2) * 30 + (i % 2) * 13
+        ink = (224, 224, 208) if i % 2 else (240, 216, 168)
+        image.paste((8, 16, 24), (53, y, 155, y+7))
+        for j, letter in enumerate(line):
+            for dy, bits in enumerate(FONT[letter].split()):
+                for dx, bit in enumerate(bits):
+                    if bit == "1":
+                        image.putpixel((53+j*6+dx, y+dy), ink)
     controls = sheet("guide-controls")
     masks = [ink_mask(controls.crop((x, 0, x + 8, 8))) for x in range(0, controls.width, 8)]
     arrow = masks[0].crop((0, 0, 7, 7))
