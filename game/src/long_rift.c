@@ -35,13 +35,14 @@ void split_edge(uint16_t view, uint8_t left, uint8_t *edge) BANKED {
 }
 
 // Patch only the cut. Map bytes are packed in horizontal runs following
-// each aligned tile strip. A reflected map reuses the same tile patterns.
-static void copy_cut(const RoadPatch *patch, uint8_t *map, uint8_t page, uint8_t flip) NONBANKED {
+// the aligned patterns, palettes and foreground accent positions.
+static void copy_cut(const RoadPatch *patch, uint8_t *map, uint8_t page, RoadPaint *paint) NONBANKED {
     uint8_t bank=CURRENT_BANK;
     SWITCH_ROM(patch->bank);
     const uint8_t *src=patch->patterns+((uint16_t)patch->count<<4);
-    uint8_t skip=*src++;
-    if (flip) src+=skip;
+    uint8_t header=41u+2u*src[40];
+    memcpy(paint,src,header);
+    src+=header;
     while (*src!=255u) {
         uint8_t row=*src++;
         uint8_t *dst=map+((uint16_t)row<<5)+*src++;
@@ -58,9 +59,9 @@ static void copy_cut(const RoadPatch *patch, uint8_t *map, uint8_t page, uint8_t
 void split_paint(uint16_t view, RoadPatch *patch, RoadPaint *paint,
                  uint8_t *map, uint8_t page) BANKED {
     uint8_t lanes=(view-SPLIT_VIEW)>>6;
-    *patch=split_patch[shape(lanes)*SPLIT_POSES+(view&63u)];
-    memcpy(paint->bg,split_colors,sizeof(split_colors));
-    memset(paint->obj,0,sizeof(paint->obj));
-    paint->count=0;
-    copy_cut(patch,map,page,lanes & RIGHT_LANE);
+    // Reflect only the fracture, never the uncovered road.
+    uint8_t layout=shape(lanes);
+    if (lanes & RIGHT_LANE) layout=lanes==RIGHT_LANE ? 4u : 3u;
+    *patch=split_patch[(uint16_t)layout*SPLIT_POSES+(view&63u)];
+    copy_cut(patch,map,page,paint);
 }

@@ -12,6 +12,7 @@ from itertools import groupby
 from PIL import Image
 
 from obstacle_art import sheet
+from obstacle_tiles import draw_hazard
 from road_geometry import (
     SRC, HORIZON, FOCAL, HEIGHT, WORLD_PER_DISTANCE, FOOT_Z,
     ROAD_REPEAT, GROUND, VERGE, bank_file, mirrored_tiles, road_frame, tile,
@@ -23,16 +24,8 @@ LENGTH = 132
 DISTANCES = tuple(LENGTH+n for n in (164,138,118,102,88,76,66,58,52,46,40,36,32,28,24,20,17,14,11,8,6,4,2,0,-2,-4)) + (
     122,116,110,104,98,92,86,80,74,68,62,56,50,44,40,36,32,28,24,20,17,14,11,8,6,4,2,0,-2,
 )
-SHAPES = (3,2,1)
+SHAPES = (3,2,1,6,4)
 VOID, WALL, LAVA, _ = sheet("rift")[1]
-ASPHALT, GRAVEL, STRIPE = GROUND[2], VERGE[1], GROUND[3]
-PALETTES = {
-    2: (ASPHALT, VOID, WALL, LAVA),
-    3: (GRAVEL, STRIPE, VOID, LAVA),
-    6: (ASPHALT, GRAVEL, VOID, LAVA),
-    7: (ASPHALT, STRIPE, VOID, LAVA),
-}
-
 
 def project(d):
     return HORIZON + (HEIGHT * FOCAL) / max(.1, FOOT_Z + d * WORLD_PER_DISTANCE)
@@ -57,6 +50,10 @@ def triangle(t):
 
 def cut(shape, distance):
     """Zero is solid road. At row 127 a divider is 17 pixels from center."""
+    # Reflect just the fracture. Curb reflectors, gravel and lane dashes
+    # belong to the current road, never to the opposite shoulder.
+    if shape & 4:
+        return cut(3 if shape == 6 else 1, distance).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
     m = Image.new("L", (160,88))
     p = m.load()
     far = project(distance)
@@ -100,46 +97,28 @@ def cut(shape, distance):
 
 
 @lru_cache(None)
-def choose_palette(colors):
-    def cost(ink,slot):
-        # Preserve a clear drop and a bright lip even at the horizon.
-        return sum((i-j)**2 for i,j in zip(ink,slot)) * (12 if ink in (VOID,LAVA,GRAVEL,STRIPE) else 1)
-    def error(p):
-        return sum(n*min(cost(k,v) for v in PALETTES[p]) for k,n in colors)
-    return min(PALETTES,key=error)
+def surface(phase):
+    return road_frame("straight", phase)
 
 
 def paint(shape, distance):
-    phase = (-distance)%ROAD_REPEAT
-    floor = floor_image(phase)
-    mask = cut(shape,distance)
-    source = floor.copy()
-    for i,ink in enumerate((VOID,WALL,LAVA),1):
-        source.paste(ink,(0,0,160,88),mask.point(lambda v: 255 if v==i else 0))
-    pixels = Image.new("L",floor.size)
-    actual = floor.copy()
-    cells = {}
-    for y in range(0,88,8):
-        for x in range(0,160,8):
-            box = (x,y,x+8,y+8)
-            if not mask.crop(box).getbbox(): continue
-            colors = tuple(sorted((c,n) for n,c in source.crop(box).getcolors()))
-            p = choose_palette(colors)
-            inks = PALETTES[p]
-            lut = {c:min(range(4),key=lambda i:sum((a-b)**2 for a,b in zip(c,inks[i]))) for c,_ in colors}
-            for yy in range(y,y+8):
-                for xx in range(x,x+8):
-                    index = lut[source.getpixel((xx,yy))]
-                    actual.putpixel((xx,yy),inks[index])
-                    pixels.putpixel((xx,yy),index)
-            cells[(y//8,x//8)] = (tile(pixels,x,y),p)
-    return actual,cells,mask
+    # Match short gaps. No trade between the asphalt and the rift wall
+    # is allowed. A tile with more than four visible inks uses transparent
+    # detail on OBJ palette 4 underneath the player, bats and tapes.
+    plane, attrs = surface((-distance) % ROAD_REPEAT)
+    mask = cut(shape, distance)
+    image, colors, touched, pieces, palette = draw_hazard(
+        plane, attrs, mask, (VOID, WALL, LAVA))
+    cells = {divmod(i, 20): (tile(image, i % 20 * 8, i // 20 * 8), colors[i])
+             for i in sorted(touched)}
+    return cells, pieces, palette, mask
 
 
 # The most expensive straight uses 82 dynamic patterns. These cells and
 # the leading part of the straight must fit on a single hidden page.
 BASE = 84
 LIMIT = 144
+SPILL = 18
 FIRST = DISTANCES[0]
 LAST = DISTANCES[-1]
 
@@ -161,24 +140,31 @@ def span_map(ids):
     return result
 
 
-def pack(cells, shape):
-    bits = bytearray()
+def pack(cells, pieces, palette):
+    # Pattern pairs first, in the OBJ-addressable portion of the page.
+    # Only a few close poses need the existing bank-one overflow strip.
+    bits = bytearray(b"".join(pair for _, _, pair in pieces))
+    assert BASE + len(bits) // 16 <= 128 and len(pieces) <= 23
     patterns = {}
     ids = {}
-    for pos, (data,palette) in cells.items():
+    for pos, (data, slot) in cells.items():
         if data not in patterns:
-            index = BASE+len(bits)//16
-            assert index < LIMIT, (shape,index)
+            index = BASE + len(bits) // 16
+            assert index < LIMIT + SPILL, index
+            entry = (128 + index) & 255 if index < LIMIT else 110 + index - LIMIT
             for reflected, flags in mirrored_tiles(data):
-                patterns.setdefault(reflected, ((128+index)&255,flags))
+                patterns.setdefault(reflected, (entry, flags | (8 if index >= LIMIT else 0)))
             bits.extend(data)
         idx, flags = patterns[data]
-        ids[pos] = (idx, flags|palette)
-    forward = span_map(ids)
-    assert 0<len(bits) and len(forward)<256
-    reverse = b'' if shape==2 else span_map({(r,19-c):(t,a^32) for (r,c),(t,a) in ids.items()})
-    record = bits + bytes((len(forward),)) + forward + reverse
-    return len(bits)//16, record.ljust((len(record)+15)&~15,b'\0')
+        ids[pos] = (idx, flags | slot)
+    record = bits.copy()
+    for r, g, b in palette:
+        record.extend(((r >> 3) | (g >> 3) << 5 | (b >> 3) << 10).to_bytes(2, "little"))
+    record.append(len(pieces))
+    for x, y, _ in pieces:
+        record.extend((x + 8, y + 72))
+    record.extend(span_map(ids))
+    return len(bits) // 16, record.ljust((len(record) + 15) & ~15, b"\0")
 
 
 def available():
@@ -197,7 +183,7 @@ def available():
 
 
 def build():
-    assert len(DISTANCES)<=64 and LENGTH>38*776/256
+    assert len(DISTANCES)<=64
     sizes = re.findall(r'forest_road_\d+\+\d+, (\d+)\}', (SRC/'road_frames.h').read_text())
     assert max(map(int,sizes[:36]))<=BASE*16
     rooms = available()
@@ -206,8 +192,8 @@ def build():
     lips = []
     for shape in SHAPES:
         for d in DISTANCES:
-            _,cells,mask = paint(shape,d)
-            count,record = pack(cells,shape)
+            cells,pieces,palette,mask = paint(shape,d)
+            count,record = pack(cells,pieces,palette)
             # At boot height a four-pixel sole needs at least half support.
             for x in (46,80,114):
                 assert bool(mask.getpixel((x,71))) == (0<=d<=LENGTH and bool(shape & (1<<((x-46)//34))))
@@ -218,7 +204,7 @@ def build():
                 data[bank] = bytearray()
             poses.append((bank,len(data[bank]),count))
             data[bank].extend(record)
-            if d in (LENGTH,LENGTH-2):
+            if shape in (3,2,1) and d in (LENGTH,LENGTH-2):
                 edge = []
                 for x in range(30,130):
                     box = mask.crop((x,0,x+1,88)).getbbox()
@@ -238,8 +224,6 @@ def build():
         for bank in data:
             out.write(f"extern const uint8_t split_{bank}[];\n")
         out.write("static const uint8_t split_pose[] = {"+",".join(str(nearest(d)) for d in range(FIRST,LAST-1,-1))+"};\n")
-        out.write("static const palette_color_t split_colors[] = {")
-        out.write(','.join(str((r>>3)|((g>>3)<<5)|((b>>3)<<10)) for p in PALETTES.values() for r,g,b in p)+"};\n")
         out.write("static const RoadPatch split_patch[] = {\n")
         for n, offset, count in poses:
             out.write(f"    {{split_{n}+{offset},{n},{count}}},\n")

@@ -61,6 +61,8 @@ static uint8_t lot_bank, lot_count, lot_tone, visible_tone;
 static const uint8_t *lot_patterns;
 static uint16_t lot_pose, floor_view;
 static RoadPatch patch;
+#define CUT_TILES (PAGE_TILE_BYTES/16u-SPLIT_BASE)
+static uint8_t cut_overflow;
 static uint8_t ink_tile[2];
 #define READY 5u
 static uint8_t *hud;
@@ -131,7 +133,7 @@ static void compose_ink(uint8_t bank) {
 }
 
 static void prepare_ink(uint8_t bank) {
-    ink_tile[bank]=patch.count ? 128u+PATCH_BASE : 128u;
+    ink_tile[bank]=view>=SPLIT_VIEW ? 128u+SPLIT_BASE : patch.count ? 128u+PATCH_BASE : 128u;
     accents[bank]=0;
     flip_pieces[bank]=0;
     welcome_page[bank]=(view>=ROAD_LANDMARK && view<ROAD_LANDMARK+WELCOME_FRAMES);
@@ -272,7 +274,10 @@ void road_present(void) BANKED {
         if (lot_count) {
             road_dma(lot_bank,lot_patterns,0x9600u,lot_count-1u);
         }
-        if (ready->tile_bytes>PAGE_TILE_BYTES) {
+        if (cut_overflow) {
+            VBK_REG=1;
+            road_dma(patch.bank,patch.patterns+CUT_TILES*16u,0x96e0u,cut_overflow-1u);
+        } else if (ready->tile_bytes>PAGE_TILE_BYTES) {
             VBK_REG=1;
             road_dma(ready->bank,ready->bytes+PAGE_TILE_BYTES,0x96e0u,
                      ((ready->tile_bytes-PAGE_TILE_BYTES)>>4)-1u);
@@ -595,7 +600,7 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
             page_load.pending=1;
         }
         maps(f,page^1u);
-        patch.count=lot_count=lot_tone=0;
+        patch.count=cut_overflow=lot_count=lot_tone=0;
         if (pose || patch.bank || view>=SPLIT_VIEW) {
             uint16_t size=view>=SPLIT_VIEW ? ROAD_MAP_SIZE : LOT_END-SKY_MAP_SIZE;
             copy_from_rom(f->bank,ground_ids,buffer+SKY_MAP_SIZE,size);
@@ -603,6 +608,12 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
         }
         if (view>=SPLIT_VIEW) {
             split_paint(view,&patch,&hazard_paint[page^1u],buffer+SKY_MAP_SIZE,(page^1u)<<3);
+            // The largest cuts share the same bank-one overflow strip as
+            // close obstacles. Publish those tiles only at the map flip.
+            if (patch.count>CUT_TILES) {
+                cut_overflow=patch.count-CUT_TILES;
+                patch.count=CUT_TILES;
+            }
         } else if (patch.bank) {
             patch_hazard(&patch,(key>>8)*36u+phase,buffer+SKY_MAP_SIZE,
                          &hazard_paint[page^1u],(page^1u)<<3);
