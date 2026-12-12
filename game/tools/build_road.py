@@ -18,6 +18,7 @@ from obstacle_art import FAR, NEAR, STEP, FULL_DISTANCES, PARTIAL_DISTANCES, haz
 from landmarks import WELCOME_STEP, WELCOME_LENGTH, draw_landmark
 import welcome_ink
 import road_patches
+import long_rifts
 from frontage_tiles import pack_frontages
 from build_roadside import BUILDING, BRICK, WELCOME, pack as pack_roadside_art
 
@@ -555,6 +556,7 @@ def build():
     banks = write_views(views, "road_frames.h")
     pack_frontages(vistas,road_bank(banks-1))
     road_patches.build(road_bank(banks-1))
+    long_rifts.build()
     print(f"{len(views)} road, bank and hazard views in {banks} ROM banks")
 
 

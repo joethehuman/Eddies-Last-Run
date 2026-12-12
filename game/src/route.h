@@ -3,7 +3,7 @@
 #include <gb/gb.h>
 #include <stdint.h>
 
-enum Encounter { TAPES = 1, TEAR, ROOT, TURN, SWOOP, CREEPER };
+enum Encounter { TAPES = 1, TEAR, ROOT, TURN, SWOOP, CREEPER, SPLIT };
 // These IDs match the indexed elevations in tools/landmarks.py.
 enum Landmark {
     LOT_SCHOOL=1, LOT_LAB, LOT_WARM_TRAILER, LOT_TOWER, LOT_RANCH,
@@ -13,6 +13,9 @@ enum Landmark {
 enum LaneMask { LEFT_LANE = 1, CENTER_LANE = 2, RIGHT_LANE = 4, ALL_LANES = 7 };
 #define WELCOME_TRAVEL 120u
 #define RIFT_HALF_LENGTH 4u
+// A split is measured from its exit. Even at the cap one jump travels
+// less than 116 units. The dry side is supported throughout.
+#define SPLIT_LENGTH 132
 #define PACE_START 296u
 #define PACE_MAX 776u
 #define PACE_STEP 20u
@@ -30,6 +33,7 @@ enum LaneMask { LEFT_LANE = 1, CENTER_LANE = 2, RIGHT_LANE = 4, ALL_LANES = 7 };
 #define NO_TURN 32767
 
 typedef struct {
+    // Center of a hazard, last pickup of a free line or far lip of a split.
     uint16_t at;
     uint8_t kind, tape_lane, flags, lanes, rift_length;
     int8_t direction;

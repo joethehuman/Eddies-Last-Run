@@ -1,14 +1,13 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include "art.h"
+#include "long_rift.h"
 #include "road.h"
 #include "road_copy.h"
 #include "route.h"
 #include "save.h"
 #include "sound.h"
 #include "ui.h"
-
-#include "rift_support.h"
 
 #define RIFT_TAKEOFF_FRAMES 5u
 #define ROAD_FEET 128u
@@ -37,7 +36,7 @@ static uint16_t landmark_start, lot_clock, lot_step;
 static uint8_t active_lot, welcome_pending, turn_settle;
 static uint8_t rift_pending;
 static uint16_t footfall_time;
-static int8_t rift_contact;
+static int16_t rift_contact;
 
 static const char *hud_notice;
 static char pace_notice[] = "PACE UP  01";
@@ -197,16 +196,14 @@ static void collect(Event *ev, int16_t ahead) {
 
 // A rift is a loss of support under the soles. Vines still require jump height.
 static uint8_t passed_rift(const Event *ev, int16_t ahead) {
-    if (ahead>12) return 0;
-    uint8_t layout=(ev->rift_length-1u)*3u + (ev->lanes==ALL_LANES ? 0u :
-                   (ev->lanes & RIGHT_LANE ? 2u : 1u));
-    const RiftContact *lip=&rift_support[layout][offset+LANE_WIDTH];
-    uint8_t over=ahead<=lip->near && ahead>=lip->far;
+    uint8_t split=ev->kind==SPLIT;
+    if (ahead>(split ? SPLIT_LENGTH : 12)) return 0;
+    uint8_t over=split ? ahead>=0 && blocked_lane(ev) : rift_over(ev,offset,ahead);
     if (jump>2u) {
         rift_pending=0;
     } else if (rift_pending) {
         // A step back onto the intact shoulder also recovers a marginal landing.
-        if (!over && (rift_contact>lip->near || rift_contact<lip->far)) rift_pending=0;
+        if (!over && (split || !rift_over(ev,offset,rift_contact))) rift_pending=0;
         else if ((uint16_t)(sys_time-footfall_time)>=RIFT_TAKEOFF_FRAMES &&
                  road_lip_shown(ev,rift_contact,RIFT_TAKEOFF_FRAMES)) {
             rift_pending=0;
@@ -218,23 +215,23 @@ static uint8_t passed_rift(const Event *ev, int16_t ahead) {
             art_start_fall(80+offset,ev,ahead);
             finish_run(END_RIFT);
         } else {
-            rift_contact=(int8_t)(((ahead+14)&~3)-12);
+            rift_contact=split ? ahead : ((ahead+14)&~3)-12;
             footfall_time=sys_time;
             rift_pending=1;
         }
     }
     // Even a short rift at full pace must consume a pending footfall.
-    return !rift_pending && ahead<-(int16_t)(ev->rift_length*RIFT_HALF_LENGTH+2u);
+    return !rift_pending && (split ? ahead<0 : ahead<-(int16_t)(ev->rift_length*RIFT_HALF_LENGTH+2u));
 }
 
 static void check_events(void) {
     for (uint8_t i = 0; i < route_count; ++i) {
         Event *ev = route_event(i);
         int16_t ahead = ahead_of(ev);
-        if (ahead > (int16_t)MAX_TAPE_LEAD) break;
+        if (ahead > SPLIT_LENGTH) break;
         if (ev->flags & EVENT_DONE) continue;
         collect(ev,ahead);
-        if (ev->kind==TEAR) {
+        if (ev->kind==TEAR || ev->kind==SPLIT) {
             uint8_t passed=passed_rift(ev,ahead);
             if (death_timer) return;
             if (!passed) continue;
@@ -453,22 +450,27 @@ static const Event *draw_events(uint8_t *landmark) {
     for (uint8_t i=0; i<route_count; ++i) {
         Event *ev = route_event(i);
         int16_t ahead=ahead_of(ev);
-        if (turning || ahead>TAPE_SIGHT+(int16_t)MAX_TAPE_LEAD ||
+        if (turning || ahead>SPLIT_FAR+8 ||
             (ev->kind==TURN && !(ev->flags & EVENT_DONE))) break;
         if (!road_hazard && ahead<166 && ahead>=-22 &&
             (ev->kind==TEAR || ev->kind==ROOT || ev->kind==CREEPER)) road_hazard=ev;
+        if (!road_hazard && ev->kind==SPLIT && ahead>=SPLIT_LAST) road_hazard=ev;
         if (ev->kind==SWOOP) {
             // Give the welcome sign's object ink a full map swap to clear
             // before the incoming formation and its tapes share those rows.
             if (*landmark==WELCOME_LOT && ahead<=180 && ahead>=-22) *landmark=NO_LANDMARK;
             if (ahead<=150 && ahead>=-8) art_wave(ahead+8,rhythm);
         }
+        // Let the first hazard leave before the town line comes into view.
+        // Never lure the runner off the dry shoulder before the far lip.
+        if (ev->kind==TAPES && welcome_pending) break;
         if (ev->tape_lane==NO_TAPE) continue;
         for (int8_t tape=2; tape>=0; --tape) {
             int16_t d=ahead-tape_distance(ev,tape);
             if ((ev->flags&(1u<<tape)) || d<0 || d>TAPE_SIGHT) continue;
             art_pickup(d,ev->tape_lane);
         }
+        if (ev->kind==SPLIT && ahead>=0) break;
     }
     art_roadside_end();
     return road_hazard;
@@ -494,9 +496,22 @@ static const char *hazard_notice(uint8_t *alert) {
         const Event *ev=route_event(i);
         int16_t ahead=ahead_of(ev);
         if (ev->flags&EVENT_DONE) continue;
+        if (ev->kind==SPLIT) {
+            if (ahead>SPLIT_FAR) break;
+            *alert=blocked_lane(ev)!=0;
+            switch (ev->lanes) {
+                case LEFT_LANE|CENTER_LANE:
+                    return *alert ? "LONG RIFT  RIGHT >>>" : "LONG RIFT STAY RIGHT";
+                case CENTER_LANE|RIGHT_LANE:
+                    return *alert ? "<<< LEFT   LONG RIFT" : "STAY LEFT  LONG RIFT";
+                case CENTER_LANE: return "< EITHER SIDE >";
+                case LEFT_LANE: return "CENTER OR RIGHT  >>";
+                default: return "<<  LEFT OR CENTER";
+            }
+        }
         if (ahead<0 && ev->kind!=TEAR) continue;
         if (ahead>148) break;
-        if (ev->kind==TAPES) return "< > COLLECT TAPES";
+        if (ev->kind==TAPES) return welcome_pending ? "" : "< > COLLECT TAPES";
         // Leave enough airtime for the far lip when the jump prompt first appears.
         uint8_t half=ev->kind==TEAR ? ev->rift_length*RIFT_HALF_LENGTH : 0u;
         // Boots need three ticks of rise to clear a low vine. Give that
@@ -508,6 +523,7 @@ static const char *hazard_notice(uint8_t *alert) {
             if (start>far_limit) start=far_limit;
         }
         if (ahead>start) return approach_notice(ev);
+        if (ev->lanes!=ALL_LANES && !blocked_lane(ev) && lane) return approach_notice(ev);
         *alert=1;
         if (ev->kind==TEAR) return "A/UP JUMP THE RIFT";
         if (ahead<=half+(pace>>8)*2u) return approach_notice(ev);
@@ -591,15 +607,17 @@ static void draw_run(void) {
     // Ease the repeating road into the near, precomposited contact
     // frames over the length of the approach. Never reset it on exit.
     uint8_t floor=road_phase;
-    if (road_hazard && preview<=156 && preview>=-20 && !rift_pending) {
-        uint8_t target=180-preview;
+    if (road_hazard && preview<=SPLIT_FAR && preview>=-20 && !rift_pending) {
+        int16_t approach=preview;
+        if (road_hazard->kind==SPLIT) approach-=SPLIT_LENGTH;
+        uint16_t target=(preview>180 ? 324 : 180)-preview;
         while (target>=36u) target-=36u;
-        if (preview<=60) road_phase=floor=(uint8_t)target;
+        if (approach<=60) road_phase=floor=(uint8_t)target;
         else {
             int16_t error=floor-target;
             if (error>=18) error-=36;
             if (error< -18) error+=36;
-            int8_t step=target+error*(preview-60)/96;
+            int8_t step=target+error*(approach-60)/96;
             floor=step<0 ? step+36 : step>=36 ? step-36 : step;
         }
     }

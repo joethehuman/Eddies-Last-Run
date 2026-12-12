@@ -15,7 +15,7 @@ typedef struct {
 } RoadFrame;
 #include "road_frames.h"
 #include "frontages.h"
-#include "road_patches.h"
+#include "long_rift.h"
 #if PATCH_BASE != 96
 #error "Hazard tile addresses must match patch_hazard"
 #endif
@@ -72,7 +72,7 @@ uint8_t road_turn_exit_phase(void) BANKED { return TURN_EXIT_PHASE; }
 static RoadPaint hazard_paint[2];
 
 static uint8_t is_hazard(uint16_t frame) {
-    return frame>=ROAD_RIFT && frame<ROAD_LANDMARK;
+    return (frame>=ROAD_RIFT && frame<ROAD_LANDMARK) || frame>=SPLIT_VIEW;
 }
 
 // Keep all actors in their original relative OAM order. Native ink that a
@@ -224,7 +224,7 @@ static void stream(uint8_t vblank) {
             VBK_REG = page^1u;
             bank=patch.bank;
             src=patch.patterns+offset;
-            target=0x8800u+PATCH_BASE*16u;
+            target=0x8800u+(view>=SPLIT_VIEW ? SPLIT_BASE : PATCH_BASE)*16u;
             size=(uint16_t)patch.count<<4;
             blocks=(size-offset)>>4;
         } else {
@@ -233,7 +233,8 @@ static void stream(uint8_t vblank) {
             size = MAP_SIZE;
             // Read the HUD, sky and any patched rows from WRAM. Stream
             // the remaining ground rows straight from their ROM bank.
-            uint16_t boundary=(lot_count || patch.count) ? LOT_END : SKY_MAP_SIZE;
+            uint16_t boundary=view>=SPLIT_VIEW ? MAP_SIZE :
+                              (lot_count || patch.count) ? LOT_END : SKY_MAP_SIZE;
             if (offset<boundary) {
                 src = (stage==3u ? buffer : buffer+MAP_SIZE)+offset;
                 blocks = (boundary-offset)>>4;
@@ -330,7 +331,8 @@ static void maps(const RoadFrame *f, uint8_t page_bank) {
     const uint8_t *strip = fh_sky_routes + (uint16_t)scene*560u;
     const uint8_t *ground = f->bytes + f->tile_bytes;
     next_origin=255u;
-    if (view >= ROAD_LANDMARK) {
+    uint8_t welcome=view>=ROAD_LANDMARK && view<SPLIT_VIEW;
+    if (welcome) {
         const uint8_t *attrs=ground+(page_bank ? 2u : 1u)*MAP_SIZE;
         ground_ids=ground+SKY_MAP_SIZE;
         ground_attrs=attrs+SKY_MAP_SIZE;
@@ -366,7 +368,7 @@ static void maps(const RoadFrame *f, uint8_t page_bank) {
         ground_ids=ground;
         ground_attrs=ground+(page_bank ? 2u : 1u)*ROAD_MAP_SIZE;
     }
-    uint8_t roof=lot_pose || view>=ROAD_LANDMARK;
+    uint8_t roof=lot_pose || welcome;
     if (scene!=page_scene[page_bank] || next_origin!=page_shift[page_bank]) {
         map_start=0;
         memcpy(buffer,hud,HUD_FAR);
@@ -475,12 +477,19 @@ static uint16_t rift_frame(const Event *rift, uint8_t delta) {
     return ROAD_PARTIAL_RIFT+(uint16_t)layout*PARTIAL_POSES+partial_pose[delta];
 }
 
-uint8_t road_lip_shown(const Event *rift, int8_t snapped, uint8_t frames) BANKED {
-    return visible==rift_frame(rift,(uint8_t)(156-snapped)) &&
+uint8_t road_lip_shown(const Event *rift, int16_t snapped, uint8_t frames) BANKED {
+    uint16_t lip=rift->kind==SPLIT ? split_view(rift->lanes,snapped) :
+                 rift_frame(rift,(uint8_t)(156-snapped));
+    return visible==lip &&
            (uint16_t)(sys_time-visible_since)>=frames;
 }
 
 void road_freeze_rift(const Event *rift, int16_t ahead, uint8_t left, uint8_t *edge) BANKED {
+    if (rift->kind==SPLIT) {
+        frozen_rift=split_view(rift->lanes,ahead);
+        split_edge(frozen_rift,left,edge);
+        return;
+    }
     // Contact is inside a lip, at most twelve units either side of center.
     // Round once so the picture and its clipping mask select the same native pose.
     uint8_t row=(uint8_t)(ahead+14)>>2;
@@ -518,6 +527,9 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
             choice = ROAD_TURN + travel;
             flip = direction > 0;
             angle = ((uint16_t)travel*20u + TURN_ARC_LENGTH/2u) / TURN_ARC_LENGTH;
+        } else if (hazard && hazard->kind==SPLIT) {
+            if (ahead<=SPLIT_FAR && ahead>=SPLIT_LAST)
+                choice=split_view(hazard->lanes,ahead);
         } else if (hazard && ahead <= 156 && ahead >= -20) {
             uint8_t delta = (uint8_t)(156-ahead);
             if (hazard->kind==TEAR) {
@@ -540,9 +552,9 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
             pose=1u+(landmark-1u)*(FRONTAGE_TICKS/FRONTAGE_STEP)+landmark_age/FRONTAGE_STEP;
         // Distant obstacles have a sparse drawing cadence. Their floor
         // changes every step even while the obstacle holds the same size.
-        const uint8_t *entry=is_hazard(choice) ? patch_index[choice-ROAD_RIFT] : 0;
-        patch.bank=entry ? entry[0] : 0;
-        uint16_t next_floor=patch.bank ? phase : choice;
+        uint16_t key=choice>=ROAD_RIFT && choice<ROAD_LANDMARK ? hazard_key(choice-ROAD_RIFT) : 0;
+        patch.bank=(uint8_t)key;
+        uint16_t next_floor=patch.bank || choice>=SPLIT_VIEW ? phase : choice;
         if (choice==visible && next_floor==floor_view && flip==mirror &&
             next_scene==last_scene && pose==lot_pose) {
             compose_ink(page);
@@ -567,12 +579,15 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
         }
         maps(f,page^1u);
         patch.count=lot_count=lot_tone=0;
-        if (pose || patch.bank) {
-            copy_from_rom(f->bank,ground_ids,buffer+SKY_MAP_SIZE,LOT_END-SKY_MAP_SIZE);
-            copy_from_rom(f->bank,ground_attrs,buffer+MAP_SIZE+SKY_MAP_SIZE,LOT_END-SKY_MAP_SIZE);
+        if (pose || patch.bank || view>=SPLIT_VIEW) {
+            uint16_t size=view>=SPLIT_VIEW ? ROAD_MAP_SIZE : LOT_END-SKY_MAP_SIZE;
+            copy_from_rom(f->bank,ground_ids,buffer+SKY_MAP_SIZE,size);
+            copy_from_rom(f->bank,ground_attrs,buffer+MAP_SIZE+SKY_MAP_SIZE,size);
         }
-        if (patch.bank) {
-            patch_hazard(&patch,entry[1]*36u+phase,buffer+SKY_MAP_SIZE,
+        if (view>=SPLIT_VIEW) {
+            split_paint(view,&patch,&hazard_paint[page^1u],buffer+SKY_MAP_SIZE,(page^1u)<<3);
+        } else if (patch.bank) {
+            patch_hazard(&patch,(key>>8)*36u+phase,buffer+SKY_MAP_SIZE,
                          &hazard_paint[page^1u],(page^1u)<<3);
         }
         if (pose) {

@@ -15,7 +15,7 @@ void road_init(uint8_t district, int8_t direction) BANKED;
 void road_reveal(void) BANKED;
 void road_present(void) BANKED;
 extern uint16_t camera_tick;
-uint8_t road_lip_shown(const Event *rift, int8_t snapped, uint8_t frames) BANKED;
+uint8_t road_lip_shown(const Event *rift, int16_t snapped, uint8_t frames) BANKED;
 void road_freeze_rift(const Event *rift, int16_t ahead, uint8_t left, uint8_t *edge) BANKED;
 uint8_t road_fall_ready(void) BANKED;
 void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
