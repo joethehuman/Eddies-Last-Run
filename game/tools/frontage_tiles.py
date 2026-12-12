@@ -1,14 +1,25 @@
 """Pack independent, transparent-by-cell roadside passes for the CGB map."""
+from functools import lru_cache
+
 from PIL import Image
 
 from landmarks import FRONTAGES, PASS_LENGTH, draw_landmark
-from road_geometry import SRC, bank_file, tile
+from road_geometry import FOCAL, HEIGHT, HORIZON, SRC, bank_file, tile
+from road_surface import paint_surface
 
 FIRST_BANK = 140
 END_BANK = 188  # Independent hazard graphics start here.
 DIRECTORY = 64
 TILE_LIMIT = 32
 STEP = 2
+
+
+@lru_cache(None)
+def earth_bank():
+    """Preserve the fixed shadow at the foot of the trees through a roof tile."""
+    floor, _ = paint_surface("straight", 0., 0., 1., 0., HORIZON, FOCAL, HEIGHT)
+    # The frontage palette shares soil and shadow with the ground.
+    return floor.crop((0, 0, 160, 8)).point([0] + [1]*255)
 
 
 def patch(kind, age, sky):
@@ -28,7 +39,12 @@ def patch(kind, age, sky):
             chip = layer.crop(box)
             if not chip.getbbox():
                 continue
-            base = sky.crop(box) if y < 56 else Image.new("P",(8,8),1)
+            if y < 56:
+                base = sky.crop(box)
+            elif y == 56:
+                base = earth_bank().crop((x, 0, x+8, 8))
+            else:
+                base = Image.new("P", (8, 8), 1)
             base.paste(chip, (0,0), chip.point([0]+[255]*255, "L"))
             patterns.extend(tile(base,0,0))
             offsets.append(y//8*32+x//8)

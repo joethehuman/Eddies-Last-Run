@@ -428,7 +428,7 @@ static uint8_t roadside_lot(uint8_t *age) {
     if (turning || turn_settle) return NO_LANDMARK;
     if (active_lot!=NO_LANDMARK) {
         uint16_t elapsed=active_lot==WELCOME_LOT ? distance-landmark_start :
-                         (lot_clock*lot_step)>>8;
+                         ((distance-landmark_start)*lot_step)>>8;
         if (elapsed<(active_lot==WELCOME_LOT ? WELCOME_TRAVEL : LANDMARK_DURATION)) {
             *age=(uint8_t)elapsed;
             return active_lot;
@@ -445,10 +445,13 @@ static uint8_t roadside_lot(uint8_t *age) {
         *age=(uint8_t)(distance-landmark_start);
         return active_lot;
     }
-    if (lot_clock<276u) return NO_LANDMARK;
+    if (lot_clock<260u) return NO_LANDMARK;
     // Even an unqueued junction just beyond the horizon must be safe.
-    // This span is shorter than a pace interval, so reserve one speedup.
-    uint16_t space=ROUTE_LOOKAHEAD-JUNCTION_CLEARANCE;
+    // Use a fixed stretch of road for the whole elevation. Its span
+    // grows more slowly than pace, from about 145 ticks down to 98.
+    // Distance also keeps the lot moving with a stumble or a held lip.
+    uint16_t span=168u+6u*level;
+    if (span>ROUTE_LOOKAHEAD-JUNCTION_CLEARANCE) return NO_LANDMARK;
     for (uint8_t i=0; i<route_count; ++i) {
         const Event *ev=route_event(i);
         // A hanging vine sweeps out across both shoulders. Let it
@@ -459,17 +462,13 @@ static uint8_t roadside_lot(uint8_t *age) {
         if (bend && (ev->flags&EVENT_DONE)) continue;
         if (!bend && ahead < -5) continue;
         ahead-=bend ? JUNCTION_CLEARANCE : 12;
-        if (ahead<=0) return NO_LANDMARK;
-        if ((uint16_t)ahead<space) space=ahead;
+        if (ahead<(int16_t)span) return NO_LANDMARK;
         if (bend) break;
     }
-    uint16_t room=((uint32_t)space<<8)/(pace+PACE_STEP);
-    // Aim for 5.4 seconds. Take the last usable straight a little early
-    // if waiting would push the entire pass beyond a corner or vine.
-    if (room<78u || (lot_clock<322u && room>84u)) return NO_LANDMARK;
-    // Draw only after a full straight slot is available.
+    // Never compress a building to squeeze it in before a corner.
     uint8_t lot=route_next_landmark();
-    lot_step=room<LANDMARK_DURATION ? (LANDMARK_DURATION*256u+room-1u)/room : 256u;
+    landmark_start=distance;
+    lot_step=(LANDMARK_DURATION*256u+span-1u)/span;
     lot_clock=0;
     *age=0;
     active_lot=lot;
