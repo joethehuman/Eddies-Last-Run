@@ -204,7 +204,11 @@ void art_present_fall(void) BANKED {
     fall_pending=0;
 }
 
-void art_roadside_begin(void) BANKED { roadside_slot=runner_slots; }
+static uint8_t close_wave;
+void art_roadside_begin(void) BANKED {
+    roadside_slot=runner_slots;
+    close_wave=0;
+}
 
 static void roadside(uint8_t cel, int16_t x, int16_t y) {
     uint8_t count = obj_cels[cel].count;
@@ -215,6 +219,7 @@ static void roadside(uint8_t cel, int16_t x, int16_t y) {
 
 void art_wave(uint8_t index, uint8_t rhythm) BANKED {
     const struct flight_pose *p=flight_poses+index;
+    close_wave=p->size==4u;
     uint8_t cel=CEL_SWOOP+2u*p->size;
     roadside(cel+((rhythm>>2)&1u),80-p->dx,p->left);
     roadside(cel+(((rhythm+3u)>>2)&1u),80,p->center);
@@ -261,6 +266,9 @@ void art_roadside_end(void) BANKED {
 }
 
 void art_bats(int16_t x, uint8_t pursuit, uint8_t flap) BANKED {
+    // The big wings, pursuers and crouched runner can fill a scanline.
+    // Drop the two shadow pieces together before the hardware drops one.
+    if (pursuit && close_wave) hide_range(38u,2u);
     int8_t sway = flap_offsets[(flap>>2)&15u];
     uint8_t y = pursuit ? 132u : 131u;
     uint8_t wing = (flap>>2)&1u;

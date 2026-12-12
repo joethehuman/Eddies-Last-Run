@@ -108,6 +108,7 @@ static void begin_run(void) {
     distance=fraction=rhythm=road_phase=level=points_fraction=0;
     jump=slide=jump_buffer=slide_buffer=hit=streak=death_timer=fail_reason=0;
     offset=lane=chase=turning=armed=tape_flash=turn_hold=0;
+    line_flash=0;
     district=(uint8_t)(run_seed>>9)&7u;
     pace_flash=0;
     lot_clock=0;
@@ -189,8 +190,11 @@ static void collect(Event *ev, int16_t ahead) {
         if (near_lane(ev->tape_lane,16u) && jump_height()<9u) {
             add_score(25u*multiplier());
             tape_flash=24u;
-            sound_fx(SFX_TAPE);
-        }
+            if (i==2u && !(ev->flags & LINE_MISSED)) {
+                line_flash=19u;
+                sound_fx(SFX_LINE);
+            } else sound_fx(SFX_TAPE);
+        } else ev->flags |= LINE_MISSED;
     }
 }
 
@@ -359,6 +363,7 @@ static void tick(uint8_t pressed) {
     if (hit && --hit==10u) sound_fx(SFX_BATS);
     if (chase && --chase == 0) sound_fx(SFX_LANE);
     if (tape_flash) --tape_flash;
+    if (line_flash) --line_flash;
     if (pace_flash) --pace_flash;
     handle_actions(pressed);
 

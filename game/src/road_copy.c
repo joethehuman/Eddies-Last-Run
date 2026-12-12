@@ -189,6 +189,8 @@ void road_start_pan(int8_t direction, uint16_t pace, uint8_t length) {
 
 const RoadPaint *active_road_paint;
 volatile uint8_t road_ink, welcome_display, notice_alert;
+volatile uint8_t line_flash;
+static uint8_t gold;
 static palette_color_t chase_colors[4], shadow_colors[4];
 
 void road_save_actor_colors(const palette_color_t *colors) NONBANKED {
@@ -269,6 +271,15 @@ static void hud_vblank(void) {
         SCX_REG=0;
         LYC_REG=15;
         if (road_ink) restore_hud_inks();
+        // Tint the existing score briefly for a complete line. During a
+        // hazard or sign, the raster reuses this slot below the HUD.
+        if (line_flash || gold) {
+            gold=line_flash;
+            palette_color_t ink=gold ? RGB8(255,203,87) : hud_score_colors[3];
+            BCPS_REG=0xbeu;
+            BCPD_REG=(uint8_t)ink;
+            BCPD_REG=ink>>8;
+        }
         // In the middle refresh only, feed the inactive tile bank while
         // the main thread prepares its maps. No active graphics are shared.
         if (page_load.pending) {

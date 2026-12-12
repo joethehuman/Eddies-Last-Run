@@ -29,6 +29,7 @@ enum LaneMask { LEFT_LANE = 1, CENTER_LANE = 2, RIGHT_LANE = 4, ALL_LANES = 7 };
 #define JUNCTION_GAP 156u
 #define GAP_JITTER 15u
 #define EVENT_DONE 8u
+#define LINE_MISSED 16u
 #define NO_TAPE 3u
 #define NO_TURN 32767
 

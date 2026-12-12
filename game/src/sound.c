@@ -34,6 +34,9 @@ static const FxNote bats[] = {{1890,3,0x71},{1750,2,0x41},{1936,3,0x62},{0,0,0}}
 static const FxNote caught[] = {{1379,5,0x82},{1297,5,0x72},{1046,6,0x72},{263,20,0x84},{0,0,0}};
 static const FxNote rift[] = {{935,4,0x81},{690,8,0x72},{441,12,0x63},{200,18,0x52},{0,0,0}};
 static const FxNote tape[] = {{1764,2,0x61},{1920,4,0x42},{0,0,0}};
+// Keep the pickup attack at the same pitch and time. A full line
+// resolves upward unless a new action needs the voice first.
+static const FxNote line[] = {{1764,2,0x82},{1858,2,0x62},{1936,7,0x52},{0,0,0}};
 
 static const FxNote *next_fx;
 static uint8_t fx_timer;
@@ -139,10 +142,11 @@ void sound_fx(uint8_t effect) BANKED {
             next_fx = caught;
             break;
         case SFX_TAPE:
+        case SFX_LINE:
             if (next_fx == stumble) return;
             if (next_fx == jump || next_fx == duck || next_fx == turn)
                 action_accent = next_fx;
-            next_fx = tape;
+            next_fx = effect==SFX_LINE ? line : tape;
             break;
         case SFX_RIFT:
             sound_stop();
