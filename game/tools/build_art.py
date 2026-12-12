@@ -90,15 +90,17 @@ def small_art(runner_palettes):
             for i in range(initial,initial+3)
         ]
     bat_inks = obstacle_sheet("bat")[1]
+    if obstacle_sheet("glide")[1] != bat_inks:
+        raise ValueError("Use the same bat inks for all three wing drawings")
     for slot, inks in ((6, bat_inks[:3]), (3, bat_inks[3:])):
         palettes[slot] = ["#000000", *("#%02x%02x%02x" % ink for ink in inks)]
 
     def get(column,row,palette):
         if palette == 3:
-            cell = obstacle_cel("bat", 10+column)
+            cell = obstacle_cel("glide", 5+column//2) if row else obstacle_cel("bat", 10+column)
             initial = 4
         elif palette == 6:
-            cell = obstacle_cel("bat", 2*column+row-1)
+            cell = obstacle_cel("glide", column) if row == 3 else obstacle_cel("bat", 2*column+row-1)
             initial = 1
         else:
             cell = source.crop((32*column,16*row,32*column+32,16*row+16))
@@ -140,6 +142,73 @@ def sprite_studies(panels,palettes):
             part=part.resize((part.width*2,part.height*2),Image.Resampling.NEAREST)
             sheet.paste(part,(left+width//2+x*2,top+93+y*2),part)
     sheet.save(ART/"sprite-studies.png")
+
+
+# The wave is still on the LCD after its one collision sample. Keep its
+# projection independent from the road's near clip plane. The tails fan
+# out smoothly, including when a fast stride skips over the contact point.
+WAVE_EXIT = 16
+# Road units ahead, lane offset, and the three shoulder heights on the LCD.
+FLIGHT_KEYS = (
+    (150,  9,  56,  49,  52),
+    ( 98, 12,  61,  54,  57),
+    ( 46, 16,  70,  62,  63),
+    ( 17, 22,  87,  71,  69),
+    (  5, 33,  97,  81,  79),
+    (  0, 43, 106,  90,  88),
+    ( -4, 55, 120, 104,  91),
+    ( -6, 62, 128, 112,  93),
+    (-10, 76, 144, 128, 108),
+    (-14, 95, 160, 144, 125),
+    (-16,104, 169, 153, 134),
+)
+
+
+def flight(ahead):
+    for (far,*start), (near,*end) in zip(FLIGHT_KEYS,FLIGHT_KEYS[1:]):
+        if near <= ahead <= far:
+            span=far-near
+            pose=[a+((b-a)*(far-ahead)+span//2)//span for a,b in zip(start,end)]
+            size=sum(ahead<=n for n in (97,46,17,5))
+            return (*pose,size)
+    raise ValueError(f"Bat projection outside the authored range: {ahead}")
+
+
+def check_flight(entries, groups, starts):
+    """Check every projected distance against the packed 8×16 object boxes."""
+    def rows(cel, anchor):
+        first, count = groups[cel]
+        load = [0]*144
+        for _, dy, _, _ in entries[first:first+count]:
+            for y in range(max(0,anchor+dy),min(144,anchor+dy+16)):
+                load[y]+=1
+        return load
+
+    # Every wing angle must retain its footprint, even the empty rows.
+    for family, count in (("SWOOP",5),("CHASE",2)):
+        for size in range(count):
+            start=starts[family]+3*size
+            assert rows(start,64)==rows(start+1,64)==rows(start+2,64)
+
+    # Conservatively combine the tallest Eddie row with the busiest
+    # pursuer row. Tapes and other encounters are checked in the emulator.
+    runner=[rows(i,128) for i in range(12)]
+    runner.extend(rows(i,128-h) for i in (5,6) for h in range(1,31))
+    eddie=list(map(max,zip(*runner)))
+    close=starts["CHASE"]+3
+    chase=[rows(close,y) for y in (*range(108,113),*range(130,135))]
+    hunters=list(map(max,zip(*chase)))
+    previous=(0,0,0,0,0)
+    for ahead in range(150,-WAVE_EXIT-1,-1):
+        sample=flight(ahead)
+        assert all(a>=b for a,b in zip(sample,previous)), (ahead, sample, previous)
+        previous=sample
+        dx, left, center, right, size = sample
+        wings=[rows(starts["SWOOP"]+size*3,y) for y in (left,center,right)]
+        for y, counts in enumerate(zip(*wings)):
+            shadow = int(size<4 and y>=127)
+            assert sum(counts)+eddie[y]+hunters[y]+shadow<=10, (ahead,y)
+    assert dx>=92 and center-7>=144 and left-7>=144
 
 
 def sprites():
@@ -192,8 +261,17 @@ def sprites():
         dx=box[0]-16
         top=box[1]-8 if family in ("CHASE","SWOOP") else dy(im)
         packed=im
-        if family == "CASSETTE" or (family == "SWOOP" and column < 2):
-            # Empty rows sit above the distant wings and grounded tapes.
+        if family in ("SWOOP","CHASE"):
+            # A wing passes through a flatter silhouette between beats.
+            # Preserve even its transparent rows to keep OAM occupancy
+            # constant. At the near exit a single extra row can clip Eddie.
+            first = (-14,-13,-4,-5,-7)[column] if family=="SWOOP" else (-5,-7)[column//2]
+            assert 0 <= top-first <= 16-im.height
+            packed=Image.new("P",(im.width,16))
+            packed.paste(im,(0,top-first))
+            top=first
+        elif family == "CASSETTE":
+            # Empty rows sit above grounded tapes.
             # Rows below them would compete with the welcome sign or vine arch.
             padding=16-im.height
             packed=Image.new("P",(im.width,16))
@@ -204,20 +282,23 @@ def sprites():
         # samples near the middle of the source-proof cell.
         panels.append((label,[(-(im.width//2),-30-im.height//2,im,palette)],False))
 
+    strokes = ("up", "glide", "down")
     for size in range(2):
-        for flap in range(2):
-            add_small("CHASE",size*2+flap,0,3,lambda im:-7,
-                      f"Rear {('far','near')[size]} {('up','down')[flap]}")
+        for flap, label in enumerate(strokes):
+            add_small("CHASE",size*2+(flap==2),int(flap==1),3,None,
+                      f"Rear {('far','near')[size]} {label}")
     for size in range(2):
         add_small("SHADOW",size,1,5,lambda im:-1,f"Shadow {('air','ground')[size]}")
     for size in range(4):
         add_small("CASSETTE",size,0,7,lambda im:-im.height,f"Cassette {size+1}")
+    resident = len(graphics)
     for size in range(5):
-        for flap in range(2):
-            add_small("SWOOP",size,1+flap,6,lambda im:-(im.height//2),
-                      f"Front {size+1} {('up','down')[flap]}")
-    # Bank zero holds 64 pairs. Bank one holds 39 below HUD tile 78.
-    assert 64 < len(graphics) <= 103 and len(entries) < 256, "Sprite tiles overlap the HUD or exceed the piece table"
+        for row, label in zip((1,3,2), strokes):
+            add_small("SWOOP",size,row,6,None,f"Front {size+1} {label}")
+    # The fall borrows the end of the incoming wing strip after a committed loss.
+    # No other object, including either size of pursuer, may use that space.
+    assert resident <= 92, "Permanent actors overlap fall patterns"
+    assert 64 < len(graphics) <= 102 and len(entries) < 256, "Sprite tiles overlap the HUD or exceed the piece table"
     with (SRC/"sprite_data.h").open("w") as out:
         carray(out,"uint8_t","obj_tiles",[b for g in graphics for b in g])
         # All actor swatches are authored on the native RGB555 grid.
@@ -238,6 +319,7 @@ def sprites():
         for i,n in groups:
             out.write(f"    {{{i},{n}}},\n")
         out.write(f"}};\n#define OBJ_PAIRS {len(graphics)}u\n")
+        out.write(f"#define RESIDENT_PAIRS {resident}u\n")
         for family,index in starts.items():
             out.write(f"#define CEL_{family} {index}u\n")
         # Perspective divisions are constant for a given distance. Resolve
@@ -252,22 +334,14 @@ def sprites():
             size=sum(y>=n for n in (73,88,108))
             out.write(f"    {{{(depth*34+37)//74},{y-2},{size}}},\n")
         out.write("};\nstatic const struct flight_pose flight_poses[] = {\n")
-        for ahead in range(-8,151):
-            depth=1260//(ahead+17)
-            y=54+depth*56//100-max(0,20-depth)*3//4
-            size=sum(depth>=n for n in (11,20,37,57))
-            # Leave the two outside flight paths at their native heights.
-            # Spread the wings apart and bring the middle bat to head level.
-            # At the first three-piece pose (depth 37), leave 16 rows
-            # between left and center. Pull up over the ducking runner
-            # before crossing the pursuing bats on the way out.
-            drop=max(0,depth-53)//7
-            center=min(92,y-min(5,depth//7)+drop)-max(0,depth-76)//3
-            ys=[y+23*depth//74,center,y-3*depth//74]
-            out.write(f"    {{{max(9,depth*40//74)},{ys[0]},{ys[1]},{ys[2]},{size}}},\n")
+        out.write(f"#define WAVE_LAST {WAVE_EXIT}\n")
+        check_flight(entries,groups,starts)
+        for ahead in range(-WAVE_EXIT,151):
+            dx, left, center, right, size = flight(ahead)
+            out.write(f"    {{{dx},{left},{center},{right},{size}}},\n")
         out.write("};\n")
     sprite_studies(panels,palettes)
-    print(f"{len(graphics)} of 103 available sprite tile pairs")
+    print(f"{len(graphics)} of 102 available sprite tile pairs, {resident} resident")
 
 
 def fall_tiles():

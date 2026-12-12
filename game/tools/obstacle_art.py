@@ -14,6 +14,7 @@ SHEETS = {
     "creeper": ("Low tendrils", 10, 97, (160, 88), 3),
     "vine": ("Hanging tendrils", 9, 45, (160, 88), 3),
     "bat": ("Bat flight", 2, 14, (32, 16), 6),
+    "glide": ("Bat glide", 7, 7, (32, 16), 6),
 }
 
 

@@ -494,7 +494,10 @@ static const Event *draw_events(uint8_t *landmark) {
             // Give the welcome sign's object ink a full map swap to clear
             // before the incoming formation and its tapes share those rows.
             if (*landmark==WELCOME_LOT && ahead<=180 && ahead>=-22) *landmark=NO_LANDMARK;
-            if (ahead<=150 && ahead>=-8) art_wave(ahead+8,rhythm);
+            // The flock flies on even if a second hit stops the road.
+            int16_t flight=ahead;
+            if (death_timer && ahead<=0) flight-=(38u-death_timer)*2u;
+            if (flight<=150 && flight>=-WAVE_EXIT) art_wave(flight+WAVE_EXIT,rhythm);
         }
         // Let the first hazard leave before the town line comes into view.
         // Never lure the runner off the dry shoulder before the far lip.

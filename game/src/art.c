@@ -19,11 +19,13 @@ struct FallPiece { uint8_t column, y, palette; };
 #include "fall_data.h"
 #define FALL_TOP (128u-41u)
 #define FALL_ROWS (144u-FALL_TOP)
-#define FALL_FIRST ((OBJ_PAIRS-64u)*2u)
-#define FALL_SLOTS (FALL_COUNT>9u ? FALL_COUNT : 9u)
 #define SHORT_TIP (FONT_FIRST-2u)
-#if FALL_FIRST+2u*FALL_COUNT > SHORT_TIP
-#error "Rift fall patterns overlap the short lightning tip"
+// After the footfall is committed the incoming wave has retired. Reuse
+// only its private patterns. art_init restores them on every retry.
+#define FALL_FIRST (SHORT_TIP-2u*FALL_COUNT)
+#define FALL_SLOTS (FALL_COUNT>9u ? FALL_COUNT : 9u)
+#if (RESIDENT_PAIRS-64u)*2u > FALL_FIRST
+#error "Rift fall patterns overlap resident actor tiles"
 #endif
 static uint8_t fall_cut[sizeof(fall_columns)][FALL_ROWS];
 static uint8_t fall_storage[sizeof(fall_source)+15u], *fall_buffer;
@@ -32,11 +34,11 @@ volatile uint8_t fall_pending;
 uint8_t runner_slots;
 
 
-#if (OBJ_PAIRS-64u)*2u > FONT_FIRST
-#error "Sprite pairs overlap the gameplay HUD."
+#if (OBJ_PAIRS-64u)*2u > SHORT_TIP
+#error "Sprite pairs overlap the short lightning tip."
 #endif
-#if OBJ_PAIRS > 126u
-#error "The storm needs the last two sprite pairs of VRAM bank 1."
+#if WAVE_EXIT != WAVE_LAST
+#error "Rebuild the flight positions after changing the wave exit"
 #endif
 static const palette_color_t bolt_palette[][4] = {
     {0, RGB8(88,32,56), RGB8(168,48,72), RGB8(216,80,88)},
@@ -217,13 +219,25 @@ static void roadside(uint8_t cel, int16_t x, int16_t y) {
     roadside_slot += count;
 }
 
+// Hold the wing tips slightly longer than the passing pose. Phase each
+// bird separately. The body pivot stays fixed through both half strokes.
+static const uint8_t wing_phase[16]={0,0,0,0,0,1,1,1,2,2,2,2,2,1,1,1};
+
 void art_wave(uint8_t index, uint8_t rhythm) BANKED {
     const struct flight_pose *p=flight_poses+index;
     close_wave=p->size==4u;
-    uint8_t cel=CEL_SWOOP+2u*p->size;
-    roadside(cel+((rhythm>>2)&1u),80-p->dx,p->left);
-    roadside(cel+(((rhythm+3u)>>2)&1u),80,p->center);
-    roadside(cel+(((rhythm+6u)>>2)&1u),80+p->dx,p->right);
+    uint8_t cel=CEL_SWOOP+3u*p->size;
+    if (close_wave) {
+        // From head height onward these wings cross IN FRONT of Eddie.
+        // Reserve the first nine objects for them while OAM DMA is paused.
+        // Earlier road objects have retired before a wave reaches this size.
+        memcpy(shadow_OAM+9,shadow_OAM,9u*sizeof(OAM_item_t));
+        roadside_slot=0;
+    }
+    roadside(cel+wing_phase[rhythm&15u],80-p->dx,p->left);
+    roadside(cel+wing_phase[(rhythm+5u)&15u],80,p->center);
+    roadside(cel+wing_phase[(rhythm+10u)&15u],80+p->dx,p->right);
+    if (close_wave) roadside_slot=18u;
 }
 
 void art_pickup(uint8_t distance, uint8_t lane) BANKED {
@@ -271,10 +285,10 @@ void art_bats(int16_t x, uint8_t pursuit, uint8_t flap) BANKED {
     if (pursuit && close_wave) hide_range(38u,2u);
     int8_t sway = flap_offsets[(flap>>2)&15u];
     uint8_t y = pursuit ? 132u : 131u;
-    uint8_t wing = (flap>>2)&1u;
+    uint8_t wing = wing_phase[flap&15u];
     uint8_t width = pursuit ? 31u : 55u;
-    uint8_t cel = CEL_CHASE+(pursuit ? 2u : 0u);
+    uint8_t cel = CEL_CHASE+(pursuit ? 3u : 0u);
     int8_t nudge = (int8_t)(x - 80) / (pursuit ? 2 : 4);
     draw(32,3,cel+wing,80-width+nudge+sway,y+sway,0);
-    draw(35,3,cel+(wing^1u),80+width+nudge-sway,y-22-sway,1);
+    draw(35,3,cel+wing_phase[(flap+7u)&15u],80+width+nudge-sway,y-22-sway,1);
 }

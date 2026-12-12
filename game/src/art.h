@@ -13,6 +13,7 @@ void art_fall(int16_t x, uint8_t age) BANKED;
 extern volatile uint8_t fall_pending;
 void art_present_fall(void) BANKED;
 void art_roadside_begin(void) BANKED;
+#define WAVE_EXIT 16
 void art_wave(uint8_t index, uint8_t rhythm) BANKED;
 void art_pickup(uint8_t distance, uint8_t lane) BANKED;
 void art_roadside_end(void) BANKED;
