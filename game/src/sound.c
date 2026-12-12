@@ -292,3 +292,26 @@ void sound_title_note(uint8_t index) BANKED {
     NR23_REG=(uint8_t)f;
     NR24_REG=0x80u|(f>>8);
 }
+
+// Three slow, related phrases. Leave a breath before the title downbeat.
+void sound_story(uint8_t shot, uint8_t tick) BANKED {
+    if (tick==4u) {
+        bass(pedal[shot ? 3u : 0u]);
+        lead(shot ? 1673u : 1452u);
+    } else if (tick==31u) {
+        lead(shot==1u ? 1602u : 1673u);
+    } else if (tick==67u) {
+        NR32_REG=0u;
+    } else if (tick==90u) {
+        bass(pedal[shot==2u ? 0u : 2u]);
+        lead(shot==2u ? 1825u : 1547u);
+    } else if (tick==131u) {
+        lead(shot==2u ? 1750u : 1379u);
+    } else if (tick==155u) {
+        NR32_REG=0u;
+    }
+    if (shot==2u) {
+        if (tick==23u) noise(0x82u,0x56u);
+        if (tick==33u) noise(0x63u,0x73u);
+    } else if (shot==1u && (tick==53u || tick==74u)) noise(0x32u,0x47u);
+}

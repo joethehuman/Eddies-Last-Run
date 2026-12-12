@@ -9,12 +9,14 @@ enum Screen { TITLE, GUIDE, RUNNING, PAUSED, CAUGHT };
 enum RunEnd { END_BATS, END_TURN, END_RIFT, END_QUIT };
 
 uint8_t glyph_id(char ch);
-void ui_upload_tiles(uint8_t first,uint8_t count,const uint8_t *source);
+void ui_upload_tiles(uint16_t first,uint8_t count,const uint8_t *source);
 void screen_off(void);
 void ui_font(void) BANKED;
 void ui_dedication(void) BANKED;
 void ui_prepare_title(uint32_t best) BANKED;
+void ui_opening(uint16_t start, volatile uint8_t *presses) BANKED;
 void ui_reveal_title(void) BANKED;
+void ui_prepare_strum(uint32_t best) BANKED;
 void ui_title(uint32_t best) BANKED;
 void ui_title_frame(void) BANKED;
 void ui_guide(void) BANKED;

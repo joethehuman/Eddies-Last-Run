@@ -71,15 +71,17 @@ def hardware_color(rgb):
     return (r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10)
 
 
-def load_layout(name):
+def load_layout(name, card=None):
     layout = json.loads((ART / f"{name}.json").read_text())
+    if card is not None:
+        layout = layout[card]
     bg, obj = [
         [[tuple(bytes.fromhex(ink)) for ink in p] for p in layout[key]]
         for key in ("background", "objects")
     ]
     boxes = layout["pieces"]
     if (len(bg) != 8 or len(obj) != 8 or any(len(p) != 4 for p in bg)
-            or any(len(p) != 3 for p in obj) or bg[7][::3] != [DARK, GOLD]):
+            or any(len(p) != 3 for p in obj) or (card is None and bg[7][::3] != [DARK, GOLD])):
         raise ValueError(f"{name}: invalid CGB palette or missing score pens")
     if len(boxes) > 40 or max(sum(y <= line < y+16 for _, y, _ in boxes) for line in range(144)) > 10:
         raise ValueError(f"{name}: too many objects")
@@ -89,8 +91,38 @@ def load_layout(name):
     return bg, obj, boxes
 
 
+def write_map(out, label, image, layout, tiles, bank_size, pieces=()):
+    bg, obj, boxes = layout
+    ids, attrs = [], []
+    for y in range(0, image.height, 8):
+        for x in range(0, image.width, 8):
+            patch = image.crop((x, y, x+8, y+8))
+            colors = [patch.getpixel((u, v)) for v in range(8) for u in range(8)]
+            # At most one opaque pixel per position, even on overlapping objects.
+            overlays = [(o, obj[p], y-top) for o, (left, top, p) in zip(pieces, boxes)
+                        if left == x and top <= y < top+16]
+            extra = {ink for _, palette, _ in overlays for ink in palette}
+            options = [p for p in range(8) if set(colors) <= set(bg[p]) | extra]
+            if not options:
+                raise ValueError(f"{label} cannot represent ({x},{y}) {set(colors)-extra}")
+            slot = max(options, key=lambda p: sum(c in bg[p] for c in colors))
+            local = Image.new("L", (8, 8))
+            for n, color in enumerate(colors):
+                pos = n % 8, n // 8
+                if color in bg[slot]:
+                    local.putpixel(pos, bg[slot].index(color))
+                else:
+                    layer, inks, dy = next(o for o in overlays if color in o[1])
+                    layer.putpixel((pos[0], pos[1]+dy), 1+inks.index(color))
+            tile = tiles.setdefault(bytes(pack(local)), len(tiles))
+            ids.append(tile - bank_size if tile >= bank_size else tile)
+            attrs.append(slot | (8 if tile >= bank_size else 0))
+    carray(out, "uint8_t", label + "_map", ids)
+    carray(out, "uint8_t", label + "_attrs", attrs)
+
+
 def encode(out, name, layout_name, poses, strips):
-    bg, obj, boxes = load_layout(layout_name)
+    layout = bg, obj, boxes = load_layout(layout_name)
     tiles = {bytes(16): 0}
     for digit in range(10):
         glyph = number(digit, int(layout_name == "Results")).crop((56, 0, 64, 8))
@@ -100,41 +132,13 @@ def encode(out, name, layout_name, poses, strips):
     if len(tiles) != 11:
         raise ValueError("Live digits must occupy the first eleven tiles")
 
-    def write_map(label, image, pieces=()):
-        ids, attrs = [], []
-        for y in range(0, image.height, 8):
-            for x in range(0, image.width, 8):
-                patch = image.crop((x, y, x+8, y+8))
-                colors = [patch.getpixel((u, v)) for v in range(8) for u in range(8)]
-                # At most one opaque pixel per position, even on overlapping objects.
-                overlays = [(o, obj[p], y-top) for o, (left, top, p) in zip(pieces, boxes)
-                            if left == x and top <= y < top+16]
-                extra = {ink for _, palette, _ in overlays for ink in palette}
-                options = [p for p in range(8) if set(colors) <= set(bg[p]) | extra]
-                if not options:
-                    raise ValueError(f"{label} cannot represent ({x},{y}) {set(colors)-extra}")
-                slot = max(options, key=lambda p: sum(c in bg[p] for c in colors))
-                local = Image.new("L", (8, 8))
-                for n, color in enumerate(colors):
-                    pos = n % 8, n // 8
-                    if color in bg[slot]:
-                        local.putpixel(pos, bg[slot].index(color))
-                    else:
-                        layer, inks, dy = next(o for o in overlays if color in o[1])
-                        layer.putpixel((pos[0], pos[1]+dy), 1+inks.index(color))
-                tile = tiles.setdefault(bytes(pack(local)), len(tiles))
-                ids.append(tile - BANK_SIZE if tile >= BANK_SIZE else tile)
-                attrs.append(slot | (8 if tile >= BANK_SIZE else 0))
-        carray(out, "uint8_t", label + "_map", ids)
-        carray(out, "uint8_t", label + "_attrs", attrs)
-
     obj_tiles, indices = {}, []
     for label, frame in poses:
         pieces = [Image.new("L", (8, 16)) for _ in boxes]
-        write_map(label, frame, pieces)
+        write_map(out, label, frame, layout, tiles, BANK_SIZE, pieces)
         indices.append([OBJ_FIRST+2*obj_tiles.setdefault(bytes(pack(o)), len(obj_tiles)) for o in pieces])
     for label, image in strips:
-        write_map(label, image)
+        write_map(out, label, image, layout, tiles, BANK_SIZE)
     if len(tiles) > BANK_SIZE+OBJ_FIRST or OBJ_FIRST+len(obj_tiles)*2 > 256:
         raise ValueError(f"{name} VRAM overflow ({len(tiles)} tiles and {len(obj_tiles)} pairs)")
     if len(indices) > 1:

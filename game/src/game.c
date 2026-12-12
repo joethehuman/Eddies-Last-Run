@@ -737,12 +737,13 @@ void main(void) {
     sound_init();
     best=load_record();
     ui_prepare_title(best);
-    road_preload();
-    while ((uint16_t)(sys_time-opening_start)<150u && !(pending_presses & (J_A|J_START))) {
-        vsync();
-    }
+    ui_opening(opening_start,&pending_presses);
+    sound_stop();
     ui_reveal_title();
     __critical { pending_presses=0; }
+    // A fresh edge is retained while the now-hidden map is being restored.
+    ui_prepare_strum(best);
+    road_preload();
     screen=TITLE;
     uint16_t last=sys_time;
     for (;;) {

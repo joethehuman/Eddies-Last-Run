@@ -6,6 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageOps
 
 from forest_hills_art import carray, pack
+from build_opening import build_opening
 from title_hardware import DARK, GOLD, RED, WINE, build_illustrations
 
 # Match the cabinet lettering and borders to the two illustrations while
@@ -136,6 +137,7 @@ def build():
     choices = json.loads((ART / "panel-palettes.json").read_text())
     font = glyphs()
     build_illustrations(SRC)
+    build_opening(SRC)
     with (SRC / "menu_panel_data.h").open("w") as out:
         out.write("/* Generated from art/rooftop by tools/build_panels.py. */\n")
         for name in ("guide", "pause"):

@@ -38,7 +38,7 @@ void score_digits(char *out, uint32_t value) {
 
 // General-purpose DMA requires aligned source and destination blocks. Panel
 // art can start anywhere in ROM, so stage a group of tiles in aligned WRAM.
-void ui_upload_tiles(uint8_t first,uint8_t count,const uint8_t *source) {
+void ui_upload_tiles(uint16_t first,uint8_t count,const uint8_t *source) {
     static uint8_t storage[256u+15u];
     uint8_t *block=(uint8_t *)(((uint16_t)storage+15u)&0xfff0u);
     uint16_t dest=0x8000u+(uint16_t)first*16u;

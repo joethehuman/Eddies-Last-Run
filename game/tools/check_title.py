@@ -7,8 +7,9 @@ import numpy as np
 from PIL import Image
 from pyboy import PyBoy
 
+from build_opening import ART as STORM, DARK, shade
 from build_panels import ART, guide, harmonize
-from title_hardware import RED, REASONS, illustration, number, strip
+from title_hardware import RED, REASONS, WINE, illustration, number, strip
 
 
 def title_poses(score):
@@ -18,8 +19,98 @@ def title_poses(score):
     return [np.array(pose) for pose in poses]
 
 
-def expected_frame(poses, tick):
-    return poses[int(2 <= tick < 120 and tick % 8 in (2, 3, 4))]
+def story_frame(shot, frame, light, cards, flock):
+    # The frame's palette is live. The wing positions came from the previous VBlank.
+    t = frame-1
+    if shot == 0:
+        actors = [(148-t//4, 45+t//32, 0, 16), (165-t//4, 38+t//16, 13, 16)]
+    elif shot == 1:
+        travel = t//4 if t < 96 else 24+(t-96)//2
+        actors = [(57-travel, 42-t//32, 16, 16), (80-travel, 39-t//32, 4, 16)]
+    else:
+        actors = [(63, 19+t//32, 0, 32), (34+t//16, 23+t//32, 15, 16),
+                  (113-t//16, 25+t//64, 8, 16)]
+    art = cards[shot].copy()
+    for x, y, phase, width in actors:
+        pose = (0, 1, 2, 1)[((t+phase)//8) % 4]
+        left = pose*32 + (96 if width == 32 else 8)
+        wing = flock.crop((left, 0, left+width, 16))
+        art.paste(wing, (x, y), wing.getchannel("A"))
+    pixels = np.array(art)
+    if light < 4:
+        return 8*((pixels.astype(int)*light + np.array(DARK)*(4-light)+16)//32)
+    if light > 4:
+        # Apply the highlight to each source ink once, even when a lighter
+        # output happens to equal another source color.
+        source = pixels.copy()
+        for rgb in {tuple(row) for row in source.reshape((-1, 3))}:
+            pixels[(source == rgb).all(axis=-1)] = shade(tuple(map(int, rgb)), light)
+    return pixels
+
+
+def check_story(cart, first, title, captures):
+    sheet = Image.open(STORM / "Opening.png").convert("RGB")
+    cards = [sheet.crop((x, 0, x+160, 144)) for x in (0, 160, 320)]
+    flock = Image.open(STORM / "Flock.png").convert("RGBA")
+    levels = [shade(WINE, i) for i in range(6)]
+    shot = -1
+    previous = 0
+    for n in range(620):
+        if n:
+            cart.tick(1, True)
+        actual = lcd(cart) if n else first
+        if np.array_equal(actual, title):
+            if shot != 2 or not 560 <= n <= 590 or previous:
+                raise ValueError(f"Unexpected title transition after {n} frames")
+            return n
+        light = levels.index(tuple(actual[15, 0]))
+        if not light:
+            if not (actual == DARK).all():
+                raise ValueError("Partial frame during a cut")
+        else:
+            if not previous:
+                shot += 1
+                start = n-2
+            tick = n-start
+            expected = story_frame(shot, tick, light, cards, flock)
+            if not np.array_equal(actual, expected):
+                count = (actual != expected).any(axis=2).sum()
+                raise ValueError(f"Shot {shot+1} frame {tick} differs at {count} pixels")
+            if captures and tick == 72:
+                captures.mkdir(parents=True, exist_ok=True)
+                Image.fromarray(actual).save(captures / f"opening-{shot+1}.png")
+        previous = light
+    raise ValueError("Opening did not reach the title")
+
+
+def check_skips(data, button):
+    cart = PyBoy(BytesIO(data), ram_file=BytesIO(bytes(8192)), window="null", cgb=True, sound_emulated=False)
+    cart.set_emulation_speed(0)
+    title = title_poses(0)
+    try:
+        # Snapshot only a normal cold boot. Never change the input state in RAM.
+        last = 0
+        for at in (264, 405, 424, 594, 638, 758):
+            cart.tick(at-last, True)
+            last = at
+            state = BytesIO()
+            cart.save_state(state)
+            cart.button_press(button)
+            advance_to(cart, title[0], 5)
+            for _ in range(22):
+                cart.tick(1, True)
+                if not any(np.array_equal(lcd(cart), pose) for pose in title):
+                    raise ValueError(f"Held {button} started the run at {at}")
+            cart.button_release(button)
+            cart.tick(3, True)
+            cart.button(button, 2)
+            cart.tick(30, True)
+            if any(np.array_equal(lcd(cart), pose) for pose in title):
+                raise ValueError(f"Fresh {button} did not start the run")
+            state.seek(0)
+            cart.load_state(state)
+    finally:
+        cart.stop(save=False)
 
 
 def results(score, best, record, reason):
@@ -54,6 +145,8 @@ def check(rom, captures=None):
     dedication = np.array(Image.open(ART.parent / "dedication.png").convert("RGB")) & 0xf8
     guide_frame = np.array(guide())
     pause_top = np.array(harmonize(Image.open(ART / "pause.png").convert("RGB")))[:55]
+    for button in ("a", "start"):
+        check_skips(data, button)
     for skip, score in ((None, 0), ("a", 12345678), ("start", 0)):
         ram = bytearray(8192)
         if score:
@@ -71,22 +164,33 @@ def check(rom, captures=None):
             for dwell in range(165):
                 emulator.tick(1, True)
                 actual = lcd(emulator)
-                if np.array_equal(actual, poses[0]):
+                if skip and np.array_equal(actual, poses[0]):
                     break
                 if not np.array_equal(actual, dedication):
-                    raise ValueError(f"Incomplete opening transfer on frame {emulator.frame_count}")
+                    if skip:
+                        raise ValueError(f"Incomplete opening transfer on frame {emulator.frame_count}")
+                    length = check_story(emulator, actual, poses[0], captures)
+                    print(f"All {length} opening frames match the three masters, lighting and moving flock.")
+                    break
             else:
                 raise ValueError("Title did not appear")
             if (skip and dwell >= 80) or (not skip and not 145 <= dwell <= 155):
                 raise ValueError(f"Unexpected dedication duration ({dwell + 1} refreshes)")
+            first_stroke = None
             for tick in range(145 if skip is None else 12):
                 if tick:
                     emulator.tick(1, True)
-                if not np.array_equal(lcd(emulator), expected_frame(poses, tick)):
+                if first_stroke is None and np.array_equal(lcd(emulator), poses[1]):
+                    first_stroke = tick
+                offset = tick - first_stroke if first_stroke is not None else -1
+                pose = int(0 <= offset < 120 and offset % 8 < 3)
+                if not np.array_equal(lcd(emulator), poses[pose]):
                     raise ValueError(f"Title LCD mismatch on refresh {tick} with record {score:08d}")
-                if captures and skip is None and tick in (0, 18):
+                if captures and skip is None and tick in (0, first_stroke):
                     captures.mkdir(parents=True, exist_ok=True)
                     emulator.screen.image.convert("RGB").save(captures / ("title.png" if tick == 0 else "strum.png"))
+            if first_stroke not in range(2, 7):
+                raise ValueError("Expected the first strum after the title was loaded")
             emulator.button("select" if skip else "b", 2)
             advance_to(emulator, guide_frame, 50)
             emulator.button("b", 2)
@@ -121,7 +225,7 @@ def check(rom, captures=None):
         finally:
             emulator.stop(save=False)
     print("145 full LCD frames match the native title and strum.")
-    print("Cold boot, both dedication skips, saved digits 12345678, guide, start, pause, resume, record, memorial and title return passed.")
+    print("Cold boot, dedication and shot skips, release, saved digits 12345678, guide, start, pause, resume, record, memorial and title return passed.")
 
 
 if __name__ == "__main__":
