@@ -120,10 +120,10 @@ def strip(name):
     return sheet.point([0]+list(range(ramp,ramp+4))+[0]*251)
 
 
-def mailbox(image,side,z):
+def mailbox(image,side,radius):
     # Keep flag, latch and post continuous even at five pixels across.
-    u=round(z*1.22)
-    if u<32 or u>=80:
+    u=round(radius*1.22)
+    if u<24 or u>=80:
         return
     x=(80 if side>0 else 79)+side*u
     width=round(u*.19)
@@ -134,10 +134,16 @@ def mailbox(image,side,z):
         left,right=sorted((x+side*a,x+side*c))
         d.rectangle((left,b,right,e),ink)
     stem=width//2
-    if u<33:
+    if u<35:
+        # Resolve the post before the box and its flag. Keep it three
+        # tile columns outside center, clear of the projected pavement.
+        half=(u-23)//3
         box(stem,y,stem,floor,24)
-        box(0,y,width,y+2,24)
-        box(1,y+1,width-1,y+1,26)
+        if half:
+            box(stem-half,y,stem+half,y+2,24)
+            box(stem-half+1,y+1,stem+half-1,y+1,26)
+        if u>=32:
+            box(stem,y-1,stem+1,y,26)
         return
     box(stem-1,y,stem+1,floor,24)
     box(stem,y,stem,floor-1,26)
@@ -157,7 +163,8 @@ def draw_landmark(image,kind,progress):
     # Project one complete elevation per step. Its inboard edge moves
     # away from the vanishing point as its footprint descends the verge.
     t=progress/(PASS_LENGTH-4)
-    z=round(FAR+(LAST-FAR)*(.64*t+.36*t*t))
+    depth=FAR+(LAST-FAR)*(.64*t+.36*t*t)
+    z=round(depth)
     if z>=LAST:
         return []
     w,h=CELL
@@ -169,8 +176,10 @@ def draw_landmark(image,kind,progress):
         pose=strip(lot.subject).crop((col*w,row*h,(col+1)*w,(row+1)*h))
     if lot.subject=="house" and lot.side>0:
         pose=pose.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-    radius=8+z if z<FIRST else round(24+(z-FIRST)*.875)
-    x=80+radius if lot.side>0 else 80-radius-w
+    # Select the drawing and its screen position independently. Rounding
+    # a rounded elevation again produces holds followed by two-pixel hops.
+    radius=8+depth if depth<FIRST else 24+(depth-FIRST)*.875
+    x=80+round(radius) if lot.side>0 else 80-round(radius)-w
     image.paste(pose,(x,40),pose.point([0]+[255]*255,"L"))
     if lot.mailbox:
         mailbox(image,lot.side,radius)

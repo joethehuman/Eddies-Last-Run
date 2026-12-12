@@ -81,12 +81,18 @@ def pack_frontages(vistas, road_end):
         for age in range(0, PASS_LENGTH, STEP):
             data = record(kind, age, vistas)
             slot = 2 * (len(index) % DIRECTORY)
-            if not banks or len(banks[-1])+len(data)>16384 or any(banks[-1][slot:slot+2]):
-                banks.append(bytearray(2*DIRECTORY))
-            blob = banks[-1]
+            # Fill the gaps left by large near poses with smaller
+            # silhouettes, respecting each bank's fixed directory slots.
+            for bank, blob in enumerate(banks):
+                if len(blob)+len(data)<=16384 and not any(blob[slot:slot+2]):
+                    break
+            else:
+                bank = len(banks)
+                blob = bytearray(2*DIRECTORY)
+                banks.append(blob)
             blob[slot:slot+2] = (0x4000+len(blob)).to_bytes(2,"little")
             blob.extend(data)
-            index.append(FIRST_BANK+len(banks)-1)
+            index.append(FIRST_BANK+bank)
     if FIRST_BANK+len(banks)>END_BANK:
         raise ValueError("Roadside poses overlap the hazard banks")
     for bank, blob in enumerate(banks, FIRST_BANK):
