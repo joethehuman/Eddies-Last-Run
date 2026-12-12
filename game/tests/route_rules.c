@@ -112,10 +112,10 @@ static void check_street(uint16_t seed) {
             if (ahead<0 || ahead>=8) continue;
             unsigned position=d+(unsigned)ahead;
             unsigned entry=position-(e->kind==SPLIT ? SPLIT_LENGTH : 0);
-            assert(entry>previous && entry-previous>=120u);
-            if (previous_kind==TURN) assert(entry-previous>=198u);
+            assert(entry>previous && entry-previous>=112u);
+            if (previous_kind==TURN) assert(entry-previous>=(e->kind==TAPES ? 148u : 178u));
             if (previous_kind==TAPES && previous>500 && e->kind!=TURN)
-                assert(entry-previous>=192u);
+                assert(entry-previous>=148u);
             if (e->tape_lane<NO_TAPE) {
                 unsigned first=position-tape_distance(e,0);
                 unsigned tier=first/PACE_INTERVAL;
@@ -149,7 +149,7 @@ static void check_street(uint16_t seed) {
                 assert(e->rift_length==SPLIT_LENGTH && e->rift_length*256u>PACE_MAX*38u);
                 assert(e->tape_lane<3u && !(e->lanes & (1u<<e->tape_lane)));
                 assert(tape_distance(e,0)<=SPLIT_LENGTH && tape_distance(e,2)>0);
-                assert(entry-previous>=180u);
+                assert(entry-previous>=172u);
                 if (e->lanes==3 || e->lanes==6) since_narrow=0;
                 ++straight;
                 split_masks|=1u<<e->lanes;
