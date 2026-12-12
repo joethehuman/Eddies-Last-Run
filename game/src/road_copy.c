@@ -71,7 +71,19 @@ void road_dma(uint8_t bank, const uint8_t *source, uint16_t target, uint8_t cont
     HDMA2_REG = (uint8_t)(uint16_t)source;
     HDMA3_REG = target >> 8;
     HDMA4_REG = (uint8_t)target;
-    HDMA5_REG = control;
+    if (control & 0x80u) {
+        // Starting mid-HBlank copies the first block immediately. Gate
+        // FF55 on mode 2 after setting the addresses. Even a last-cycle
+        // match leaves the entire pixel transfer before the next HBlank.
+        // Let interrupts run between attempts, never inside the check.
+        uint8_t retry;
+        do {
+            __critical {
+                retry=(STAT_REG & 3u)^STATF_OAM;
+                if (!retry) HDMA5_REG=control;
+            }
+        } while (retry);
+    } else HDMA5_REG=control;
     while (!(HDMA5_REG & 0x80u)) {}
     SWITCH_ROM(saved);
 }
@@ -209,11 +221,41 @@ void road_refresh_objects(void) __naked {
     __endasm;
 }
 
+// VBlank only. Restore the HUD before spending any time on optional road
+// transfers. Unrolling the eight-byte copies keeps both the palettes and
+// the OAM upload in VBlank even when a large frontage meets a tall vine.
 static void restore_hud_inks(void) {
-    set_bkg_palette(3,1,hud_notice_colors);
-    if (notice_alert) set_bkg_palette_entry(3,3,RGB8(255,117,109));
-    set_bkg_palette(7,1,hud_score_colors);
-    set_sprite_palette(4,1,bolt_colors);
+    __asm
+        // Auto-increment BG palettes 7 and 3, then OBJ palette 4.
+        ld a,#0xb8
+        ldh (0x68),a
+        ld hl,#_hud_score_colors
+        ld c,#0x69
+        call 00753$
+        ld a,#0x98
+        ldh (0x68),a
+        ld hl,#_hud_notice_colors
+        call 00753$
+        ld a,#0xa0
+        ldh (0x6a),a
+        ld hl,#_bolt_colors
+        ld c,#0x6b
+        call 00753$
+        jr 00754$
+00753$:
+        .rept 8
+            ld a,(hl+)
+            ldh (c),a
+        .endm
+        ret
+00754$:
+    __endasm;
+    if (notice_alert) {
+        const palette_color_t alert=RGB8(255,117,109);
+        BCPS_REG=0x9eu;  // Last ink of BG palette 3, auto-increment.
+        BCPD_REG=(uint8_t)alert;
+        BCPD_REG=alert>>8;
+    }
 }
 
 static uint8_t raster_installed, raster_active;
@@ -223,13 +265,21 @@ PageLoad page_load;
 
 static void hud_vblank(void) {
     if (raster_active) {
+        LCDC_REG |= LCDCF_BG8000;
+        SCX_REG=0;
+        LYC_REG=15;
+        if (road_ink) restore_hud_inks();
         // In the middle refresh only, feed the inactive tile bank while
         // the main thread prepares its maps. No active graphics are shared.
         if (page_load.pending) {
             uint8_t line=LY_REG;
             uint8_t sent=0;
             if (line>=144u && line<152u) {
+                // The early path can send 15 more blocks. Even at the end
+                // of LY 146, 6,384 double-speed clocks remain. Its 87 blocks
+                // use 5,568 clocks, leaving 816 for setup and margin.
                 sent=(152u-line)*12u;
+                if (line<147u) sent+=15u;
                 if (sent>page_load.blocks) sent=page_load.blocks;
                 VBK_REG=page_load.dest;
                 road_dma(page_load.bank,page_load.src,0x8800u,sent-1u);
@@ -250,10 +300,6 @@ static void hud_vblank(void) {
             }
             pan_target=pan_direction>0 ? pan_target+pixels : pan_target-pixels;
         }
-        LCDC_REG |= LCDCF_BG8000;
-        SCX_REG=0;
-        LYC_REG=15;
-        if (road_ink) restore_hud_inks();
     }
 }
 

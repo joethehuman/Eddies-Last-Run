@@ -202,7 +202,6 @@ static void stream(uint8_t vblank) {
             if (line >= 144u) {
                 while (LY_REG >= 144u) {}
             }
-            while (!(STAT_REG & 3u)) {}
             line = LY_REG;
             if (line >= 142u) return;
             // Leave both LYC edges clear. Some CGB cores deliver pending
@@ -260,9 +259,10 @@ void road_present(void) BANKED {
     if (stage == READY) {
         uint8_t line=LY_REG;
         const RoadFrame *ready=&frames[floor_view];
-        // These optional tiles are shared by both map pages. Replace them
-        // atomically in early VBlank, immediately before switching the map.
-        if (line<144u || line>149u) return;
+        // Both maps share the optional building and overflow tiles.
+        // Reserve six whole lines for those patterns, the HUD and OAM.
+        // A stream that used up the start of VBlank can wait one refresh.
+        if (line<144u || line>147u) return;
         // A cached skyline skips the score rows. Refresh those IDs before
         // exposing the page, even when the score held over from last tick.
         VBK_REG=0;
@@ -276,14 +276,24 @@ void road_present(void) BANKED {
             road_dma(ready->bank,ready->bytes+PAGE_TILE_BYTES,0x96e0u,
                      ((ready->tile_bytes-PAGE_TILE_BYTES)>>4)-1u);
         }
+        // First publish the map and any matching actor page. No deferred
+        // palette work can push the OAM transfer into the visible area.
+        // The sky/verge colors below are not needed until after the HUD.
+        uint8_t old_objects=_shadow_OAM_base;
+        page ^= 1u;
+        if (page) LCDC_REG |= LCDCF_BG9C00;
+        else LCDC_REG &= ~LCDCF_BG9C00;
+        if (accents[page] && *accents[page])
+            SET_SHADOW_OAM_ADDRESS(ink_oam[page]);
+        else ENABLE_OAM_DMA;
+        if (_shadow_OAM_base!=old_objects) road_refresh_objects();
         uint8_t next_hazard=is_hazard(view);
         if (!next_hazard) {
             const palette_color_t *edge=road_edge_colors(view), *side=roadside_colors(view);
             if (road_ink==INK_HAZARD || road_edge_colors(visible)!=edge) set_bkg_palette(2,1,edge);
             if (road_ink==INK_HAZARD || roadside_colors(visible)!=side) set_bkg_palette(6,1,side);
         }
-        uint8_t was_ink=road_ink || welcome_display;
-        uint8_t next_welcome=welcome_page[page^1u];
+        uint8_t next_welcome=welcome_page[page];
         if (lot_tone!=visible_tone) {
             set_bkg_palette(1,1,lot_tone==2u ? brick_colors : lot_tone ? building_colors : road_colors+4);
             visible_tone=lot_tone;
@@ -291,21 +301,14 @@ void road_present(void) BANKED {
         if (welcome_display!=next_welcome) road_welcome_palette(next_welcome);
         road_ink=INK_NONE;
         if (next_hazard) {
-            active_road_paint=&hazard_paint[page^1u];
+            active_road_paint=&hazard_paint[page];
             road_ink=INK_HAZARD;
-        } else if (view>=ROAD_APPROACH && view<ROAD_RIFT && *accents[page^1u]) road_ink=INK_TURN;
+        } else if (view>=ROAD_APPROACH && view<ROAD_RIFT && *accents[page]) road_ink=INK_TURN;
         pan_origin=next_origin;
         // A lot can move while the player is standing on a rift. Repainting
         // the same lip does not restart its continuous exposure on the LCD.
         if (visible!=view) visible_since=sys_time;
         visible=view;
-        page ^= 1u;
-        if (page) LCDC_REG |= LCDCF_BG9C00;
-        else LCDC_REG &= ~LCDCF_BG9C00;
-        if ((road_ink || welcome_display) && accents[page] && *accents[page])
-            SET_SHADOW_OAM_ADDRESS(ink_oam[page]);
-        else ENABLE_OAM_DMA;
-        if (was_ink || road_ink || welcome_display) road_refresh_objects();
         stage=0;
     }
     VBK_REG=0;

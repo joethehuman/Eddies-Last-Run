@@ -46,12 +46,7 @@ void ui_upload_tiles(uint8_t first,uint8_t count,const uint8_t *source) {
         uint8_t tiles=count>16u ? 16u : count;
         uint16_t size=(uint16_t)tiles*16u;
         memcpy(block,source,size);
-        HDMA1_REG=(uint16_t)block>>8;
-        HDMA2_REG=(uint8_t)(uint16_t)block;
-        HDMA3_REG=dest>>8;
-        HDMA4_REG=(uint8_t)dest;
-        HDMA5_REG=0x80u | (tiles-1u);
-        while (!(HDMA5_REG & 0x80u)) {}
+        road_dma(CURRENT_BANK,block,dest,0x80u | (tiles-1u));
         source+=size;
         dest+=size;
         count-=tiles;
