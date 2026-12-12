@@ -295,8 +295,10 @@ void road_present(void) BANKED {
             road_ink=INK_HAZARD;
         } else if (view>=ROAD_APPROACH && view<ROAD_RIFT && *accents[page^1u]) road_ink=INK_TURN;
         pan_origin=next_origin;
+        // A lot can move while the player is standing on a rift. Repainting
+        // the same lip does not restart its continuous exposure on the LCD.
+        if (visible!=view) visible_since=sys_time;
         visible=view;
-        visible_since=sys_time;
         page ^= 1u;
         if (page) LCDC_REG |= LCDCF_BG9C00;
         else LCDC_REG &= ~LCDCF_BG9C00;

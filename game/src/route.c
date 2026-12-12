@@ -70,23 +70,16 @@ static uint8_t random_byte(void) {
 // Draw each hazard once per group of four, in a new order each time.
 static uint8_t next_hazard(void) {
     if (!hazards_left) {
-        hazard_bag[0]=TEAR;
-        hazard_bag[1]=ROOT;
-        hazard_bag[2]=SWOOP;
-        hazard_bag[3]=CREEPER;
+        // Keep the previous kind in the last slot. Build the four slots
+        // directly: GBDK 4.5's SDCC indexed swap overwrote prior_kind on SM83.
+        hazard_bag[0]=prior_kind==TEAR ? CREEPER : TEAR;
+        hazard_bag[1]=prior_kind==ROOT ? CREEPER : ROOT;
+        hazard_bag[2]=prior_kind==SWOOP ? CREEPER : SWOOP;
+        hazard_bag[3]=prior_kind ? prior_kind : CREEPER;
         hazards_left=4u;
-        // Reserve the last slot for the previous hazard so the first draw
-        // can skip it without biasing the other three.
-        for (uint8_t i=0; i<4u; ++i) {
-            if (hazard_bag[i]==prior_kind) {
-                hazard_bag[i]=hazard_bag[3];
-                hazard_bag[3]=prior_kind;
-                break;
-            }
-        }
     }
     uint8_t choices=hazards_left;
-    if (choices==4u && hazard_bag[3]==prior_kind) --choices;
+    if (choices==4u && prior_kind) --choices;
     uint8_t slot=random_byte()%choices;
     prior_kind=hazard_bag[slot];
     hazard_bag[slot]=hazard_bag[--hazards_left];
