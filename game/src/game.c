@@ -30,7 +30,7 @@ static uint16_t distance, pace, next_speed, chase, turn_start, run_seed;
 static uint32_t score, best;
 static uint8_t screen, fraction, rhythm, road_phase, level, points_fraction;
 static uint8_t jump, slide, jump_buffer, slide_buffer, hit, streak, death_timer, fail_reason;
-static uint8_t district, turning, armed, new_record, tape_flash;
+static uint8_t district, turning, armed, new_record, tape_flash, turn_hold;
 static int8_t lane, offset, turn_direction, turn_origin;
 static uint8_t hud_delay, pace_flash, turn_length, hud_alert;
 static uint16_t landmark_start, lot_clock, lot_step;
@@ -108,7 +108,7 @@ static void begin_run(void) {
     score=0;
     distance=fraction=rhythm=road_phase=level=points_fraction=0;
     jump=slide=jump_buffer=slide_buffer=hit=streak=death_timer=fail_reason=0;
-    offset=lane=chase=turning=armed=tape_flash=0;
+    offset=lane=chase=turning=armed=tape_flash=turn_hold=0;
     district=(uint8_t)(run_seed>>9)&7u;
     pace_flash=0;
     lot_clock=0;
@@ -315,10 +315,20 @@ static void steer(uint8_t pressed) {
     int16_t ahead=find_turn(&direction);
     uint8_t inside=direction<0 ? J_LEFT : J_RIGHT;
     uint8_t horizontal=pressed & (J_LEFT|J_RIGHT);
-    if (horizontal && ahead<=(int16_t)((pace*TURN_PRESS_TICKS+255u)>>8) &&
+    // On approach a tap still changes lanes. Only a *new* press made after
+    // the previous encounter, held into TAP, can also take the corner.
+    // A direction carried from the preceding straight never turns for you.
+    if (ahead>TURN_LEAD || (sampled_keys & (J_LEFT|J_RIGHT))!=inside) turn_hold=0;
+    else if (horizontal) turn_hold=horizontal==inside;
+    if ((horizontal || turn_hold) && ahead<=(int16_t)((pace*TURN_PRESS_TICKS+255u)>>8) &&
         ahead>=-(int16_t)((pace*TURN_GRACE_TICKS+255u)>>8)) {
-        if (horizontal==inside && !armed) sound_fx(SFX_LANE);
-        armed=horizontal==inside;
+        uint8_t commit=horizontal ? horizontal==inside : turn_hold;
+        if (commit!=armed) sound_fx(SFX_LANE);
+        armed=commit;
+        turn_hold=0;
+        // This press has one meaning. Cancelling restores the lane that
+        // Eddie was aiming for before the turn command.
+        pressed &= ~(J_LEFT|J_RIGHT);
     }
     if ((pressed&J_LEFT) && !(pressed&J_RIGHT) && lane > -1) {
         --lane;
@@ -489,7 +499,10 @@ static const char *hazard_notice(uint8_t *alert) {
         if (ev->kind==TAPES) return "< > COLLECT TAPES";
         // Leave enough airtime for the far lip when the jump prompt first appears.
         uint8_t half=ev->kind==TEAR ? ev->rift_length*RIFT_HALF_LENGTH : 0u;
-        uint8_t start=(pace*24u>>8)+half;
+        // Boots need three ticks of rise to clear a low vine. Give that
+        // command four more ticks (two normal road drawings) to respond.
+        uint8_t cue=ev->kind==CREEPER ? 28u : half ? 24u : 26u;
+        uint8_t start=((pace*cue)>>8)+half;
         if (half) {
             uint8_t far_limit=(pace*33u>>8)-half;
             if (start>far_limit) start=far_limit;
@@ -525,6 +538,7 @@ static void update_hud(int16_t turn_ahead, int8_t direction) {
         alert=1;
         if (armed) message=direction<0 ? "<<  LEFT READY" : "RIGHT READY  >>";
         else if (turn_ahead<=(int16_t)((pace*TURN_PRESS_TICKS+255u)>>8)) message=direction<0 ? "<<  TAP LEFT" : "TAP RIGHT  >>";
+        else if (turn_hold) message=direction<0 ? "<<  HOLD LEFT" : "HOLD RIGHT  >>";
         else message=direction<0 ? "<<  LEFT TURN AHEAD" : "RIGHT TURN AHEAD  >>";
     } else message=hazard_notice(&alert);
     if (!hud_delay) {
