@@ -568,7 +568,7 @@ static const char *hazard_notice(uint8_t *alert) {
         }
         if (ahead>start) return approach_notice(ev);
         if (ev->lanes!=ALL_LANES && !blocked_lane(ev) && lane) return approach_notice(ev);
-        *alert=1;
+        *alert=NOTICE_ACTION;
         if (ev->kind==TEAR) return "A/UP JUMP THE RIFT";
         if (ahead<=half+(pace>>8)*2u) return approach_notice(ev);
         if (ev->kind==ROOT) return "B/DOWN DUCK VINES";
@@ -576,7 +576,7 @@ static const char *hazard_notice(uint8_t *alert) {
         return "B/DOWN DUCK DEMOBATS";
     }
     if (chase) {
-        *alert=1;
+        *alert=NOTICE_ACTION;
         return "BATS CLOSE";
     }
     if (tape_flash) return line_flash>LINE_GLOW ? "3 TAPES   +1X" : "+ CASSETTE";
@@ -585,10 +585,10 @@ static const char *hazard_notice(uint8_t *alert) {
 }
 
 static void update_hud(int16_t turn_ahead, int8_t direction) {
-    uint8_t alert=0;
+    uint8_t alert=NOTICE_NORMAL;
     const char *message="";
     if (death_timer) {
-        alert=1;
+        alert=NOTICE_ACTION;
         if (fail_reason==END_TURN) message="MISSED THE TURN";
         else if (fail_reason==END_RIFT) message="FELL INTO THE RIFT";
         else message="CAUGHT";
@@ -599,9 +599,10 @@ static void update_hud(int16_t turn_ahead, int8_t direction) {
         // the page spans two or three refreshes. Never advertise a tap
         // before that step can accept it. Reserve red for the action.
         uint8_t stride=(hit ? pace*3u/4u : pace)>>8;
+        alert=NOTICE_WAIT;
         if (armed) message=direction<0 ? "<<  LEFT READY" : "RIGHT READY  >>";
         else if (turn_ahead<=turn_lead+stride) {
-            alert=1;
+            alert=NOTICE_ACTION;
             message=direction<0 ? "<<  TAP LEFT" : "TAP RIGHT  >>";
         } else if (turn_hold) message=direction<0 ? "<<  HOLD LEFT" : "HOLD RIGHT  >>";
         else message=direction<0 ? "<<  LEFT TURN AHEAD" : "RIGHT TURN AHEAD  >>";

@@ -340,6 +340,7 @@ void road_start_pan(int8_t direction, uint16_t pace, uint8_t length) {
 
 const RoadPaint *active_road_paint;
 volatile uint8_t road_ink, welcome_display, notice_alert;
+#define NOTICE_TINT (notice_alert==NOTICE_WAIT ? hud_score_colors[3] : RGB8(255,117,109))
 volatile uint8_t line_flash;
 static uint8_t gold;
 static palette_color_t chase_colors[4], shadow_colors[4];
@@ -404,7 +405,7 @@ static void restore_hud_inks(void) {
 00754$:
     __endasm;
     if (notice_alert) {
-        const palette_color_t alert=RGB8(255,117,109);
+        const palette_color_t alert=NOTICE_TINT;
         BCPS_REG=0x9eu;  // Last ink of BG palette 3, auto-increment.
         BCPD_REG=(uint8_t)alert;
         BCPD_REG=alert>>8;
@@ -502,7 +503,7 @@ static void raster_edge(void) {
     } else if (edge==138u) {
         // Prepare the next frame below the posts and all chase/shadow pixels.
         set_bkg_palette(3,1,hud_notice_colors);
-        if (notice_alert) set_bkg_palette_entry(3,3,RGB8(255,117,109));
+        if (notice_alert) set_bkg_palette_entry(3,3,NOTICE_TINT);
         set_bkg_palette(7,1,hud_score_colors);
         welcome_object_colors(1);
         LYC_REG=15;

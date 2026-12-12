@@ -42,6 +42,7 @@ extern const uint8_t rift_near_edges[];
 #if TURN_LEAD != APPROACH_LENGTH
 #error "Junction cue and camera distances must agree"
 #endif
+#define SCORE_PALETTE 7u
 #define NOTICE_PALETTE 3u
 #define NOTICE_INK 3u
 
@@ -67,7 +68,7 @@ static uint8_t cut_overflow;
 static uint8_t ink_tile[2];
 #define READY 5u
 static uint8_t *hud;
-static uint8_t hud_alert, visible_hud_alert, hud_dirty;
+static uint8_t hud_alert, hud_dirty;
 
 uint8_t road_turn_length(void) BANKED { return TURN_ARC_LENGTH; }
 uint8_t road_turn_exit_phase(void) BANKED { return TURN_EXIT_PHASE; }
@@ -323,9 +324,13 @@ void road_present(void) BANKED {
         road_dma(CURRENT_BANK,hud,page ? 0x9c00u : 0x9800u,3u);
         hud_dirty=0;
     }
-    if (visible_hud_alert != hud_alert) {
-        set_bkg_palette_entry(NOTICE_PALETTE,NOTICE_INK,hud_alert ? notice_alert_color : road_colors[NOTICE_PALETTE*4u+NOTICE_INK]);
-        visible_hud_alert=hud_alert;
+    // Latch the ink with the glyphs. A VBlank spent streaming the
+    // next page must never light up TURN AHEAD one frame before TAP.
+    if (!hud_dirty && notice_alert != hud_alert) {
+        palette_color_t ink=hud_alert==NOTICE_WAIT ? road_colors[SCORE_PALETTE*4u+NOTICE_INK] :
+            hud_alert==NOTICE_ACTION ? notice_alert_color : road_colors[NOTICE_PALETTE*4u+NOTICE_INK];
+        set_bkg_palette_entry(NOTICE_PALETTE,NOTICE_INK,ink);
+        notice_alert=hud_alert;
     }
     if (storm_light != shown_light) {
         shown_light=storm_light;
@@ -379,7 +384,7 @@ static void maps(const RoadFrame *f, uint8_t page_bank) {
         map_start=0;
         memcpy(buffer,hud,HUD_FAR);
         memcpy(buffer+32u,hud+32u,HUD_FAR);
-        memset(buffer+MAP_SIZE,7u|8u,HUD_FAR);
+        memset(buffer+MAP_SIZE,SCORE_PALETTE|8u,HUD_FAR);
         memset(buffer+MAP_SIZE+32u,NOTICE_PALETTE|8u,HUD_FAR);
     } else {
         map_start=(roof || page_roof[page_bank]) ? 160u : SKY_MAP_SIZE;
@@ -416,7 +421,6 @@ void road_hud(const char *score, const char *notice, uint8_t alert) BANKED {
         *line++=FONT_FIRST+glyph;
     }
     hud_alert = alert;
-    notice_alert=alert;
     hud_dirty=1;
 }
 
@@ -456,7 +460,7 @@ void road_init(uint8_t district, int8_t direction) BANKED {
     LCDC_REG &= ~(LCDCF_BG8000|LCDCF_BG9C00);
     shown_light=0;
 
-    visible_hud_alert=0;
+    notice_alert=NOTICE_NORMAL;
     VBK_REG=0;
     upload_road_tiles(frames[0].bank,frames[0].bytes,(uint8_t*)0x8800u,frames[0].tile_bytes);
     maps(&frames[0],0);

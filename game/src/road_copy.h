@@ -4,6 +4,7 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
+enum NoticeInk { NOTICE_NORMAL, NOTICE_ACTION, NOTICE_WAIT };
 enum RoadInk { INK_NONE, INK_HAZARD, INK_TURN };
 typedef struct {
     palette_color_t bg[16], obj[4];
