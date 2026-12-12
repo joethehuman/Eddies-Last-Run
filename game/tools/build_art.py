@@ -243,10 +243,13 @@ def sprites():
         # the screen position and artwork once, including signed truncation.
         out.write("static const struct pickup_pose pickup_poses[] = {\n")
         for ahead in range(149):
-            depth=1260//(ahead+17)
+            # Bring distant gold below the horizon and separate the lanes
+            # by six pixels from first sight. Ease back to the existing
+            # pickup point at Eddie's boots, without changing the artwork.
+            depth=1260//(ahead+17)+min(5,ahead//12)
             y=54+depth
             size=sum(y>=n for n in (73,88,108))
-            out.write(f"    {{{depth*34//74},{y-2},{size}}},\n")
+            out.write(f"    {{{(depth*34+37)//74},{y-2},{size}}},\n")
         out.write("};\nstatic const struct flight_pose flight_poses[] = {\n")
         for ahead in range(-8,151):
             depth=1260//(ahead+17)

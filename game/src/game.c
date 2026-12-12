@@ -464,13 +464,16 @@ static const Event *draw_events(uint8_t *landmark) {
         // Let the first hazard leave before the town line comes into view.
         // Never lure the runner off the dry shoulder before the far lip.
         if (ev->kind==TAPES && welcome_pending) break;
-        if (ev->tape_lane==NO_TAPE) continue;
-        for (int8_t tape=2; tape>=0; --tape) {
-            int16_t d=ahead-tape_distance(ev,tape);
-            if ((ev->flags&(1u<<tape)) || d<0 || d>TAPE_SIGHT) continue;
-            art_pickup(d,ev->tape_lane);
+        if (ev->tape_lane!=NO_TAPE) {
+            for (int8_t tape=2; tape>=0; --tape) {
+                int16_t d=ahead-tape_distance(ev,tape);
+                if ((ev->flags&(1u<<tape)) || d<0 || d>TAPE_SIGHT) continue;
+                art_pickup(d,ev->tape_lane);
+            }
+            if (!(ev->flags & 4u)) break;
         }
-        if (ev->kind==SPLIT && ahead>=0) break;
+        if (!(ev->flags & EVENT_DONE) &&
+            (ev->kind==TEAR || ev->kind==CREEPER || ev->kind==SPLIT)) break;
     }
     art_roadside_end();
     return road_hazard;
