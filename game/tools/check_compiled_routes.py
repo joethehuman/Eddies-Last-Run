@@ -38,19 +38,34 @@ def play(data, start):
     order = []
     turns = crossings = lane = 0
     previous = ""
+    early_hold = None
     try:
         cart.tick(start, True, False)
         cart.button("a", 2)
-        for f in range(9000):
+        # Continue for a minute beyond the final pace step. Treat an
+        # immediate tap on the first readable command as valid throughout.
+        for f in range(16200):
             cart.tick(1, True, False)
             score, cue = text(cart)
             if f < 30 and not score.startswith("SCORE "):
+                continue
+            if early_hold is not None:
+                if cue == "MISSED THE TURN":
+                    break
+                if f - early_hold > 60:
+                    raise AssertionError((start, f, "Early hold bypassed an expert turn", cue))
                 continue
             if not score.startswith("SCORE ") or cue in ("CAUGHT", "MISSED THE TURN", "FELL INTO THE RIFT"):
                 raise AssertionError((start, f, score, cue))
             if cue == previous:
                 continue
             previous = cue
+            # End at a high-speed corner. Neither carrying a direction
+            # nor reaching the end of its grace period may skip the turn.
+            if f >= 15600 and "TURN AHEAD" in cue:
+                early_hold = f
+                cart.button_press("left" if "LEFT" in cue else "right")
+                continue
             # Return to center after each long gap. Every short obstacle
             # then requires an action, even when a shoulder is open.
             if "LONG RIFT" in cue:
@@ -69,6 +84,8 @@ def play(data, start):
             elif "TAP LEFT" in cue or "TAP RIGHT" in cue:
                 cart.button("left" if "LEFT" in cue else "right", 2)
                 turns += 1
+        else:
+            raise AssertionError((start, "No expert corner loss after holding early"))
     finally:
         cart.stop(save=False)
 
@@ -76,7 +93,7 @@ def play(data, start):
         group = order[i:i + 4]
         if len(set(group)) != len(group) or (i and group[0] == order[i - 1]):
             raise AssertionError(f"Start {start}, bad shuffle at {i}: {order[max(i - 1, 0):i + 4]}")
-    if len(order) < 40 or turns < 12 or crossings < 8:
+    if len(order) < 100 or turns < 32 or crossings < 10:
         raise AssertionError(f"Short run at {start} ({len(order)} hazards, {turns} turns, {crossings} crossings)")
     return order
 
@@ -96,7 +113,7 @@ def main():
             break
     if first != set(COMMANDS):
         raise AssertionError(("Missing after a refill", set(COMMANDS) - first))
-    print(commands, "regular commands, all four kinds led a refill, no immediate repeats")
+    print(commands, "regular commands, all four kinds led a refill, no immediate repeats, early expert holds rejected")
 
 
 if __name__ == "__main__":
