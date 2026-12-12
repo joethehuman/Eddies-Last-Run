@@ -73,7 +73,9 @@ python3 preview/launch.py build/candidate/eddies-last-run.gbc "$(git rev-parse H
 
 To play that cartridge in the ModRetro plugin’s handheld frame, add `--assemble-only` to the launcher command above, then run `node preview/chromatic.mjs build/candidate/player`. Open the printed local URL in Codex. The player displays the native-color dedication during startup and hands over on the first matching emulator frame.
 
-Run `python3 game/tools/check_routes.py` with a host C compiler to check the actual route scheduler across all opening seeds and through distance wrap. This includes three scenery shuffles per seed, a side trail by the sign, a forced move after the first turn, late-game spacing and all five long-rift layouts. Also compare successive groups of four regular hazards in the compiled game. A host compiler can miss target-specific code generation bugs.
+Run `python3 game/tools/check_routes.py` with a host C compiler to check the actual route scheduler across all opening seeds and through distance wrap. This includes three scenery shuffles per seed, a side trail by the sign, a forced move after the first turn, late-game spacing and all five long-rift layouts. A host compiler can miss target-specific code generation bugs.
+
+Run `python3 game/tools/check_compiled_routes.py build/candidate/eddies-last-run.gbc` with PyBoy and Pillow to check the compiled shuffle. It follows the cartridge’s displayed commands from cold boot and returns to center after each long gap so every regular obstacle requires a response. It checks all four threats across refills and uses an in-memory save.
 
 Run `python3 game/tools/check_long_rifts.py build/candidate/eddies-last-run.gbc` with Pillow and NumPy to compare all 275 linked views and their fall edges with the projection.
 
