@@ -36,20 +36,34 @@ def guide():
     from build_art import FONT
 
     image = sheet("guide").convert("RGB")
-    # Use the original five-pixel letterforms and two inks. Both kinds of
-    # rift need a plain-language instruction on the existing controls page.
-    rows = ("MOVE OR TURN", "DODGE LONG RIFTS",
-            "JUMP LOW VINES", "AND SHORT RIFTS",
-            "DUCK UNDER BATS", "AND HIGH VINES")
-    for i, line in enumerate(rows):
-        y = 31 + (i // 2) * 30 + (i % 2) * 13
-        ink = (224, 224, 208) if i % 2 else (240, 216, 168)
-        image.paste((8, 16, 24), (53, y, 155, y+7))
+    # Reuse the title, control wells, lettering and bottom button bar.
+    # Two short rules fit below the hands without covering an arrow.
+    original = image.copy()
+    image.paste((8, 16, 24), (0, 0, 160, 120))
+    image.paste(original.crop((0, 6, 160, 20)), (0, 2))
+    gold = (240, 216, 168)
+    paper = (224, 224, 208)
+    quiet = (144, 168, 176)
+
+    letters = {**FONT, "=": "00000 00000 11111 00000 11111 00000 00000"}
+
+    def text(x, y, line, ink):
         for j, letter in enumerate(line):
-            for dy, bits in enumerate(FONT[letter].split()):
+            for dy, bits in enumerate(letters[letter].split()):
                 for dx, bit in enumerate(bits):
                     if bit == "1":
-                        image.putpixel((53+j*6+dx, y+dy), ink)
+                        image.putpixel((x+j*6+dx, y+dy), ink)
+
+    rows = (("MOVE. TAP TO TURN", "DODGE LONG RIFTS"),
+            ("JUMP LOW VINES", "AND SHORT RIFTS"),
+            ("DUCK UNDER BATS", "AND HIGH VINES"))
+    for i, (action, detail) in enumerate(rows):
+        image.paste(original.crop((0, 27, 48, 51)), (0, 19+i*27))
+        text(53, (22, 48, 76)[i], action, gold)
+        text(53, (33, 59, 88)[i], detail, paper)
+    text(11, 101, "ALL 3 TAPES +1X  MAX X5", gold)
+    image.paste(original.crop((0, 113, 55, 120)), (0, 112))
+    text(83, 112, "STUMBLE = X1", quiet)
     controls = sheet("guide-controls")
     masks = [ink_mask(controls.crop((x, 0, x + 8, 8))) for x in range(0, controls.width, 8)]
     arrow = masks[0].crop((0, 0, 7, 7))
@@ -64,7 +78,7 @@ def guide():
     for row, layout in enumerate(layouts):
         for glyph, x in layout:
             key = ImageOps.colorize(masks[glyph], "#081018", "#e0e0d0")
-            image.paste(key, (x, 35 + row * 30))
+            image.paste(key, (x, 27 + row * 27))
     return image
 
 

@@ -24,7 +24,7 @@ static uint8_t jump_span, flight, crouch, turn_ticks, turn_grace, hold_lead;
 static uint16_t distance, pace, next_speed, chase, turn_start, run_seed;
 static uint32_t score, best;
 static uint8_t screen, fraction, rhythm, road_phase, level, points_fraction;
-static uint8_t jump, slide, jump_buffer, slide_buffer, hit, streak, death_timer, fail_reason;
+static uint8_t jump, slide, jump_buffer, slide_buffer, hit, bonus, death_timer, fail_reason;
 static uint8_t district, turning, armed, new_record, tape_flash, turn_hold;
 static int8_t lane, offset, turn_direction, turn_origin;
 static uint8_t hud_delay, pace_flash, turn_length, hud_alert;
@@ -54,7 +54,7 @@ static void sample_controller(void) {
     }
 }
 
-static uint8_t multiplier(void) { return 1u + streak/3u; }
+static uint8_t multiplier(void) { return 1u + bonus; }
 
 static void add_score(uint16_t value) {
     uint32_t sum = score + value;
@@ -76,7 +76,6 @@ static void add_score(uint16_t value) {
 }
 
 static void clear_hazard(uint8_t is_turn) {
-    if (streak < 12u) ++streak;
     add_score((is_turn ? 100u : 35u) * multiplier());
     if (chase > 90u) chase -= 90u;
     else chase = 0;
@@ -116,7 +115,7 @@ static void begin_run(void) {
     route_update(0,0);
     score=0;
     distance=fraction=rhythm=road_phase=level=points_fraction=0;
-    jump=slide=jump_buffer=slide_buffer=hit=streak=death_timer=fail_reason=0;
+    jump=slide=jump_buffer=slide_buffer=hit=bonus=death_timer=fail_reason=0;
     offset=lane=chase=turning=armed=tape_flash=turn_hold=0;
     line_flash=0;
     district=(uint8_t)(run_seed>>9)&7u;
@@ -174,13 +173,13 @@ static void finish_run(uint8_t reason) {
 }
 
 static void stumble(void) {
+    bonus=line_flash=tape_flash=hud_delay=0;
     if (chase) {
         finish_run(END_BATS);
         return;
     }
     chase=RECOVERY;
     hit=22u;
-    streak=0;
     jump=slide=jump_buffer=slide_buffer=0;
     sound_fx(SFX_STUMBLE);
 }
@@ -207,8 +206,17 @@ static void collect(Event *ev, int16_t ahead) {
             add_score(25u*multiplier());
             tape_flash=24u;
             if (i==2u && !(ev->flags & LINE_MISSED)) {
-                line_flash=19u;
-                sound_fx(SFX_LINE);
+                // The third tape still pays at the old rate. The new rate
+                // applies immediately to the next clear, turn or pickup.
+                if (bonus<4u) {
+                    ++bonus;
+                    hud_delay=0;
+                    line_flash=LINE_GLOW+26u;
+                    sound_fx(SFX_RAISE);
+                } else {
+                    line_flash=LINE_GLOW;
+                    sound_fx(SFX_LINE);
+                }
             } else sound_fx(SFX_TAPE);
         } else ev->flags |= LINE_MISSED;
     }

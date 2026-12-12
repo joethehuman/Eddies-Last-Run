@@ -389,7 +389,7 @@ static void maps(const RoadFrame *f, uint8_t page_bank) {
 }
 
 void road_hud(const char *score, const char *notice, uint8_t alert) BANKED {
-    // The score label never changes. Update only its numeric fields.
+    // Keep the score and multiplier anchored in the same two fields.
     if (!hud) {
         buffer=(uint8_t*)(((uint16_t)dma_storage+15u)&0xfff0u);
         hud=buffer+MAP_PAIR;
@@ -398,6 +398,9 @@ void road_hud(const char *score, const char *notice, uint8_t alert) BANKED {
         for (uint8_t i=6;i<14;++i) hud[i]=score[i]-'0'+FONT_FIRST+1u;
         hud[19]=score[19]-'0'+FONT_FIRST+1u;
     }
+    // For a raise only, flash a trio in the empty gap beside the new
+    // multiplier. Never replace a live hazard or turn instruction.
+    hud[15]=hud[16]=hud[17]=line_flash>LINE_GLOW ? FONT_FIRST+glyph_id('@') : FONT_FIRST;
     // Messages can point into the same changing pace counter, so copy
     // them by value. The hot path is an indexed character conversion.
     uint8_t *line=hud+32u;

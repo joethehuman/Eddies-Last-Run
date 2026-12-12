@@ -13,7 +13,8 @@ enum ChaseSound {
     SFX_CAUGHT,
     SFX_TAPE,
     SFX_RIFT,
-    SFX_LINE
+    SFX_LINE,
+    SFX_RAISE
 };
 
 enum BoltStage { BOLT_OFF, BOLT_LEADER, BOLT_FULL, BOLT_FADE };

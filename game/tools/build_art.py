@@ -10,7 +10,7 @@ from runner_art import runner_art
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 ART = ROOT / "art"
-GLYPHS = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-:!<>+./'"
+GLYPHS = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-:!<>+./@"
 FONT = {
     " ": "00000 00000 00000 00000 00000 00000 00000",
     "0": "01110 10001 10011 10101 11001 10001 01110",
@@ -57,7 +57,8 @@ FONT = {
     "+": "00000 00100 00100 11111 00100 00100 00000",
     ".": "00000 00000 00000 00000 00000 00000 00100",
     "/": "00001 00001 00010 00100 01000 10000 10000",
-    "'": "00100 00100 01000 00000 00000 00000 00000",
+    # The HUD's last slot is the miniature cassette for a completed line.
+    "@": "0000000 1111111 1000001 1010101 1111111 1100011 0111110",
 }
 
 
@@ -68,7 +69,7 @@ def font_tiles():
         for y, row in enumerate(FONT[c].split()):
             for x, pixel in enumerate(row):
                 if pixel == "1":
-                    im.putpixel((x+1,y+1),3)
+                    im.putpixel((x+(c!='@'),y+1),3)
         tiles.extend(pack(im))
     with (SRC / "font_data.h").open("w") as out:
         carray(out,"uint8_t","font_tiles",tiles)

@@ -38,6 +38,10 @@ static const FxNote tape[] = {{1764,2,0x61},{1920,4,0x42},{0,0,0}};
 // resolves upward unless a new action needs the voice first.
 static const FxNote line[] = {{1764,2,0x82},{1858,2,0x62},{1936,7,0x52},{0,0,0}};
 
+// The same tape attack, followed by a rising D-major figure on a raise.
+static const FxNote raise[] = {{1764,2,0x92},{1825,2,0x82},{1871,2,0x72},
+                               {1899,3,0x72},{1936,8,0x62},{0,0,0}};
+static uint8_t raise_hold;
 static const FxNote *next_fx;
 static uint8_t fx_timer;
 static uint8_t accent_hold;
@@ -94,7 +98,7 @@ void sound_init(void) BANKED {
 void sound_stop(void) BANKED {
     storm_age = storm_light = bolt_stage = 0u;
     storm_cooldown = 0u;
-    score_active = 0u;
+    score_active = raise_hold = 0u;
     next_fx = action_accent = 0;
     accent_hold = 0u;
     noise_hold = 0u;
@@ -120,10 +124,19 @@ void sound_fx(uint8_t effect) BANKED {
             noise(0x41u, 0x47u);
             noise_hold = 3u;
             return;
-        case SFX_JUMP: next_fx = jump; break;
-        case SFX_DUCK: next_fx = duck; break;
+        case SFX_JUMP:
+        case SFX_DUCK:
+            // Let the raise resolve even when A follows the third sound.
+            // The action attack replaces a backing note on CH2.
+            if (raise_hold) {
+                action_accent=effect==SFX_JUMP ? jump : duck;
+                return;
+            }
+            next_fx=effect==SFX_JUMP ? jump : duck;
+            break;
         case SFX_TURN: next_fx = turn; break;
         case SFX_STUMBLE:
+            raise_hold=0;
             action_accent = 0;
             if (accent_hold) NR22_REG = 0u;
             accent_hold = 0u;
@@ -143,10 +156,14 @@ void sound_fx(uint8_t effect) BANKED {
             break;
         case SFX_TAPE:
         case SFX_LINE:
+        case SFX_RAISE:
             if (next_fx == stumble) return;
             if (next_fx == jump || next_fx == duck || next_fx == turn)
                 action_accent = next_fx;
-            next_fx = effect==SFX_LINE ? line : tape;
+            if (effect==SFX_RAISE) {
+                raise_hold=12u;
+                next_fx=raise;
+            } else next_fx = effect==SFX_LINE ? line : tape;
             break;
         case SFX_RIFT:
             sound_stop();
@@ -217,6 +234,7 @@ static void weather_tick(void) {
 }
 
 void sound_tick(uint8_t pressure, uint16_t pace) BANKED {
+    if (raise_hold) --raise_hold;
     if (accent_hold && !--accent_hold) NR22_REG = 0u;
     if (action_accent) {
         NR21_REG = 0x80u;
