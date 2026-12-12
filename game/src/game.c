@@ -475,6 +475,13 @@ static uint8_t roadside_lot(uint8_t *age) {
 static const Event *draw_events(uint8_t *landmark) {
     const Event *road_hazard = 0;
     art_roadside_begin();
+    // The falling pose, bats and crack details can fill a scanline.
+    // The final map is already locked. Retire uncollectible tapes only
+    // once the loss is committed, never during the rescue window.
+    if (death_timer && fail_reason==END_RIFT) {
+        art_roadside_end();
+        return 0;
+    }
     for (uint8_t i=0; i<route_count; ++i) {
         Event *ev = route_event(i);
         int16_t ahead=ahead_of(ev);
