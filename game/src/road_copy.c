@@ -142,8 +142,8 @@ void patch_hazard(RoadPatch *patch, uint16_t index, uint8_t *map,
 }
 
 // The map and attribute planes are 576 bytes apart. Keep the cell
-// cursor in HL and the tile ID and remaining count in B and C. A roof
-// takes priority above the earth bank. Below it, never cover a hazard.
+// cursor in HL and the tile ID and remaining count in B and C. Bats
+// fly in front of roofs. Below the skyline never cover a hazard.
 static void place_frontage(const uint16_t *cells, uint8_t *map, uint8_t n) OLDCALL __naked {
     (void)cells; (void)map; (void)n;
     __asm
@@ -174,7 +174,7 @@ static void place_frontage(const uint16_t *cells, uint8_t *map, uint8_t n) OLDCA
         ld (hl),b
         ld de,#576
         add hl,de
-        ld (hl),#0x81
+        ld (hl),#1
         jr 00764$
 00763$:
         ld d,h

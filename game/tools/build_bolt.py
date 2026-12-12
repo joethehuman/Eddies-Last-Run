@@ -1,4 +1,4 @@
-"""Pack the editable lightning trunk and tip with a shorter tip for the town sign."""
+"""Pack the editable lightning trunk and tip with a shorter tip for the town sign and roofs."""
 
 from pathlib import Path
 
@@ -16,10 +16,10 @@ def build():
             raise ValueError("Export the indexed 16×16 lightning master with transparent ink zero")
         trunk = image.crop((0, 0, 8, 16))
         tip = image.crop((8, 0, 16, 16))
-        # Tip starts at LCD row 32..35. Stop above the highest sign
-        # pixel (row 45) while the welcome page is visible.
+        # Tip starts at LCD row 32..35. Stop before the first possible
+        # rooftop pixel on row 40 when the foreground is occupied.
         short = Image.new("P", (8,16))
-        short.paste(tip.crop((0,0,8,10)))
+        short.paste(tip.crop((0,0,8,5)))
         with (ROOT / "src/storm_bolt.h").open("w") as out:
             carray(out, "static uint8_t", "bolt_tiles", pack(trunk) + pack(tip))
             carray(out, "static uint8_t", "short_tip", pack(short))

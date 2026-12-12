@@ -253,9 +253,9 @@ void art_roadside_end(void) BANKED {
         }
         bolt_piece(124u,bolt_x,y,flip);
         if (bolt_stage != BOLT_LEADER) {
-            // The sign combines opaque background and transparent object
-            // pixels. Keep a left-hand strike entirely above both layers.
-            uint8_t tip = welcome_display && bolt_x<80u ? SHORT_TIP : 126u;
+            // Keep lightning above the roofs without giving the building
+            // priority over an incoming bat on the same tile.
+            uint8_t tip = frontage_tone || (welcome_display && bolt_x<80u) ? SHORT_TIP : 126u;
             bolt_piece(tip,bolt_x+slope*7,y+16u,flip);
             if (bolt_style & 2u) {
                 bolt_piece(126u,bolt_x-slope*5,y+6u,flip ^ S_FLIPX);

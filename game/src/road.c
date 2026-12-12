@@ -57,7 +57,8 @@ uint16_t camera_tick;
 static uint8_t page, stage, scene, sky_shift, mirror, last_scene;
 static uint16_t view, visible, visible_since, offset, frozen_rift;
 // The next map and its frontage patterns become visible in the same VBlank.
-static uint8_t lot_bank, lot_count, lot_tone, visible_tone;
+static uint8_t lot_bank, lot_count, lot_tone;
+uint8_t frontage_tone;
 static const uint8_t *lot_patterns;
 static uint16_t lot_pose, floor_view;
 static RoadPatch patch;
@@ -300,9 +301,9 @@ void road_present(void) BANKED {
             if (road_ink==INK_HAZARD || roadside_colors(visible)!=side) set_bkg_palette(6,1,side);
         }
         uint8_t next_welcome=welcome_page[page];
-        if (lot_tone!=visible_tone) {
+        if (lot_tone!=frontage_tone) {
             set_bkg_palette(1,1,lot_tone==2u ? brick_colors : lot_tone ? building_colors : road_colors+4);
-            visible_tone=lot_tone;
+            frontage_tone=lot_tone;
         }
         if (welcome_display!=next_welcome) road_welcome_palette(next_welcome);
         road_ink=INK_NONE;
@@ -447,7 +448,7 @@ void road_init(uint8_t district, int8_t direction) BANKED {
     spare_oam=ink_oam[1]+64;
     accents[0]=accents[1]=0;
     page=stage=view=visible=mirror=0;
-    floor_view=patch.count=lot_pose=lot_count=lot_tone=visible_tone=0;
+    floor_view=patch.count=lot_pose=lot_count=lot_tone=frontage_tone=0;
     cached_scene=page_scene[0]=page_scene[1]=255u;
     frozen_rift=0;
     scene = last_scene = district*2u+(direction>0);

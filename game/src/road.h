@@ -8,6 +8,9 @@
 #define NO_LANDMARK 255u
 #define TURN_LEAD 220
 
+// Active building palette on the visible page, zero for a clear skyline.
+extern uint8_t frontage_tone;
+
 uint8_t road_turn_length(void) BANKED;
 uint8_t road_turn_exit_phase(void) BANKED;
 void road_preload(void) BANKED;
