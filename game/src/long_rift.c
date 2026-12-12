@@ -43,16 +43,7 @@ static void copy_cut(const RoadPatch *patch, uint8_t *map, uint8_t page, RoadPai
     uint8_t header=41u+2u*src[40];
     memcpy(paint,src,header);
     src+=header;
-    while (*src!=255u) {
-        uint8_t row=*src++;
-        uint8_t *dst=map+((uint16_t)row<<5)+*src++;
-        uint8_t n=*src++;
-        do {
-            *dst=*src++;
-            dst[576]=page | *src++;
-            ++dst;
-        } while (--n);
-    }
+    copy_cut_spans(src,map,page);
     SWITCH_ROM(bank);
 }
 

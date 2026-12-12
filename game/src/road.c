@@ -605,9 +605,9 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
         maps(f,page^1u);
         patch.count=cut_overflow=lot_count=lot_tone=0;
         if (pose || patch.bank || view>=SPLIT_VIEW) {
-            uint16_t size=view>=SPLIT_VIEW ? ROAD_MAP_SIZE : LOT_END-SKY_MAP_SIZE;
-            copy_from_rom(f->bank,ground_ids,buffer+SKY_MAP_SIZE,size);
-            copy_from_rom(f->bank,ground_attrs,buffer+MAP_SIZE+SKY_MAP_SIZE,size);
+            uint8_t rows=view>=SPLIT_VIEW ? ROAD_MAP_SIZE/32u : (LOT_END-SKY_MAP_SIZE)/32u;
+            copy_ground_rows(f->bank,ground_ids,buffer+SKY_MAP_SIZE,rows);
+            copy_ground_rows(f->bank,ground_attrs,buffer+MAP_SIZE+SKY_MAP_SIZE,rows);
         }
         if (view>=SPLIT_VIEW) {
             split_paint(view,&patch,&hazard_paint[page^1u],buffer+SKY_MAP_SIZE,(page^1u)<<3);

@@ -38,6 +38,8 @@ void road_raster_resume(void);
 void road_pan_unfreeze(void);
 extern volatile uint8_t pan_origin, pan_target;
 void road_start_pan(int8_t direction, uint16_t pace, uint8_t length);
+void copy_cut_spans(const uint8_t *src, uint8_t *map, uint8_t page) OLDCALL;
+void copy_ground_rows(uint8_t bank, const uint8_t *src, uint8_t *dst, uint8_t rows) NONBANKED;
 void copy_from_rom(uint8_t bank, const uint8_t *src, uint8_t *dst, uint16_t len) NONBANKED;
 void road_dma(uint8_t bank, const uint8_t *source, uint16_t target, uint8_t control) NONBANKED;
 void copy_sky_strip(const uint8_t *strip, uint8_t offset, uint8_t width, uint8_t *buffer, uint8_t rows) NONBANKED;

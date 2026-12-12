@@ -14,6 +14,110 @@ void copy_from_rom(uint8_t bank, const uint8_t *src, uint8_t *dst, uint16_t len)
     SWITCH_ROM(saved);
 }
 
+// A straight shows 20 of each 32-tile map row. The other twelve are
+// offscreen, even with a shifted sky. Skip them on both map planes
+// while the next floor's patterns are waiting for VBlank.
+static void copy_rows(const uint8_t *src, uint8_t *dst, uint8_t rows) OLDCALL __naked {
+    (void)src; (void)dst; (void)rows;
+    __asm
+        ldhl sp,#2
+        ld a,(hl+)
+        ld c,a
+        ld a,(hl+)
+        ld b,a
+        ld a,(hl+)
+        ld e,a
+        ld a,(hl+)
+        ld d,a
+        ld a,(hl)
+        ld h,b
+        ld l,c
+        ld b,a
+00761$:
+        .rept 20
+            ld a,(hl+)
+            ld (de),a
+            inc de
+        .endm
+        ld a,e
+        add #12
+        ld e,a
+        jr nc,.+3
+        inc d
+        ld a,l
+        add #12
+        ld l,a
+        jr nc,.+3
+        inc h
+        dec b
+        jr nz,00761$
+        ret
+    __endasm;
+}
+
+void copy_ground_rows(uint8_t bank, const uint8_t *src, uint8_t *dst, uint8_t rows) NONBANKED {
+    uint8_t saved=CURRENT_BANK;
+    SWITCH_ROM(bank);
+    copy_rows(src,dst,rows);
+    SWITCH_ROM(saved);
+}
+
+// The long-cut stream holds (row, column, count) followed by ID/attr
+// pairs. Keep both the bank bit and the run length in registers so the
+// closest poses can stream alongside a building in two refreshes.
+void copy_cut_spans(const uint8_t *src, uint8_t *map, uint8_t page) OLDCALL __naked {
+    (void)src; (void)map; (void)page;
+    __asm
+        ldhl sp,#6
+        ld b,(hl)
+        ldhl sp,#2
+        ld a,(hl+)
+        ld h,(hl)
+        ld l,a
+00765$:
+        ld a,(hl+)
+        cp #255
+        ret z
+        // DE = row * 32 + column. Rows are in [0,10].
+        rrca
+        rrca
+        rrca
+        ld d,a
+        and #0xe0
+        or (hl)
+        inc hl
+        ld e,a
+        ld a,d
+        and #1
+        ld d,a
+        ld a,(hl+)
+        ld c,a
+        push hl
+        ldhl sp,#6
+        ld a,(hl+)
+        ld h,(hl)
+        ld l,a
+        add hl,de
+        ld d,h
+        ld e,l
+        pop hl
+00766$:
+        ld a,(hl+)
+        ld (de),a
+        ld a,(hl+)
+        or b
+        push hl
+        ld hl,#576
+        add hl,de
+        ld (hl),a
+        pop hl
+        inc de
+        dec c
+        jr nz,00766$
+        jr 00765$
+    __endasm;
+}
+
 // Resolve one floor-specific patch while its bank is mapped. The directory
 // and graphics live together. Only the mixed cells and object inks change.
 void patch_hazard(RoadPatch *patch, uint16_t index, uint8_t *map,
@@ -37,6 +141,62 @@ void patch_hazard(RoadPatch *patch, uint16_t index, uint8_t *map,
     SWITCH_ROM(saved);
 }
 
+// The map and attribute planes are 576 bytes apart. Keep the cell
+// cursor in HL and the tile ID and remaining count in B and C. A roof
+// takes priority above the earth bank. Below it, never cover a hazard.
+static void place_frontage(const uint16_t *cells, uint8_t *map, uint8_t n) OLDCALL __naked {
+    (void)cells; (void)map; (void)n;
+    __asm
+        ldhl sp,#6
+        ld c,(hl)
+        ld b,#96
+        ldhl sp,#2
+        ld a,(hl+)
+        ld h,(hl)
+        ld l,a
+00762$:
+        ld a,(hl+)
+        ld e,a
+        ld a,(hl+)
+        ld d,a
+        push hl
+        ldhl sp,#6
+        ld a,(hl+)
+        ld h,(hl)
+        ld l,a
+        add hl,de
+        ld a,d
+        or a
+        jr nz,00763$
+        ld a,e
+        cp #224
+        jr nc,00763$
+        ld (hl),b
+        ld de,#576
+        add hl,de
+        ld (hl),#0x81
+        jr 00764$
+00763$:
+        ld d,h
+        ld e,l
+        ld hl,#576
+        add hl,de
+        ld a,(hl)
+        and #6
+        cp #4
+        jr nz,00764$
+        ld (hl),#1
+        ld a,b
+        ld (de),a
+00764$:
+        pop hl
+        inc b
+        dec c
+        jr nz,00762$
+        ret
+    __endasm;
+}
+
 // Only the pixels around the roof depend on the local skyline. Choose
 // the precomposited pattern strip once, before the next page swap.
 uint8_t patch_frontage(uint8_t bank, uint8_t slot, uint8_t *buffer,
@@ -47,17 +207,7 @@ uint8_t patch_frontage(uint8_t bank, uint8_t slot, uint8_t *buffer,
     uint8_t count=data[0];
     *patterns=data+((uint16_t)data[1u+district]<<4);
     const uint16_t *cells=(const uint16_t*)(data+9u);
-    for (uint8_t i=0;i<count;++i) {
-        uint16_t index=*cells++;
-        if (index>=224u) {
-            uint8_t terrain=buffer[576u+index]&7u;
-            if (terrain!=4u && terrain!=5u) continue;
-        }
-        buffer[index]=96u+i;
-        // Lightning ends in the skyline. Keep solid roof inks in front
-        // of its tip, including the last pixel of a small chimney.
-        buffer[576u+index]=index<224u ? 0x81u : 1u;
-    }
+    if (count) place_frontage(cells,buffer,count);
     SWITCH_ROM(saved);
     return count;
 }
