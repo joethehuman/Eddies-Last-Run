@@ -69,6 +69,12 @@ const uint8_t record_map[] = {
 const uint8_t record_attrs[] = {
     10,12,12,12,12,12,12,12,12,0,
 };
+const uint8_t glints_map[] = {
+    56,0,147,148,149,150,151,152,
+};
+const uint8_t glints_attrs[] = {
+    10,0,10,10,15,12,15,12,
+};
 const uint8_t memorial_objects[] = {
     40,32,176,1,56,40,178,4,64,40,180,1,80,56,182,2,56,64,184,5,
     112,64,186,6,136,64,188,5,72,72,190,1,80,72,192,7,32,80,194,3,
@@ -321,7 +327,12 @@ const uint8_t memorial_tiles[] = {
     162,162,146,146,139,139,0,0,231,231,8,8,8,8,200,200,8,8,8,8,
     231,231,0,0,156,156,34,34,34,34,34,34,34,34,34,34,156,156,0,0,
     243,243,138,138,138,138,242,242,162,162,146,146,139,139,0,0,130,130,66,66,
-    34,34,34,34,34,34,64,64,130,130,0,0,
+    34,34,34,34,34,34,64,64,130,130,0,0,0,128,0,128,0,128,8,136,
+    0,128,0,128,0,128,0,128,0,0,0,0,0,0,16,16,0,0,0,0,
+    0,0,0,0,128,0,128,0,128,8,136,28,128,8,128,0,128,0,128,0,
+    0,0,0,0,16,0,56,16,16,0,0,0,0,0,0,0,128,8,136,8,
+    136,28,156,62,136,28,136,8,128,8,128,0,16,0,16,16,56,16,124,56,
+    56,16,16,16,16,0,0,0,
 };
 const uint8_t memorial_obj_tiles[] = {
     0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,8,8,
@@ -358,6 +369,6 @@ const uint16_t memorial_obj_colors[] = {
     3106,5161,15655,24176,3106,22431,15655,24176,3106,5161,7261,6277,
 };
 #define MEMORIAL_OBJ_FIRST 176u
-const struct Panel memorial_panel = {307, memorial_tiles, memorial_map, memorial_attrs, memorial_colors};
+const struct Panel memorial_panel = {313, memorial_tiles, memorial_map, memorial_attrs, memorial_colors};
 const uint8_t * const reasons_map[] = {reason0_map,reason1_map,reason2_map,reason3_map};
 const uint8_t * const reasons_attrs[] = {reason0_attrs,reason1_attrs,reason2_attrs,reason3_attrs};

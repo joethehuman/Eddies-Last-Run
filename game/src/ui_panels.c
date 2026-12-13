@@ -7,6 +7,15 @@
 #include "ui_panels.h"
 #include "menu_panel_data.h"
 #include "sound.h"
+#include "font_data.h"
+
+// Keep the HUD patterns with the panel art. Only the glyph lookup is
+// needed in the fixed bank while the game is in motion.
+void ui_font(void) BANKED {
+    VBK_REG = 1;
+    ui_upload_tiles(FONT_FIRST,sizeof(font_tiles)/16u,font_tiles);
+    VBK_REG = 0;
+}
 
 void ui_guide(void) BANKED {
     sound_stop();

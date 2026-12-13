@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "ui.h"
-#include "font_data.h"
+#include "font_glyphs.h"
 #include "road_copy.h"
 
 static const uint32_t decades[8] = {10000000ul,1000000ul,100000ul,
@@ -64,13 +64,6 @@ void screen_off(void) {
     LCDC_REG = LCDCF_ON | LCDCF_BGON;
     for (uint8_t i = 0; i < 40u; ++i) hide_sprite(i);
 }
-
-void ui_font(void) BANKED {
-    VBK_REG = 1;
-    ui_upload_tiles(FONT_FIRST,FONT_COUNT,font_tiles);
-    VBK_REG = 0;
-}
-
 
 #include "ui_panels.h"
 

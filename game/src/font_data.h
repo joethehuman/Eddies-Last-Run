@@ -37,5 +37,3 @@ const uint8_t font_tiles[] = {
     0,0,16,16,0,0,4,4,4,4,8,8,16,16,32,32,64,64,64,64,
     0,0,0,0,254,254,130,130,170,170,254,254,198,198,124,124,
 };
-static const char glyphs[] = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-:!<>+./@";
-#define FONT_COUNT 46u

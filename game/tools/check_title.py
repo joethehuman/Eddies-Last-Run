@@ -9,9 +9,9 @@ from PIL import Image
 from pyboy import PyBoy
 
 from build_opening import ART as STORM, DARK, shade
-from build_panels import guide
+from build_panels import guide, pause_frame
 from check_compiled_routes import text
-from title_hardware import GOLD, RED, REASONS, illustration, number, strip
+from title_hardware import GOLD, RED, REASONS, illustration, number, record_glints, strip
 
 
 # Use the same attacks as the tracker, independent of the linked C tables.
@@ -164,6 +164,32 @@ def results(score, best, record, reason):
     return np.asarray(frame)
 
 
+def check_record(cart, still, captures):
+    # Begin between the first and second accents. Only the two margins
+    # of NEW RECORD! may move. The following two swells last 20 frames each.
+    phases = [still]
+    glints = np.array(record_glints())
+    for stage in (1, 2, 3):
+        image = still.copy()
+        pair = glints[8*stage:8*stage+8]
+        image[88:96, 80:88] = pair[:, :8]
+        image[88:96, 152:160] = pair[:, 8:]
+        phases.append(image)
+    seen = []
+    for _ in range(140):
+        cart.tick(1, True)
+        frame = lcd(cart)
+        match = next((i for i, p in enumerate(phases) if np.array_equal(frame, p)), None)
+        if match is None:
+            raise ValueError("Unexpected change to the record screen")
+        if match:
+            seen.append(match)
+            if captures and match == 3:
+                Image.fromarray(frame).save(captures / "record.png")
+    if seen != [n for n in (1, 2, 3, 2, 1)*2 for _ in range(4)]:
+        raise ValueError(f"Record accent timing differs: {seen}")
+
+
 def read_score(frame, x0=8, y0=96, top=1):
     glyphs = {number(i, top).crop((56, 0, 64, 8)).tobytes(): str(i) for i in range(10)}
     return int("".join(glyphs[frame[y0:y0+8, x:x+8].tobytes()] for x in range(x0, x0+64, 8)))
@@ -185,7 +211,7 @@ def check(rom, captures=None):
     data = rom.read_bytes()
     dedication = np.array(Image.open(STORM.parent / "dedication.png").convert("RGB")) & 0xf8
     guide_frame = np.array(guide())
-    pause = np.array(illustration("Pause"))
+    pause = np.array(pause_frame())
     for button in ("a", "start"):
         check_skips(data, button)
     for skip, score in ((None, 0), ("a", 12345678), ("start", 0)):
@@ -271,6 +297,8 @@ def check(rom, captures=None):
                 raise ValueError(f"Incorrect memorial after {run}, previous best {score}")
             if captures and not skip:
                 emulator.screen.image.convert("RGB").save(captures / "results.png")
+            if not skip:
+                check_record(emulator, actual, captures)
             emulator.button("b", 2)
             advance_to(emulator, title_poses(max(run, score))[0], 75)
         finally:

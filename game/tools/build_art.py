@@ -73,6 +73,7 @@ def font_tiles():
         tiles.extend(pack(im))
     with (SRC / "font_data.h").open("w") as out:
         carray(out,"uint8_t","font_tiles",tiles)
+    with (SRC / "font_glyphs.h").open("w") as out:
         out.write(f'static const char glyphs[] = "{GLYPHS}";\n')
         out.write(f"#define FONT_COUNT {len(GLYPHS)}u\n")
 

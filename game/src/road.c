@@ -394,21 +394,29 @@ static void maps(const RoadFrame *f, uint8_t page_bank) {
     page_roof[page_bank]=roof;
 }
 
+uint8_t tape_progress;
+
 void road_hud(const char *score, const char *notice, uint8_t alert) BANKED {
+    static uint8_t tape;
     // Keep the score and multiplier anchored in the same two fields.
     if (!hud) {
         buffer=(uint8_t*)(((uint16_t)dma_storage+15u)&0xfff0u);
         hud=buffer+MAP_PAIR;
         ui_tiles(hud,score,FONT_FIRST);
+        tape=FONT_FIRST+glyph_id('@');
     } else {
         for (uint8_t i=6;i<14;++i) hud[i]=score[i]-'0'+FONT_FIRST+1u;
         hud[19]=score[19]-'0'+FONT_FIRST+1u;
     }
-    // For a raise only, flash a trio in the empty gap beside the new
-    // multiplier. Never replace a live hazard or turn instruction.
-    hud[15]=hud[16]=hud[17]=line_flash>LINE_GLOW ? FONT_FIRST+glyph_id('@') : FONT_FIRST;
-    // Messages can point into the same changing pace counter, so copy
-    // them by value. The hot path is an indexed character conversion.
+    // Fill the existing gap. A full line briefly turns all three gold,
+    // including at x5. The action prompt keeps its own row.
+    uint8_t count=line_flash ? 3u : tape_progress;
+    hud[15]=count ? tape : FONT_FIRST;
+    hud[16]=count>=2u ? tape : FONT_FIRST;
+    hud[17]=count==3u ? tape : FONT_FIRST;
+    hud_alert=alert;
+    hud_dirty=1;
+    if (!notice) return;
     uint8_t *line=hud+32u;
     for (uint8_t i=0;i<20u;++i) {
         char ch=*notice;
@@ -420,8 +428,6 @@ void road_hud(const char *score, const char *notice, uint8_t alert) BANKED {
         else if (ch!=' ') glyph=glyph_id(ch);
         *line++=FONT_FIRST+glyph;
     }
-    hud_alert = alert;
-    hud_dirty=1;
 }
 
 // The packed road tile blocks begin on 16-byte boundaries.

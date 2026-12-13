@@ -137,7 +137,7 @@ static void begin_run(uint8_t story) {
     stride_rate=8u;
     jump=slide=jump_buffer=slide_buffer=hit=bonus=death_timer=fail_reason=0;
     offset=lane=chase=turning=armed=tape_flash=turn_hold=0;
-    line_flash=0;
+    tape_progress=line_flash=0;
     district=(uint8_t)(run_seed>>9)&7u;
     pace_flash=0;
     lot_clock=0;
@@ -193,7 +193,7 @@ static void finish_run(uint8_t reason) {
 }
 
 static void stumble(void) {
-    bonus=line_flash=tape_flash=hud_delay=0;
+    bonus=tape_progress=line_flash=tape_flash=hud_delay=0;
     if (chase) {
         finish_run(END_BATS);
         return;
@@ -222,23 +222,32 @@ static void collect(Event *ev, int16_t ahead) {
         uint8_t mask = 1u<<i;
         if ((ev->flags & mask) || ahead > tape_distance(ev,i)) continue;
         ev->flags |= mask;
+        // At speed, the next line can start before the previous gold fades.
+        if (!i) line_flash=0;
         if (near_lane(ev->tape_lane,16u) && jump_height()<9u) {
             add_score(25u*multiplier());
             tape_flash=24u;
+            hud_delay=0;
             if (i==2u && !(ev->flags & LINE_MISSED)) {
                 // The third tape still pays at the old rate. The new rate
                 // applies immediately to the next clear, turn or pickup.
+                tape_progress=0;
                 if (bonus<4u) {
                     ++bonus;
-                    hud_delay=0;
                     line_flash=LINE_GLOW+26u;
                     sound_fx(SFX_RAISE);
                 } else {
-                    line_flash=LINE_GLOW;
+                    tape_flash=line_flash=LINE_GLOW;
                     sound_fx(SFX_LINE);
                 }
-            } else sound_fx(SFX_TAPE);
-        } else ev->flags |= LINE_MISSED;
+            } else {
+                if (!(ev->flags & LINE_MISSED)) tape_progress=i+1u;
+                sound_fx(SFX_TAPE);
+            }
+        } else {
+            tape_flash=tape_progress=hud_delay=0;
+            ev->flags |= LINE_MISSED;
+        }
     }
 }
 
@@ -406,7 +415,7 @@ static void tick(uint8_t pressed) {
     if (hit && --hit==10u) sound_fx(SFX_BATS);
     if (chase && --chase == 0) sound_fx(SFX_LANE);
     if (tape_flash) --tape_flash;
-    if (line_flash) --line_flash;
+    if (line_flash && !--line_flash) hud_delay=0;
     if (pace_flash) --pace_flash;
     handle_actions(pressed);
 
@@ -601,9 +610,12 @@ static const char *hazard_notice(uint8_t *alert) {
     }
     if (chase) {
         *alert=NOTICE_ACTION;
-        return "BATS CLOSE";
+        return hit ? "STUMBLE  X1" : "BATS CLOSE";
     }
-    if (tape_flash) return line_flash>LINE_GLOW ? "3 TAPES   +1X" : "+ CASSETTE";
+    if (tape_flash) {
+        if (!line_flash) return "+ CASSETTE";
+        return line_flash>LINE_GLOW ? "3 TAPES   +1X" : "3 TAPES   MAX X5";
+    }
     if (pace_flash) return pace_notice;
     return "";
 }
@@ -635,7 +647,9 @@ static void update_hud(int16_t turn_ahead, int8_t direction) {
         hud_score[19]='0'+multiplier();
     }
     if (!hud_delay || message != hud_notice || alert != hud_alert) {
-        road_hud(hud_score,message,alert);
+        // The tape display can change during a long command. Keep a
+        // previously drawn caption unless the pace digits can have changed.
+        road_hud(hud_score,message!=hud_notice || message==pace_notice ? message : 0,alert);
         hud_notice=message;
         hud_alert=alert;
     }
@@ -799,6 +813,7 @@ void main(void) {
             }
         } else {
             sound_tick(0,PACE_START);
+            if (screen==CAUGHT && new_record) ui_record_frame();
             if (screen==TITLE) {
                 if (pressed & (J_B|J_SELECT)) {
                     ui_guide();
