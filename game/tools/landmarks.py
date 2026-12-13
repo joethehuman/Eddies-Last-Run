@@ -3,9 +3,8 @@ from functools import lru_cache
 from typing import NamedTuple
 
 from PIL import Image, ImageDraw
-from frontage_art import FAR, FIRST, LAST, CELL, distant
 
-from build_roadside import LOTS, source
+from build_roadside import BUILDING, BRICK, LOTS, source
 from road_geometry import HORIZON
 
 class Frontage(NamedTuple):
@@ -79,7 +78,7 @@ def draw_welcome(image, progress):
     right = left + width - 1
     if right < 0:
         return []
-    cy = HORIZON + round((width-4)*.09)
+    cy = HORIZON + round((width-4)*.10)
     top = HORIZON - min(5, 1 + round((width-4)*.1))
     bottom = 2*cy - top
     foot = HORIZON + 3 + round((width-4)*.39)
@@ -103,7 +102,7 @@ def draw_welcome(image, progress):
         end = mid - (width % 2 == 0)
         d.polygon(((mid-crest-2,t),(mid-crest+2,t-rise),
                    (end+crest-2,t-rise),(end+crest+2,t)),ink)
-    if width < 42:
+    if width < 44:
         distant_type(d,mid,cy,width)
         return []
     letters = town_sign()
@@ -114,69 +113,30 @@ def draw_welcome(image, progress):
 
 @lru_cache(None)
 def strip(name):
-    sheet=source("passes/"+name)
-    if sheet.size != (13*CELL[0],5*CELL[1]):
-        raise ValueError(f"{name}: expected 65 indexed elevations")
-    ramp=LOTS[name][3]
+    sheet = source("streets/" + name)
+    if sheet.size != (12*80, 12*48):
+        raise ValueError(f"{name}: expected 144 indexed 80×48 elevations")
+    ramp = 24 if name=="mailbox" else LOTS[name][3]
+    colors = BUILDING if ramp==8 else BRICK
+    if sheet.getpalette()[3:15] != [channel for rgb in colors for channel in rgb]:
+        raise ValueError(f"{name}: incorrect native frontage palette")
     return sheet.point([0]+list(range(ramp,ramp+4))+[0]*251)
-
-
-def mailbox(image,side,radius):
-    # Project from the center of the post. Never resolve a separate
-    # flag until it can clear the house and the road's own reflectors.
-    u=round(radius*1.42)
-    if u<25 or u>=92:
-        return
-    x=(80 if side>0 else 79)+side*u
-    y=53+round(u*.175)
-    floor=53+round(u*.316)
-    d=ImageDraw.Draw(image)
-    def box(a,b,c,e,ink):
-        left,right=sorted((x+side*a,x+side*c))
-        d.rectangle((left,b,right,e),ink)
-    half=min(round(u*.095),1+(u-25)//4)
-    h=min(round(u*.09),half+1)
-    if u<45:
-        box(0,y,0,floor,24)
-    else:
-        box(-1,y,1,floor,24)
-        box(0,y,0,floor-1,26)
-    box(-half,y+1,half,y+h,24)
-    box(1-half,y,half-1,y+h,24)
-    box(1-half,y+1,half-1,y+h-1,25 if h>2 else 26)
-    if half>2:
-        box(2-half,y+1,half-1,y+1,26)
-        box(2-half,y+1,2-half,y+h-1,24)
-        rise=max(1,round(u*.045))
-        box(0,y-rise,0,y+h-2,26)
-        box(0,y-rise,rise-1,y-rise+(u>=45),27)
 
 
 def draw_landmark(image,kind,progress):
     if not kind:
         return draw_welcome(image,progress)
-    lot=FRONTAGES[kind]
-    # Project one complete elevation per step. Its inboard edge moves
-    # away from the vanishing point as its footprint descends the verge.
-    t=progress/(PASS_LENGTH-4)
-    depth=FAR+(LAST-FAR)*(.64*t+.36*t*t)
-    z=round(depth)
-    if z>=LAST:
-        return []
-    w,h=CELL
-    if z<FIRST:
-        ramp=LOTS[lot.subject][3]
-        pose=distant(lot.subject,z).point([0]+list(range(ramp,ramp+4))+[0]*251)
-    else:
-        row,col=divmod(z-FIRST,13)
-        pose=strip(lot.subject).crop((col*w,row*h,(col+1)*w,(row+1)*h))
-    if lot.subject=="house" and lot.side>0:
-        pose=pose.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-    # Select the drawing and its screen position independently. Rounding
-    # a rounded elevation again produces holds followed by two-pixel hops.
-    radius=8+depth if depth<FIRST else 24+(depth-FIRST)*.875
-    x=80+round(radius) if lot.side>0 else 80-round(radius)-w
-    image.paste(pose,(x,40),pose.point([0]+[255]*255,"L"))
+    lot = FRONTAGES[kind]
+    row,col = divmod(progress,12)
+    box = col*80, row*48, (col+1)*80, (row+1)*48
+
+    def place(name,mirror):
+        cel = strip(name).crop(box)
+        if mirror:
+            cel = cel.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        image.paste(cel, (80 if lot.side>0 else 0, 40), cel.point([0]+[255]*255,"L"))
+
+    place(lot.subject, lot.subject=="house" and lot.side>0)
     if lot.mailbox:
-        mailbox(image,lot.side,radius)
+        place("mailbox", lot.side<0)
     return []

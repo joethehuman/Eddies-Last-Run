@@ -85,15 +85,12 @@ def pack_frontages(vistas, road_end):
             # Consecutive distance samples sometimes quantize to exactly
             # the same ink and position. Share the bytes when the directory
             # slot is vacant. No extra bank swap or decompression in VBlank.
-            for bank, pointer in records.get(data, ()):
-                slot_addr = banks[bank][slot:slot+2]
-                if not any(slot_addr) or slot_addr == pointer:
-                    banks[bank][slot:slot+2] = pointer
-                    index.append(FIRST_BANK+bank)
-                    break
-            else:
-                bank = None
-            if bank is not None:
+            known = next(((bank, ptr) for bank, ptr in records.get(data, ())
+                          if banks[bank][slot:slot+2] in (b"\0\0", ptr)), None)
+            if known is not None:
+                bank, pointer = known
+                banks[bank][slot:slot+2] = pointer
+                index.append(FIRST_BANK+bank)
                 continue
             # Fill the gaps left by large near poses with smaller
             # silhouettes, respecting each bank's fixed directory slots.

@@ -114,7 +114,8 @@ def paint_surface(kind, cx, cz, ca, sa, horizon, focal, height):
                 # The distant lots sit beyond the graded shoulder. Keep
                 # this patch of soil continuous under their transparent
                 # corners, in the same two inks used by the passing roofs.
-                if straight and v < 27 and abs(across) > (1.70 if v < 11 else 1.90):
+                lot_edge = 1.70 if v < 11 else 1.90 if v < 27 else 2.03
+                if straight and v < 35 and abs(across) > lot_edge:
                     ink = int(v >= skyline[x]*min(1., max(0., (-edge-5)*.5)))
                 if -edge < .66 and ink >= 2:
                     ink = 1
