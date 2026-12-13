@@ -36,7 +36,7 @@ def play(data, start):
     cart = PyBoy(BytesIO(data), ram_file=BytesIO(bytes(8192)), window="null", cgb=True, sound_emulated=False)
     cart.set_emulation_speed(0)
     order = []
-    turns = crossings = lane = 0
+    turns = crossings = lane = next_steer = 0
     previous = ""
     early_hold = None
     try:
@@ -61,9 +61,6 @@ def play(data, start):
                 continue
             if not score.startswith("SCORE ") or cue in ("CAUGHT", "MISSED THE TURN", "FELL INTO THE RIFT"):
                 raise AssertionError((start, f, score, cue))
-            if cue == previous:
-                continue
-            previous = cue
             # End at a high-speed corner. Neither carrying a direction
             # nor reaching the end of its grace period may skip the turn.
             if f >= 15600 and "TURN AHEAD" in cue:
@@ -78,10 +75,16 @@ def play(data, start):
                 target = 1
             else:
                 target = 0
-            if lane != target:
+            # Successive long rifts can need two presses in one direction.
+            # Let go between taps and count each lane actually traversed.
+            if lane != target and f >= next_steer:
                 cart.button("left" if target < lane else "right", 2)
-                crossings += int(target != 0)
-                lane = target
+                next_steer = f + 4
+                lane += -1 if target < lane else 1
+                crossings += int(lane != 0)
+            if cue == previous:
+                continue
+            previous = cue
             if cue in COMMANDS:
                 cart.button(COMMANDS[cue], 2)
                 order.append(cue)
