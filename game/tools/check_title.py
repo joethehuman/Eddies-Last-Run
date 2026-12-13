@@ -10,7 +10,7 @@ from pyboy import PyBoy
 from build_opening import ART as STORM, DARK, shade
 from build_panels import guide
 from check_compiled_routes import text
-from title_hardware import RED, REASONS, illustration, number, strip
+from title_hardware import GOLD, RED, REASONS, illustration, number, strip
 
 
 def title_poses(score):
@@ -27,13 +27,19 @@ def story_frame(shot, frame, light, cards, flock):
     if shot == 1:
         actors = [(99+t//8, 28+t//32, 0, 16), (130+t//16, 24+t//32, 13, 16)]
     elif shot == 3:
-        actors = [(64, 23+t//32, 0, 32), (43-t//16, 23+t//32, 15, 16),
-                  (101+t//16, 20+t//32, 8, 16)]
+        actors = [(64, 23+t//32, 0, 32), (47-t//32, 20+t//32, 15, 16),
+                  (99+t//32, 20+t//32, 8, 16)]
     art = cards[shot].copy()
     for x, y, phase, width in actors:
         pose = (0, 1, 2, 1)[((t+phase)//8) % 4]
         left = pose*32 + (96 if width == 32 else 8)
         wing = flock.crop((left, 0, left+width, 16))
+        # Check the path across the painted sky before the LCD fade. A dark
+        # silhouette must not disappear into scenery or cross the bright bolt.
+        sky = np.asarray(art)[y:y+16, x:x+width]
+        under = sky[np.asarray(wing)[:, :, 3] != 0]
+        if (under == DARK).all(axis=1).any() or (under == GOLD).all(axis=1).any():
+            raise ValueError(f"Bat touches a silhouette or bolt on shot {shot+1} frame {frame}")
         art.paste(wing, (x, y), wing.getchannel("A"))
     pixels = np.array(art)
     if light < 4:
