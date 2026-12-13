@@ -53,13 +53,13 @@ static void light(const palette_color_t *palette) {
     set_sprite_palette(0,8,palette+32);
 }
 
-// The pick, title and opening have separate patterns. The opening borrows
-// signed backgrounds above $9000 and map $9c00. The base title is always
-// waiting on $9800, including during the cuts between shots.
-void ui_opening(uint16_t start, volatile uint8_t *presses) BANKED {
+// The same entry point follows the title or guide. Cut to black before
+// reusing the alternate title map, including when the strum is visible.
+void ui_opening(volatile uint8_t *presses) BANKED {
+    sound_stop();
+    screen_off();
     if (*presses & SKIP) return;
     load_before(presses);
-    while ((uint16_t)(sys_time-start)<150u && !(*presses & SKIP)) vsync();
     if (*presses & SKIP) return;
 
     for (uint8_t shot=0;shot<3;++shot) {
@@ -91,7 +91,6 @@ void ui_opening(uint16_t start, volatile uint8_t *presses) BANKED {
                 prev=shade;
             }
             if (!t && !shot) {
-                // The pick has left OAM. Reuse its pattern range for wings.
                 ui_upload_tiles(FLOCK_FIRST,sizeof(flock_tiles)/16u,flock_tiles);
             }
             silhouettes(shot,t);

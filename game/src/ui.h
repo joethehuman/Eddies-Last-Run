@@ -5,7 +5,7 @@
 #define FONT_FIRST 78u
 #define DEDICATION_FIRST_TILE 192u
 #define SCORE_MAX 99999999ul
-enum Screen { TITLE, GUIDE, RUNNING, PAUSED, CAUGHT };
+enum Screen { TITLE, GUIDE, RUNNING, PAUSED, CAUGHT, OPENING };
 enum RunEnd { END_BATS, END_TURN, END_RIFT, END_QUIT };
 
 uint8_t glyph_id(char ch);
@@ -14,7 +14,7 @@ void screen_off(void);
 void ui_font(void) BANKED;
 void ui_dedication(void) BANKED;
 void ui_prepare_title(uint32_t best) BANKED;
-void ui_opening(uint16_t start, volatile uint8_t *presses) BANKED;
+void ui_opening(volatile uint8_t *presses) BANKED;
 void ui_reveal_title(void) BANKED;
 void ui_prepare_strum(uint32_t best) BANKED;
 void ui_title(uint32_t best) BANKED;

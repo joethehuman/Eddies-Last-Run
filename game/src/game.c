@@ -84,13 +84,20 @@ static void clear_hazard(uint8_t is_turn) {
     else chase = 0;
 }
 
+// Keep tracking held buttons across every scene. Drop only the queued
+// edges from the previous scene and the transfer before this one appeared.
+static void enter_screen(uint8_t next) {
+    __critical { pending_presses=0; }
+    screen=next;
+}
+
 static void present_road(void) {
     road_hud(hud_score,"",0);
     road_init(district,turn_direction);
     art_init();
     art_eddie(80+offset,ROAD_FEET,0,ART_RUN,0);
     road_reveal();
-    screen = RUNNING;
+    enter_screen(RUNNING);
     hud_delay = 0;
     hud_notice = 0;
 }
@@ -108,12 +115,19 @@ static void tune_controls(void) {
     crouch=29u-level/5u;
 }
 
-static void begin_run(void) {
+static void begin_run(uint8_t story) {
+    if (story) {
+        screen=OPENING;
+        ui_opening(&pending_presses);
+        sound_stop();
+    }
     turn_length=road_turn_length();
     uint16_t clock_bits=sys_time ^ ((uint16_t)DIV_REG<<8);
     if (!run_seed) run_seed=0x6731u;
     run_seed ^= clock_bits;
     screen_off();
+    // Signed story tiles overwrite the road cache. Results never touch it.
+    if (story) road_preload();
     route_reset(run_seed);
     run_seed=route_seed;
     route_update(0,0);
@@ -382,7 +396,7 @@ static void tick(uint8_t pressed) {
         if (fail_reason==END_RIFT && !road_fall_ready()) return;
         if (--death_timer == 0) {
             ui_results(score,best,new_record,fail_reason);
-            screen=CAUGHT;
+            enter_screen(CAUGHT);
         }
         return;
     }
@@ -714,7 +728,7 @@ static uint8_t pause_run(void) {
             sound_stop();
             register_record();
             ui_results(score,best,new_record,END_QUIT);
-            screen=CAUGHT;
+            enter_screen(CAUGHT);
             return 0;
         }
         if (keys & J_START) {
@@ -740,20 +754,18 @@ void main(void) {
     add_VBL(sample_controller);
     enable_interrupts();
     ui_dedication();
-    uint16_t opening_start=sys_time;
+    uint16_t dedication_start=sys_time;
     cpu_fast();
     __critical { sample_controller(); }
     sound_init();
     best=load_record();
     ui_prepare_title(best);
-    ui_opening(opening_start,&pending_presses);
-    sound_stop();
+    while ((uint16_t)(sys_time-dedication_start)<150u &&
+           !(pending_presses & (J_A|J_START))) vsync();
     ui_reveal_title();
-    __critical { pending_presses=0; }
+    enter_screen(TITLE);
     // A fresh edge is retained while the now-hidden map is being restored.
     ui_prepare_strum(best);
-    road_preload();
-    screen=TITLE;
     uint16_t last=sys_time;
     for (;;) {
         vsync();
@@ -790,11 +802,11 @@ void main(void) {
             if (screen==TITLE) {
                 if (pressed & (J_B|J_SELECT)) {
                     ui_guide();
-                    screen=GUIDE;
-                } else if (pressed & (J_START|J_A)) begin_run();
+                    enter_screen(GUIDE);
+                } else if (pressed & (J_START|J_A)) begin_run(1);
             } else if (screen==GUIDE || screen==CAUGHT) {
-                if (pressed & J_B) { ui_title(best); screen=TITLE; }
-                else if (pressed & (J_START|J_A)) begin_run();
+                if (pressed & J_B) { ui_title(best); enter_screen(TITLE); }
+                else if (pressed & (J_START|J_A)) begin_run(screen==GUIDE);
             }
             last=sys_time;
         }

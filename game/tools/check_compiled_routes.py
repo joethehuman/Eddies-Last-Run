@@ -41,8 +41,10 @@ def play(data, start):
     early_hold = None
     try:
         cart.tick(112, True, False)
-        cart.button("start", 2)  # Skip the dedication and opening, then release.
-        cart.tick(start-112, True, False)
+        cart.button("start", 2)  # Leave the pick for the title.
+        cart.tick(start-112-28, True, False)
+        cart.button("a", 2)  # Enter the opening, then skip with a fresh press.
+        cart.tick(28, True, False)
         cart.button("a", 2)
         # Continue for a minute beyond the final pace step. Treat an
         # immediate tap on the first readable command as valid throughout.
