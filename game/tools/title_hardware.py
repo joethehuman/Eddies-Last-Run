@@ -177,5 +177,5 @@ def build_illustrations(src):
     (src / "title_data.h").write_text(title_data)
     player = ART.parents[2] / "preview/player"
     if player.is_dir():
-        title.paste(number(0), (88, 128))
+        title.paste(number(0), (64, 136))
         title.save(player / "title.png", optimize=True)
