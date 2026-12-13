@@ -17,7 +17,9 @@ void copy_from_rom(uint8_t bank, const uint8_t *src, uint8_t *dst, uint16_t len)
 
 // A straight shows 20 of each 32-tile map row. The other twelve are
 // offscreen, even with a shifted sky. Skip them on both map planes
-// while the next floor's patterns are waiting for VBlank.
+// while the next floor's patterns are waiting for VBlank. Both planes are
+// aligned to 32 bytes. Advance only E within a row, carrying into D
+// in the 12-byte skip. The cut spans below also stay inside one row.
 static void copy_rows(const uint8_t *src, uint8_t *dst, uint8_t rows) OLDCALL __naked {
     (void)src; (void)dst; (void)rows;
     __asm
@@ -38,7 +40,7 @@ static void copy_rows(const uint8_t *src, uint8_t *dst, uint8_t rows) OLDCALL __
         .rept 20
             ld a,(hl+)
             ld (de),a
-            inc de
+            inc e
         .endm
         ld a,e
         add #12
@@ -63,7 +65,7 @@ void copy_ground_rows(uint8_t bank, const uint8_t *src, uint8_t *dst, uint8_t ro
     SWITCH_ROM(saved);
 }
 
-// The long-cut stream holds (row, column, count) followed by ID/attr
+// The long-cut stream holds (count, 16-bit map offset) then ID/attr
 // pairs. Keep both the bank bit and the run length in registers so the
 // closest poses can stream alongside a building in two refreshes.
 void copy_cut_spans(const uint8_t *src, uint8_t *map, uint8_t page) OLDCALL __naked {
@@ -79,20 +81,11 @@ void copy_cut_spans(const uint8_t *src, uint8_t *map, uint8_t page) OLDCALL __na
         ld a,(hl+)
         cp #255
         ret z
-        // DE = row * 32 + column. Rows are in [0,10].
-        rrca
-        rrca
-        rrca
-        ld d,a
-        and #0xe0
-        or (hl)
-        inc hl
-        ld e,a
-        ld a,d
-        and #1
-        ld d,a
-        ld a,(hl+)
         ld c,a
+        ld a,(hl+)
+        ld e,a
+        ld a,(hl+)
+        ld d,a
         push hl
         ldhl sp,#6
         ld a,(hl+)
@@ -112,7 +105,7 @@ void copy_cut_spans(const uint8_t *src, uint8_t *map, uint8_t page) OLDCALL __na
         add hl,de
         ld (hl),a
         pop hl
-        inc de
+        inc e
         dec c
         jr nz,00766$
         jr 00765$

@@ -694,11 +694,17 @@ static void draw_run(void) {
     // Poses take up to three VBlanks to stream into the hidden map.
     int16_t preview=road_ahead-((pace>>8)+1u)*2u;
     // Show the exact native cel used to decide support throughout the takeoff window.
-    if (rift_pending) preview=rift_contact;
+    uint8_t floor=road_phase;
+    if (rift_pending) {
+        preview=rift_contact;
+        // A held long cut is drawn at the boot contact, without the usual
+        // two-tick lead. Align only the displayed road to that lip.
+        if (road_hazard && road_hazard->kind==SPLIT)
+            floor=(144u-(uint8_t)preview)%36u;
+    }
     uint8_t arc_step=turning ? 1u+(uint8_t)(distance-turn_start) : 0u;
     // Ease the repeating road into the near, precomposited contact
     // frames over the length of the approach. Never reset it on exit.
-    uint8_t floor=road_phase;
     if (road_hazard && preview<=SPLIT_FAR && preview>=-20 && !rift_pending) {
         int16_t approach=preview;
         if (road_hazard->kind==SPLIT) approach-=SPLIT_LENGTH;

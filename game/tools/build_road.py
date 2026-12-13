@@ -314,8 +314,8 @@ def write_views(views, filename):
         descriptors.append((label,len(banks)-1,len(banks[-1]),tiles))
         banks[-1].extend(record)
     names = [f"forest_road_{i:02}" for i in range(len(banks))]
-    if road_bank(len(banks)-1) >= min(254, json.loads((ROOT/"build.json").read_text())["romBanks"]):
-        raise ValueError(f"Road assets require {len(banks)+5} ROM banks")
+    if road_bank(len(banks)-1) >= min(120, json.loads((ROOT/"build.json").read_text())["romBanks"]):
+        raise ValueError(f"Road requires {len(banks)} banks, but the first film shot starts at 120")
     for index, (name, data) in enumerate(zip(names, banks)):
         bank_file(name, data, road_bank(index))
     symbols = ["fh_panorama", "fh_sky_routes", "fh_ground_cache", *names]

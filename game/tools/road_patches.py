@@ -10,7 +10,8 @@ from road_geometry import SRC, ROAD_REPEAT, bank_file, road_frame, tile
 BASE = 96
 LIMIT = 144
 FIRST_DISTANCE = 60
-BANKS = [*range(202,254), *range(188,200), *range(139,126,-1)]
+# The four film shots and banked score occupy 120 through 131.
+BANKS = [*range(202,254), *range(188,200), *range(139,132,-1)]
 INDEX_SIZE = 512
 
 

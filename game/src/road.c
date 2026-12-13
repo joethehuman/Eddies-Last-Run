@@ -46,7 +46,8 @@ extern const uint8_t rift_near_edges[];
 #define NOTICE_PALETTE 3u
 #define NOTICE_INK 3u
 
-static uint8_t dma_storage[MAP_PAIR+64u+15u];
+// A 32-byte boundary keeps each visible map row on one 256-byte page.
+static uint8_t dma_storage[MAP_PAIR+64u+31u];
 static uint8_t *buffer;
 static const uint8_t *ground_ids, *ground_attrs;
 static uint8_t cached_scene, cached_origin, cached_width;
@@ -64,7 +65,7 @@ static const uint8_t *lot_patterns;
 static uint16_t lot_pose, floor_view;
 static RoadPatch patch;
 #define CUT_TILES (PAGE_TILE_BYTES/16u-SPLIT_BASE)
-static uint8_t cut_overflow;
+static uint8_t cut_overflow, frozen_floor;
 static uint8_t ink_tile[2];
 #define READY 5u
 static uint8_t *hud;
@@ -88,6 +89,21 @@ static uint8_t welcome_page[2], flip_pieces[2];
 // Sign pieces stay in place for the life of a road page. Convert their
 // packed positions just once, then copy native OAM entries with the actors.
 static OAM_item_t sign_pieces[2][WELCOME_MAX_PIECES];
+
+// Walk the free OAM entries once. The page and mirror flags stay fixed
+// across the whole contour, including the nearest broken road edges.
+static void append_ink(OAM_item_t *out, const uint8_t *pos, uint8_t count,
+                       uint8_t tile, uint8_t flags) {
+    while (count--) {
+        uint8_t x=*pos++;
+        out->y=*pos++;
+        out->x=(flags&S_FLIPX) ? 168u-x : x;
+        out->tile=tile;
+        out->prop=flags;
+        tile+=2u;
+        ++out;
+    }
+}
 
 static void compose_ink(uint8_t bank) {
     const uint8_t *pos=accents[bank];
@@ -115,16 +131,8 @@ static void compose_ink(uint8_t bank) {
         memcpy(out+used,sign_pieces[bank],count*4u);
         used+=count;
     } else {
-        uint8_t tile=ink_tile[bank];
-        while (count--) {
-            uint8_t x=*pos++;
-            out[used].x=flip_pieces[bank] ? 168u-x : x;
-            out[used].y=*pos++;
-            out[used].tile=tile;
-            out[used].prop=4u|(bank<<3)|flip_pieces[bank];
-            tile+=2u;
-            ++used;
-        }
+        append_ink(out+used,pos,count,ink_tile[bank],4u|(bank<<3)|flip_pieces[bank]);
+        used+=count;
     }
     if (used<40u) memset(out+used,0,(40u-used)*4u);
     // VBlank may arrive during any of these copies. Publish a complete
@@ -135,7 +143,7 @@ static void compose_ink(uint8_t bank) {
 }
 
 static void prepare_ink(uint8_t bank) {
-    ink_tile[bank]=view>=SPLIT_VIEW ? 128u+SPLIT_BASE : patch.count ? 128u+PATCH_BASE : 128u;
+    ink_tile[bank]=view>=SPLIT_VIEW ? split_ink : patch.count ? 128u+PATCH_BASE : 128u;
     accents[bank]=0;
     flip_pieces[bank]=0;
     welcome_page[bank]=(view>=ROAD_LANDMARK && view<ROAD_LANDMARK+WELCOME_FRAMES);
@@ -230,7 +238,13 @@ static void stream(uint8_t vblank) {
             src=patch.patterns+offset;
             target=0x8800u+(view>=SPLIT_VIEW ? SPLIT_BASE : PATCH_BASE)*16u;
             size=(uint16_t)patch.count<<4;
-            blocks=(size-offset)>>4;
+            // The rolling foreground and the dry pixels in mixed tiles
+            // must advance together. Only the source of the first blocks
+            // changes, never their number or the VBlank spill region.
+            if (offset<split_bytes) {
+                src=split_strip+offset;
+                blocks=(split_bytes-offset)>>4;
+            } else blocks=(size-offset)>>4;
         } else {
             VBK_REG = stage-3u;
             target = page ? 0x9800u : 0x9c00u;
@@ -400,7 +414,7 @@ void road_hud(const char *score, const char *notice, uint8_t alert) BANKED {
     static uint8_t tape;
     // Keep the score and multiplier anchored in the same two fields.
     if (!hud) {
-        buffer=(uint8_t*)(((uint16_t)dma_storage+15u)&0xfff0u);
+        buffer=(uint8_t*)(((uint16_t)dma_storage+31u)&0xffe0u);
         hud=buffer+MAP_PAIR;
         ui_tiles(hud,score,FONT_FIRST);
         tape=FONT_FIRST+glyph_id('@');
@@ -452,7 +466,7 @@ void road_preload(void) BANKED {
 }
 
 void road_init(uint8_t district, int8_t direction) BANKED {
-    buffer=(uint8_t*)(((uint16_t)dma_storage+15u)&0xfff0u);
+    buffer=(uint8_t*)(((uint16_t)dma_storage+31u)&0xffe0u);
     ink_oam[0]=(OAM_item_t*)(((uint16_t)oam_storage+255u)&0xff00u);
     ink_oam[1]=ink_oam[0]+64;
     spare_oam=ink_oam[1]+64;
@@ -506,6 +520,7 @@ uint8_t road_lip_shown(const Event *rift, int16_t snapped, uint8_t frames) BANKE
 void road_freeze_rift(const Event *rift, int16_t ahead, uint8_t left, uint8_t *edge) BANKED {
     if (rift->kind==SPLIT) {
         frozen_rift=split_view(rift->lanes,ahead);
+        frozen_floor=(144u-(uint8_t)ahead)%36u;
         split_edge(frozen_rift,left,edge);
         return;
     }
@@ -545,10 +560,18 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
     const RoadFrame *f;
     // A falling pose takes the early VBlank transfer. Once the HUD has been
     // scanned, update its two tile rows during four HBlanks on the frozen map.
-    if (frozen_rift && visible==frozen_rift && hud_dirty && LY_REG>=16u && LY_REG<140u) {
-        VBK_REG=0;
-        road_dma(CURRENT_BANK,hud,page ? 0x9c00u : 0x9800u,0x83u);
-        hud_dirty=0;
+    if (frozen_rift && visible==frozen_rift) {
+        // A jump can end on the lip already on screen. Keep that exact
+        // page, even if a later floor or frontage was waiting to swap.
+        // Compose its actors again so stale tapes cannot follow the fall.
+        stage=0;
+        if (hud_dirty && LY_REG>=16u && LY_REG<140u) {
+            VBK_REG=0;
+            road_dma(CURRENT_BANK,hud,page ? 0x9c00u : 0x9800u,0x83u);
+            hud_dirty=0;
+        }
+        compose_ink(page);
+        return;
     }
     if (stage) compose_ink(page^1u);
     if (!stage) {
@@ -558,6 +581,7 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
         uint8_t angle = 0;
         if (frozen_rift) {
             choice=frozen_rift;
+            if (choice>=SPLIT_VIEW) phase=frozen_floor;
         } else if (arc_step) {
             uint8_t travel=arc_step-1u;
             choice = ROAD_TURN + travel;
@@ -614,14 +638,14 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
             page_load.pending=1;
         }
         maps(f,page^1u);
-        patch.count=cut_overflow=lot_count=lot_tone=0;
+        patch.count=split_bytes=cut_overflow=lot_count=lot_tone=0;
         if (pose || patch.bank || view>=SPLIT_VIEW) {
             uint8_t rows=view>=SPLIT_VIEW ? ROAD_MAP_SIZE/32u : (LOT_END-SKY_MAP_SIZE)/32u;
             copy_ground_rows(f->bank,ground_ids,buffer+SKY_MAP_SIZE,rows);
             copy_ground_rows(f->bank,ground_attrs,buffer+MAP_SIZE+SKY_MAP_SIZE,rows);
         }
         if (view>=SPLIT_VIEW) {
-            split_paint(view,&patch,&hazard_paint[page^1u],buffer+SKY_MAP_SIZE,(page^1u)<<3);
+            split_paint(view,&patch,&hazard_paint[page^1u],buffer+SKY_MAP_SIZE,(page^1u)<<3,phase);
             // The largest cuts share the same bank-one overflow strip as
             // close obstacles. Publish those tiles only at the map flip.
             if (patch.count>CUT_TILES) {

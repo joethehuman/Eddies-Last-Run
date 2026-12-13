@@ -71,7 +71,7 @@ def pack_accents(pixels, reverse):
     return score, [(x,top,kept) for (x,kept,*_),top in zip(pieces,tops)]
 
 
-def draw_hazard(ground, attrs, mask, inks):
+def draw_hazard(ground, attrs, mask, inks, pavement=None):
     """Preserve every exposed pavement pixel and every ink in the authored cel."""
     colors, floors, choices, bits, resident = palette_choices(inks)
     cover = tile_rows(mask)
@@ -90,6 +90,13 @@ def draw_hazard(ground, attrs, mask, inks):
     absent = (bits[:,None] & color_bits)==0
     # Favor tiles that fit entirely in the BG, then fewer individual OBJ pixels.
     costs = (missing!=0)*80 + absent.astype(int) @ counts.T
+    if pavement is not None:
+        # Moving asphalt and stripe pixels must stay in the background.
+        # A static transparent accent cannot stand in for a moving pixel.
+        versions = np.where(cover[touched], target, pavement[:, touched])
+        moving = (versions != target).any(axis=0)
+        required = np.bitwise_or.reduce(color_bits[versions] * moving, axis=(0, 2))
+        costs[(bits[:,None] & required) != required] = 5000
     importance = 1+(touched//20>=4)
     options = {}
     for obj in combinations(range(len(colors)), 3):
@@ -118,15 +125,22 @@ def draw_hazard(ground, attrs, mask, inks):
         raise ValueError("Cannot reproduce all native obstacle and terrain inks")
 
     best = None
-    for _,obj,selected,winners,gaps in sorted(options.values(), key=lambda o:o[0])[:8]:
+    candidates = sorted(options.values(), key=lambda o:o[0])
+    for _,obj,selected,winners,gaps in candidates if pavement is not None else candidates[:8]:
         accents = np.zeros_like(original)
         for i,c in enumerate(obj, 1):
             accents[touched] += ((target==c) & ((gaps[:,None] & (1<<c))!=0))*np.uint8(i)
         pixels = screen_rows(accents)
         for reverse in (False, True):
             score, positions = pack_accents(pixels, reverse)
+            if pavement is not None:
+                peak = max(sum(y <= line < y+16 for _,y,_ in positions) for line in range(88))
+                if peak > 4:
+                    continue
             if best is None or score<best[0]:
                 best = score, positions, pixels, obj, selected, winners
+    if best is None:
+        raise ValueError("Cannot fit the long rift within four accents per line")
     _, positions, pixels, obj, selected, winners = best
     if any(sum(top<=row<top+16 for _,top,_ in positions)>10 for row in range(88)):
         raise ValueError("Obstacle exceeds the ten-object scanline limit")
