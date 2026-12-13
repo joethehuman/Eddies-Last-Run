@@ -88,7 +88,7 @@ Run `python3 game/tools/check_frontages.py build/candidate/eddies-last-run.gbc` 
 
 Run `python3 game/tools/check_road_patches.py build/candidate/eddies-last-run.gbc` with Pillow and NumPy after rebuilding the road. It decodes the ROM’s patch directories, palettes, mixed tiles and sprite accents and compares all 7,092 combinations with the original artwork on the projected pavement. Use a running emulator to check timing, page swaps and sprite limits separately.
 
-Generic replay receipts measure sampled screen/input response. To verify gameplay, observe the native state move from title or guide into a run and the distance advance. For sound, capture varying PCM during a known game cue. A dedication skip or silent buffers alone do not establish either result.
+The five ModRetro recordings skip the story at the pick and press Start once to play. The four marked frames in each sheet show the obstacle sequence, a stumble and pursuit, the welcome sign and landmarks, a fall and retry, and a turn into a long rift. When startup timing changes, inspect all five sheets. Generic replay receipts measure sampled screen/input response. To verify gameplay, observe the native state move from title or guide into a run and the distance advance. For sound, capture varying PCM during a known game cue. A dedication skip or silent buffers alone do not establish either result.
 
 After exporting the editable art, run `python3 game/tools/check_masters.py` with Aseprite on your path, or pass `--aseprite` and the path to its executable. This re-exports the active masters to a temporary directory and compares every composite, palette index and used ink with the build PNGs. Use **Save As** for single images. A sheet export can make the darkest asphalt ink transparent.
 
