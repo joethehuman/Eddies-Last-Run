@@ -23,9 +23,11 @@ extern uint8_t storm_light, bolt_stage, bolt_x, bolt_style;
 void sound_init(void) BANKED;
 void sound_start(void) BANKED;
 void sound_story(uint8_t shot, uint8_t tick) BANKED;
-void sound_title_note(uint8_t index) BANKED;
+void sound_title_tick(uint8_t t) BANKED;
+void sound_results(uint8_t record) BANKED;
 void sound_tick(uint8_t pressure, uint16_t pace) BANKED;
 void sound_fx(uint8_t effect) BANKED;
+void sound_quiet(void) BANKED;
 void sound_stop(void) BANKED;
 
 #endif

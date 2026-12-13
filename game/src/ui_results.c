@@ -1,5 +1,6 @@
 #pragma bank 201
 #include "ui.h"
+#include "sound.h"
 #include "ui_panels.h"
 #include "result_panel_data.h"
 
@@ -26,4 +27,5 @@ void ui_results(uint32_t score,uint32_t best,uint8_t record,uint8_t reason) BANK
     vsync();
     LCDC_REG|=LCDCF_OBJ16|LCDCF_OBJON;
     set_bkg_palette(0,8,memorial_colors);
+    sound_results(record);
 }

@@ -700,7 +700,7 @@ static void draw_run(void) {
 // Stop at the accepted input boundary. The caller keeps its elapsed time,
 // road presentation and pending simulation step on its own stack.
 static uint8_t pause_run(void) {
-    NR51_REG=0;
+    sound_quiet();
     ui_pause(score);
     screen=PAUSED;
     for (;;) {
@@ -712,7 +712,6 @@ static uint8_t pause_run(void) {
         }
         if (keys & J_SELECT) {
             sound_stop();
-            NR51_REG=0xffu;
             register_record();
             ui_results(score,best,new_record,END_QUIT);
             screen=CAUGHT;
@@ -720,7 +719,6 @@ static uint8_t pause_run(void) {
         }
         if (keys & J_START) {
             ui_resume();
-            NR51_REG=0xffu;
             // Let the restored LCD scan out before accepting the next move.
             vsync();
             road_pan_unfreeze();

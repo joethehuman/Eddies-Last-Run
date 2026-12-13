@@ -34,6 +34,7 @@ void ui_reveal_title(void) BANKED {
 }
 
 void ui_title(uint32_t best) BANKED {
+    sound_stop();
     screen_off();
     ui_prepare_title(best);
     ui_prepare_strum(best);
@@ -53,7 +54,6 @@ void ui_title_frame(void) BANKED {
                 set_sprite_tile(*p,p[beat ? 1 : 2]);
             }
         }
-        if (!beat) sound_title_note(title_age>>3);
-        if (++title_age==120u) sound_stop();
     }
+    if (title_age<161u) sound_title_tick(title_age++);
 }
