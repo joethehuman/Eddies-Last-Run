@@ -9,7 +9,8 @@ from pyboy import PyBoy
 
 from build_opening import ART as STORM, DARK, shade
 from build_panels import guide
-from title_hardware import RED, REASONS, WINE, illustration, number, strip
+from check_compiled_routes import text
+from title_hardware import RED, REASONS, illustration, number, strip
 
 
 def title_poses(score):
@@ -22,14 +23,12 @@ def title_poses(score):
 def story_frame(shot, frame, light, cards, flock):
     # The frame's palette is live. The wing positions came from the previous VBlank.
     t = frame-1
-    if shot == 0:
-        actors = [(148-t//4, 45+t//32, 0, 16), (165-t//4, 38+t//16, 13, 16)]
-    elif shot == 1:
-        travel = t//4 if t < 96 else 24+(t-96)//2
-        actors = [(57-travel, 42-t//32, 16, 16), (80-travel, 39-t//32, 4, 16)]
-    else:
-        actors = [(63, 19+t//32, 0, 32), (43+t//32, 22+t//32, 15, 16),
-                  (105-t//32, 25+t//64, 8, 16)]
+    actors = []
+    if shot == 1:
+        actors = [(101+t//8, 28+t//32, 0, 16), (127+t//16, 24+t//16, 13, 16)]
+    elif shot == 3:
+        actors = [(64, 23+t//32, 0, 32), (47-t//16, 25+t//32, 15, 16),
+                  (101+t//16, 20+t//32, 8, 16)]
     art = cards[shot].copy()
     for x, y, phase, width in actors:
         pose = (0, 1, 2, 1)[((t+phase)//8) % 4]
@@ -48,65 +47,92 @@ def story_frame(shot, frame, light, cards, flock):
     return pixels
 
 
-def check_story(cart, first, title, captures):
+def check_story(cart, poses, captures):
     sheet = Image.open(STORM / "Opening.png").convert("RGB")
-    cards = [sheet.crop((x, 0, x+160, 144)) for x in (0, 160, 320)]
+    cards = [sheet.crop((x, 0, x+160, 144)) for x in range(0, 640, 160)]
     flock = Image.open(STORM / "Flock.png").convert("RGBA")
-    levels = [shade(WINE, i) for i in range(6)]
     shot = -1
-    previous = 0
-    for n in range(620):
-        if n:
-            cart.tick(1, True)
-        actual = lcd(cart) if n else first
-        if np.array_equal(actual, title):
-            if shot != 2 or not 560 <= n <= 590 or previous:
-                raise ValueError(f"Unexpected title transition after {n} frames")
+    visible = False
+    fade_end = (183, 168, 126, 218)
+    for n in range(760):
+        cart.tick(1, True)
+        actual = lcd(cart)
+        if n < 4 and any(np.array_equal(actual, pose) for pose in poses):
+            continue
+        if not actual.any() or (actual == DARK).all():
+            if visible:
+                # The first and last two frames of each fade are fully dark.
+                if n-start != fade_end[shot]-2:
+                    raise ValueError(f"Wrong duration on shot {shot+1} at {n}")
+                cut = n
+            visible = False
+            continue
+        if text(cart)[0].startswith("SCORE "):
+            if shot != 3 or visible or not 720 <= n <= 755:
+                raise ValueError(f"Unexpected gameplay after {n} frames")
             return n
-        light = levels.index(tuple(actual[15, 0]))
-        if not light:
-            if not (actual == DARK).all():
-                raise ValueError("Partial frame during a cut")
-        else:
-            if not previous:
-                shot += 1
-                start = n-2
-            tick = n-start
-            expected = story_frame(shot, tick, light, cards, flock)
-            if not np.array_equal(actual, expected):
-                count = (actual != expected).any(axis=2).sum()
-                raise ValueError(f"Shot {shot+1} frame {tick} differs at {count} pixels")
-            if captures and tick == 72:
-                captures.mkdir(parents=True, exist_ok=True)
-                Image.fromarray(actual).save(captures / f"opening-{shot+1}.png")
-        previous = light
-    raise ValueError("Opening did not reach the title")
+        if not visible:
+            shot += 1
+            if shot >= len(cards):
+                raise ValueError(f"Unexpected extra shot at {n}")
+            if shot == 3 and not 24 <= n-cut <= 32:
+                raise ValueError("Missing pause after Eddie's reply")
+            start = n-2
+            visible = True
+        tick = n-start
+        end = fade_end[shot]
+        light = min(tick//2, (end-1-tick)//2, 4)
+        if shot == 3 and (15 <= tick < 17 or 22 <= tick < 26 or 168 <= tick < 171):
+            light = 5
+        expected = story_frame(shot, tick, light, cards, flock)
+        if not np.array_equal(actual, expected):
+            count = (actual != expected).any(axis=2).sum()
+            raise ValueError(f"Shot {shot+1} frame {tick} differs at {count} pixels")
+        if captures and tick == 72:
+            captures.mkdir(parents=True, exist_ok=True)
+            Image.fromarray(actual).save(captures / f"opening-{shot+1}.png")
+    raise ValueError("Opening did not hand control to the player")
 
 
 def check_skips(data, button):
     cart = PyBoy(BytesIO(data), ram_file=BytesIO(bytes(8192)), window="null", cgb=True, sound_emulated=False)
     cart.set_emulation_speed(0)
     title = title_poses(0)
+    gate = np.array(Image.open(STORM / "Opening.png").convert("RGB"))[:, :160]
     try:
-        # Snapshot only a normal cold boot. Never change the input state in RAM.
+        cart.tick(100, True)
+        cart.button_press(button)
+        advance_to(cart, title[0], 25)
+        cart.tick(24, True)
+        if not any(np.array_equal(lcd(cart), pose) for pose in title):
+            raise ValueError(f"Held {button} left the title")
+        cart.button_release(button)
+        cart.tick(3, True)
+        cart.button("b", 2)
+        advance_to(cart, np.array(guide()), 50)
+        cart.button_press(button)
+        advance_to(cart, gate, 25)
+        cart.tick(12, True)
+        if not np.array_equal(lcd(cart), gate):
+            raise ValueError(f"Held {button} skipped the opening from the guide")
+        cart.button_release(button)
+        cart.tick(3, True)
+        # Branch only from a normal LCD state. Include the cuts and the silent hold.
         last = 0
-        for at in (264, 405, 424, 594, 638, 758):
+        for at in (1, 155, 215, 380, 466, 535, 675):
             cart.tick(at-last, True)
             last = at
             state = BytesIO()
             cart.save_state(state)
             cart.button_press(button)
-            advance_to(cart, title[0], 5)
-            for _ in range(22):
-                cart.tick(1, True)
-                if not any(np.array_equal(lcd(cart), pose) for pose in title):
-                    raise ValueError(f"Held {button} started the run at {at}")
+            cart.tick(16, True)
+            before = text(cart)[0]
+            cart.tick(24, True)
+            after = text(cart)[0]
+            if not before.startswith("SCORE ") or not after.startswith("SCORE ") or before == after:
+                raise ValueError(f"{button} skip failed at {at} ({before}, {after})")
             cart.button_release(button)
-            cart.tick(3, True)
-            cart.button(button, 2)
-            cart.tick(30, True)
-            if any(np.array_equal(lcd(cart), pose) for pose in title):
-                raise ValueError(f"Fresh {button} did not start the run")
+            cart.tick(1, True)
             state.seek(0)
             cart.load_state(state)
     finally:
@@ -164,14 +190,10 @@ def check(rom, captures=None):
             for dwell in range(165):
                 emulator.tick(1, True)
                 actual = lcd(emulator)
-                if skip and np.array_equal(actual, poses[0]):
+                if np.array_equal(actual, poses[0]):
                     break
                 if not np.array_equal(actual, dedication):
-                    if skip:
-                        raise ValueError(f"Incomplete opening transfer on frame {emulator.frame_count}")
-                    length = check_story(emulator, actual, poses[0], captures)
-                    print(f"All {length} opening frames match the three masters, lighting and moving flock.")
-                    break
+                    raise ValueError(f"Incomplete title transfer on frame {emulator.frame_count}")
             else:
                 raise ValueError("Title did not appear")
             if (skip and dwell >= 80) or (not skip and not 145 <= dwell <= 155):
@@ -198,6 +220,12 @@ def check(rom, captures=None):
             emulator.button("b", 2)
             advance_to(emulator, poses[0], 75)
             emulator.button("a" if skip is None else "start", 2)
+            if skip:
+                emulator.tick(34, True)
+                emulator.button(skip, 2)
+            else:
+                length = check_story(emulator, poses, captures)
+                print(f"All {length} opening frames match the four masters, lighting and moving flock.")
             emulator.tick(48, True)
             first = lcd(emulator)
             emulator.tick(18, True)

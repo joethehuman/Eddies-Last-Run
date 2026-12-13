@@ -1,15 +1,15 @@
 [
   {"buttons":[],"frames":35},
   {"buttons":["a"],"frames":2},
-  {"buttons":[],"frames":17,"capture":true},
-  {"buttons":[],"frames":21},
+  {"buttons":[],"frames":11,"capture":true},
+  {"buttons":[],"frames":6},
   {"buttons":["start"],"frames":2},
-  {"buttons":[],"frames":12},
-  {"buttons":["left"],"frames":1},
-  {"buttons":[],"frames":207,"capture":true},
-  {"buttons":[],"frames":51,"capture":true},
-  {"buttons":[],"frames":26},
+  {"buttons":[],"frames":24},
+  {"buttons":["a"],"frames":2},
+  {"buttons":[],"frames":209,"capture":true},
+  {"buttons":[],"frames":57,"capture":true},
+  {"buttons":[],"frames":22},
   {"buttons":["start"],"frames":1},
-  {"buttons":[],"frames":135,"capture":true},
+  {"buttons":[],"frames":91,"capture":true},
   {"buttons":[],"frames":12}
 ]
