@@ -141,6 +141,8 @@ void art_eddie(int16_t x, uint8_t ground, uint8_t height, uint8_t pose, uint8_t 
     uint8_t cel = pose == ART_RUN ? step : pose + 3u;
     if (pose == ART_LEFT || pose == ART_RIGHT) cel = step ? 8u + step : 4u;
     if (pose == ART_JUMP && height < 15u) cel = 5u;
+    if (pose==ART_SLIDE && frame) cel=12u;
+    if (pose==ART_HIT && frame) cel=13u;
     draw(0,9,cel,x,ground-height,pose==ART_RIGHT);
     draw(38,2,CEL_SHADOW+(height <= 12u),x,ground+1u,0);
 }

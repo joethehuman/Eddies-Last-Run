@@ -78,7 +78,7 @@ def font_tiles():
 
 
 def small_art(runner_palettes):
-    source = Image.open(ART/"small-sprites.png")
+    source = Image.open(ART/"storm"/"Pickups.png")
     if source.mode != "P" or source.size != (128,32) or source.info.get("transparency") != 0:
         raise ValueError("Export the 128x32 indexed Aseprite source with color zero transparent")
     colors = source.getpalette()
@@ -192,7 +192,7 @@ def check_flight(entries, groups, starts):
 
     # Conservatively combine the tallest Eddie row with the busiest
     # pursuer row. Tapes and other encounters are checked in the emulator.
-    runner=[rows(i,128) for i in range(12)]
+    runner=[rows(i,128) for i in range(starts["CHASE"])]
     runner.extend(rows(i,128-h) for i in (5,6) for h in range(1,31))
     eddie=list(map(max,zip(*runner)))
     close=starts["CHASE"]+3
@@ -251,6 +251,10 @@ def sprites():
         panels.append((f"Left bank {step+1}",parts,False))
     for phase,parts in enumerate(banks,1):
         panels.append((f"Right bank {phase}",parts,True))
+    for pose,label in ((12,"Slide extension"),(13,"Stumble recovery")):
+        parts=runner_frames[pose]
+        add(parts)
+        panels.append((label,parts,False))
     assert all(count<=9 for _,count in groups)
     starts={}
     def add_small(family,column,row,palette,dy,label):
@@ -325,11 +329,16 @@ def sprites():
         # Perspective divisions are constant for a given distance. Resolve
         # the screen position and artwork once, including signed truncation.
         out.write("static const struct pickup_pose pickup_poses[] = {\n")
-        for ahead in range(149):
-            # Bring distant gold below the horizon and separate the lanes
-            # by six pixels from first sight. Ease back to the existing
-            # pickup point at Eddie's boots, without changing the artwork.
-            depth=1260//(ahead+17)+min(5,ahead//12)
+        # Quantizing the horizon correction separately pulled a tape
+        # backwards near 59, 58 and 47. Hold the last visible depth until
+        # the nearer projection catches up. Contact remains at the boots.
+        depths = [0]*149
+        deepest = 0
+        for ahead in reversed(range(149)):
+            deepest = max(deepest,1260//(ahead+17)+min(5,ahead//12))
+            depths[ahead] = deepest
+        assert depths[0]==74 and depths[-1]==12
+        for depth in depths:
             y=54+depth
             size=sum(y>=n for n in (73,88,108))
             out.write(f"    {{{(depth*34+37)//74},{y-2},{size}}},\n")
@@ -347,8 +356,8 @@ def sprites():
 def fall_tiles():
     # The loss animation masks a column at a time with the foreground lip.
     # Keep unflipped patterns and native palette numbers for the masked copies.
-    source = Image.open(ART / "eddie-rift-fall.png")
-    runner = Image.open(ART / "eddie-runner.png")
+    source = Image.open(ART / "storm" / "Fall.png")
+    runner = Image.open(ART / "storm" / "Runner.png")
     if (source.mode != "P" or source.size != (32, 48) or source.info.get("transparency") != 0
             or source.getextrema()[1] > 9 or source.getpalette()[:30] != runner.getpalette()[:30]):
         raise ValueError("The fall pose must use the runner's native cell and palette")

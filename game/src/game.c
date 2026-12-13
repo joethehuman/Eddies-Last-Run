@@ -41,6 +41,9 @@ static char pace_notice[] = "PACE UP  01";
 static volatile uint8_t sampled_keys, pending_presses;
 static char hud_score[] = "SCORE 00000000    X1";
 
+// Free-running visual cadence. Changing tiers never restarts a footfall.
+static uint8_t stride_phase, stride_rate;
+
 static void sample_controller(void) {
     uint8_t keys=joypad();
     uint8_t edges=keys & ~sampled_keys;
@@ -116,6 +119,8 @@ static void begin_run(void) {
     route_update(0,0);
     score=0;
     distance=fraction=rhythm=road_phase=level=points_fraction=0;
+    stride_phase=0u;
+    stride_rate=8u;
     jump=slide=jump_buffer=slide_buffer=hit=bonus=death_timer=fail_reason=0;
     offset=lane=chase=turning=armed=tape_flash=turn_hold=0;
     line_flash=0;
@@ -371,6 +376,7 @@ static void steer(uint8_t pressed) {
 
 static void tick(uint8_t pressed) {
     ++rhythm;
+    stride_phase+=stride_rate;
     sound_tick(chase ? 2u : 0u,pace);
     if (death_timer) {
         if (fail_reason==END_RIFT && !road_fall_ready()) return;
@@ -402,6 +408,7 @@ static void tick(uint8_t pressed) {
     if (pace < PACE_MAX && (int16_t)(distance-next_speed) >= 0) {
         pace += PACE_STEP;
         ++level;
+        stride_rate=level<24u ? 8u+level/3u : 16u;
         pace_flash=180u;
         pace_notice[9]='0'+(level+1u)/10u;
         pace_notice[10]='0'+(level+1u)%10u;
@@ -643,8 +650,12 @@ static void draw_run(void) {
     uint8_t falling=death_timer && fail_reason==END_RIFT && road_fall_ready();
     if (falling)
         art_fall(80+offset,38u-death_timer);
-    else
-        art_eddie(80+offset,ROAD_FEET,height,pose,rhythm>>(level>=8u ? 2u : 3u));
+    else {
+        uint8_t frame=stride_phase>>6;
+        if (pose==ART_SLIDE) frame=slide>=7u && slide<=18u;
+        if (pose==ART_HIT) frame=death_timer ? death_timer<24u : hit<=12u;
+        art_eddie(80+offset,ROAD_FEET,height,pose,frame);
+    }
     uint8_t landmark_age=0;
     uint8_t landmark=roadside_lot(&landmark_age);
     if (landmark==WELCOME_LOT) road_phase=landmark_age%36u;

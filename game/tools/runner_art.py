@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PIL import Image
 
-SOURCE = Path(__file__).resolve().parents[1] / "art" / "eddie-runner.png"
+SOURCE = Path(__file__).resolve().parents[1] / "art" / "storm" / "Runner.png"
 # Atlas rows: straight run, bank left, then rise/land, tuck, slide, stumble.
 # Right banks use the GBC horizontal tile flip on the left-bank cels.
 POSE_CELLS = (0, 1, 2, 3, 4, 8, 9, 10, 11, 5, 6, 7)
@@ -19,18 +19,32 @@ def runner_art():
         "#" + bytes(colors[3*i:3*i+3]).hex() for i in range(1+3*slot, 4+3*slot)
     ] for slot in range(3)]
     frames = []
-    for cell in POSE_CELLS:
-        ax, ay = cell%4*32, cell//4*48
+    follow = Image.open(SOURCE.with_name("Motion.png"))
+    if (follow.mode != "P" or follow.size != (64, 48) or follow.info.get("transparency") != 0
+            or follow.getpalette()[:30] != colors[:30]):
+        raise ValueError("Slide and stumble follow-through must match Runner.png")
+    for cell in (*POSE_CELLS, 12, 13):
+        atlas = source if cell < 12 else follow
+        ax, ay = cell%4*32, cell//4*48 if cell < 12 else 0
         frame = []
         for y in range(0, 48, 16):
             used = 0
-            band = source.crop((ax, ay+y, ax+32, ay+y+16))
+            band = atlas.crop((ax, ay+y, ax+32, ay+y+16))
             box = band.getbbox()
             if not box:
                 continue
             left, _, right, _ = box
             n = (right-left+7)//8
-            start = min(left, max(4, right-8*n))
+            # Match the origin of repeated hair and banked shoulders, and
+            # center both strides on the same two mirrored trouser tiles.
+            origin = 4
+            if y == 0 and cell in (11, 13):
+                origin = 6
+            elif y == 16 and 4 <= cell <= 7:
+                origin = 3
+            elif y == 32 and cell < 8:
+                origin = 8 + (cell >= 4)
+            start = min(left, max(origin, right-8*n))
             for x in range(start, right, 8):
                 tile = band.crop((x, 0, x+8, 16))
                 inks = set(tile.getdata()) - {0}
@@ -41,7 +55,10 @@ def runner_art():
                 pal = (min(inks)-1)//3
                 local = Image.new("P", (8, 16))
                 local.putdata([p-3*pal if p else 0 for p in tile.getdata()])
-                frame.append((x-ANCHOR[0], y-ANCHOR[1], local, pal))
+                # The passing foot clears the asphalt by a pixel. Lift
+                # the whole pose, preserving each palette boundary.
+                lift = int(cell in (1, 3, 5, 7))
+                frame.append((x-ANCHOR[0], y-ANCHOR[1]-lift, local, pal))
                 used += 1
             if used > 4:
                 raise ValueError(f"Eddie cel {cell+1} uses too many objects on one scanline")
