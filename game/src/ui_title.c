@@ -29,8 +29,9 @@ void ui_reveal_title(void) BANKED {
     ENABLE_OAM_DMA;
     vsync();
     LCDC_REG=LCDCF_ON|LCDCF_BGON|LCDCF_BG8000|LCDCF_OBJON|LCDCF_OBJ16;
-    set_sprite_palette(0,8,title_obj_colors);
+    // The first scanline uses BG palette 7. The first object starts at row 32.
     set_bkg_palette(0,8,title_colors);
+    set_sprite_palette(0,8,title_obj_colors);
 }
 
 void ui_title(uint32_t best) BANKED {
