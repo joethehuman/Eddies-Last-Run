@@ -78,6 +78,8 @@ python3 preview/launch.py build/candidate/eddies-last-run.gbc "$(git rev-parse H
 
 To play that cartridge in the ModRetro plugin’s handheld frame, add `--assemble-only` to the launcher command above, then run `node preview/chromatic.mjs build/candidate/player`. Open the printed local URL in Codex. The player displays the native-color dedication during startup and hands over on the first matching emulator frame.
 
+If the browser shows **Enable sound**, click it during the dedication to hear the first guitar note. The launcher matches the handheld audio queue to the exported player's block size and latency. Run `node preview/chromatic.mjs build/candidate/player --check` to check the served cartridge and the handheld queue at 44.1, 48 and 96 kHz. Restart the preview with a new URL after changing its adapter.
+
 Run `python3 game/tools/check_routes.py` with a host C compiler to check the actual route scheduler across all opening seeds and through distance wrap. This includes three scenery shuffles per seed, a side trail by the sign, a forced move after the first turn, late-game spacing and all five long-rift layouts. A host compiler can miss target-specific code generation bugs.
 
 Run `python3 game/tools/check_compiled_routes.py build/candidate/eddies-last-run.gbc` with PyBoy and Pillow to check the compiled shuffle. It follows the cartridge’s displayed commands from cold boot and returns to center after each long gap so every regular obstacle requires a response. It checks all four threats across refills, continues for a minute past the final speed increase and verifies that holding early at an expert corner ends the run. It uses an in-memory save.

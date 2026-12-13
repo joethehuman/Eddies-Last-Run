@@ -4,6 +4,7 @@ import { createRequire, registerHooks } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { matchPlayerAudio } from "./handheld-audio.mjs";
 
 const args = process.argv.slice(2);
 const checkOnly = args[1] === "--check";
@@ -45,6 +46,12 @@ try {
   const playerAssets = path.join(staging, "player");
   await cp(bundle, exportRoot, { recursive: true });
   await cp(officialAssets, playerAssets, { recursive: true });
+  // The handheld replaces pushBuffer for capture and mute. Match the
+  // exported cartridge player's queue in this private copy of the adapter.
+  const audioFile = path.join(playerAssets, "audio.js");
+  const audio = matchPlayerAudio(await readFile(audioFile, "utf8"),
+    await readFile(path.join(exportRoot, "js/script.js"), "utf8"));
+  await writeFile(audioFile, audio);
   // Hand the pre-mounted official view to the plugin's unchanged control setup.
   const playerFile = path.join(playerAssets, "player.js");
   const player = await readFile(playerFile, "utf8");
@@ -75,7 +82,13 @@ try {
     :root { color-scheme: light; }
     body { background: #fff; margin: 0; }
     body > main { display: contents; }
-    main > :is(header, .help, #controller, #sound, footer) { display: none !important; }
+    main > :is(header, .help, #controller, footer) { display: none !important; }
+    main > #sound:not([hidden]) {
+      position: fixed; bottom: 12px; left: 12px; z-index: 50;
+      border: 1px solid #dadade; border-radius: 18px; padding: 7px 14px;
+      color: #202024; background: white; font: 600 13px system-ui; cursor: pointer;
+    }
+    main:has([data-paused="true"], [data-muted="true"]) > #sound { display: none; }
     body:not(.codex-game-view-mounted) #game { visibility: hidden; }
     #saveStatus:not(:empty), body:not(.codex-game-view-mounted) #status:not([hidden]) {
       position: fixed; bottom: 12px; left: 12px; right: auto; z-index: 50;
@@ -104,14 +117,20 @@ try {
     if (!response.ok) throw new Error(`HTTP ${response.status} for ${route}`);
     return Buffer.from(await response.arrayBuffer());
   }
-  const [index, rom, view, shell] = await Promise.all([
+  const [index, rom, view, shell, servedAudio] = await Promise.all([
     get("./"), get(config.rom), get("codex-annotations/view.js"),
     get("codex-annotations/chromatic-codex.webp"),
+    get("codex-annotations/audio.js"),
   ]);
   if (!index.toString().includes("codex-annotations/bridge.js") ||
-      !view.toString().includes("createPlayerView") ||
+      !view.toString().includes("createPlayerView") || servedAudio.toString() !== audio ||
       shell.toString("ascii", 8, 12) !== "WEBP" || hash(rom) !== config.sha256) {
     throw new Error("Could not verify the served cartridge and plugin player assets.");
+  }
+  if (checkOnly) {
+    const { checkHandheldAudio } = await import("./tests/handheld-audio.mjs");
+    const { mountAudioControl } = await import(pathToFileURL(audioFile).href);
+    await checkHandheldAudio(mountAudioControl, exportRoot);
   }
   console.log(`Verified ${config.commit} · SHA-256 ${config.sha256}`);
   if (!checkOnly) {
