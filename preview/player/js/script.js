@@ -51,8 +51,10 @@ const SGB_SCREEN_LEFT = (SGB_SCREEN_WIDTH - SCREEN_WIDTH) >> 1;
 const SGB_SCREEN_RIGHT = (SGB_SCREEN_WIDTH + SCREEN_WIDTH) >> 1;
 const SGB_SCREEN_TOP = (SGB_SCREEN_HEIGHT - SCREEN_HEIGHT) >> 1;
 const SGB_SCREEN_BOTTOM = (SGB_SCREEN_HEIGHT + SCREEN_HEIGHT) >> 1;
-const AUDIO_FRAMES = 4096;
-const AUDIO_LATENCY_SEC = 0.1;
+// A 48 kHz block takes 43 ms. Queue another 45 ms to tolerate delayed
+// animation frames while keeping each pickup close to its flash.
+const AUDIO_FRAMES = 2048;
+const AUDIO_LATENCY_SEC = 0.045;
 const MAX_UPDATE_SEC = 5 / 60;
 const CPU_TICKS_PER_SECOND = 4194304;
 const EVENT_NEW_FRAME = 1;
@@ -427,33 +429,25 @@ class Audio {
       return;
     }
     const nowSec = Audio.ctx.currentTime;
-    const nowPlusLatency = nowSec + AUDIO_LATENCY_SEC;
-    const volume = vm.volume;
-    this.startSec = this.startSec || nowPlusLatency;
-    if (this.startSec >= nowSec) {
-      const buffer = Audio.ctx.createBuffer(2, AUDIO_FRAMES, this.sampleRate);
-      const channel0 = buffer.getChannelData(0);
-      const channel1 = buffer.getChannelData(1);
-      for (let i = 0; i < AUDIO_FRAMES; i++) {
-        channel0[i] = (this.buffer[2 * i] * volume) / 255;
-        channel1[i] = (this.buffer[2 * i + 1] * volume) / 255;
-      }
-      const bufferSource = Audio.ctx.createBufferSource();
-      bufferSource.buffer = buffer;
-      bufferSource.connect(Audio.ctx.destination);
-      bufferSource.start(this.startSec);
-      const bufferSec = AUDIO_FRAMES / this.sampleRate;
-      this.startSec += bufferSec;
-    } else {
-      console.log(
-        "Resetting audio (" +
-          this.startSec.toFixed(2) +
-          " < " +
-          nowSec.toFixed(2) +
-          ")"
-      );
-      this.startSec = nowPlusLatency;
+    // The first block after a stall can contain a complete attack. Give
+    // that block a new start time and keep the following samples contiguous.
+    if (this.startSec < nowSec + 0.003) {
+      this.startSec = nowSec + AUDIO_LATENCY_SEC;
     }
+    const volume = vm.volume;
+    const buffer = Audio.ctx.createBuffer(2, AUDIO_FRAMES, this.sampleRate);
+    const channel0 = buffer.getChannelData(0);
+    const channel1 = buffer.getChannelData(1);
+    for (let i = 0; i < AUDIO_FRAMES; i++) {
+      channel0[i] = (this.buffer[2 * i] * volume) / 255;
+      channel1[i] = (this.buffer[2 * i + 1] * volume) / 255;
+    }
+    const bufferSource = Audio.ctx.createBufferSource();
+    bufferSource.buffer = buffer;
+    bufferSource.connect(Audio.ctx.destination);
+    bufferSource.start(this.startSec);
+    const bufferSec = AUDIO_FRAMES / this.sampleRate;
+    this.startSec += bufferSec;
   }
 
   pause() {
