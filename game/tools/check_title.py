@@ -15,7 +15,7 @@ from title_hardware import RED, REASONS, WINE, illustration, number, strip
 def title_poses(score):
     poses = [illustration(name) for name in ("Title", "Strum")]
     for pose in poses:
-        pose.paste(number(score), (64, 136))
+        pose.paste(number(score), (88, 128))
     return [np.array(pose) for pose in poses]
 
 

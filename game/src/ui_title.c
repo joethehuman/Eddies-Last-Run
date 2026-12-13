@@ -10,7 +10,7 @@ void ui_prepare_title(uint32_t best) BANKED {
     uint8_t *rest=(uint8_t *)0x9800u;
     panel_tiles(&title_panel);
     panel_rows(0,18,title_map,title_attrs,rest);
-    panel_number(8,17,best,rest);
+    panel_number(11,16,best,rest);
     VBK_REG=1;
     ui_upload_tiles(TITLE_OBJ_FIRST,sizeof(title_obj_tiles)/16u,title_obj_tiles);
     VBK_REG=0;
@@ -19,7 +19,7 @@ void ui_prepare_title(uint32_t best) BANKED {
 void ui_prepare_strum(uint32_t best) BANKED {
     uint8_t *strum=(uint8_t *)0x9c00u;
     panel_rows(0,18,strum_map,strum_attrs,strum);
-    panel_number(8,17,best,strum);
+    panel_number(11,16,best,strum);
     title_age=0;
 }
 
