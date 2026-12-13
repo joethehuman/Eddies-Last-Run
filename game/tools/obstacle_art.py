@@ -10,9 +10,9 @@ FAR, NEAR, STEP = 156, -20, 4
 FULL_DISTANCES = tuple(range(FAR, NEAR-1, -STEP))
 PARTIAL_DISTANCES = (*range(FAR,60,-12), *range(60,20,-6), *range(20,NEAR-1,-4))
 SHEETS = {
-    "rift": ("Rifts", 12, 291, (160, 88), 4),
-    "creeper": ("Low tendrils", 10, 97, (160, 88), 3),
-    "vine": ("Hanging tendrils", 9, 45, (160, 88), 3),
+    "rift": ("Faults", 12, 291, (160, 88), 4),
+    "creeper": ("Low vines", 10, 97, (160, 88), 3),
+    "vine": ("High vines", 9, 45, (160, 88), 3),
     "bat": ("Bat flight", 2, 14, (32, 16), 6),
     "glide": ("Bat glide", 7, 7, (32, 16), 6),
 }
@@ -21,7 +21,8 @@ SHEETS = {
 @lru_cache(None)
 def sheet(kind):
     name, columns, frames, (w, h), inks = SHEETS[kind]
-    im = Image.open(ART / (name + ".png"))
+    folder = ART if kind in ("bat", "glide") else ART.parent / "storm"
+    im = Image.open(folder / (name + ".png"))
     if (im.mode != "P" or im.size != (w*columns, h*((frames+columns-1)//columns))
             or im.info.get("transparency") != 0 or im.getextrema() != (0, inks)):
         raise ValueError(f"Invalid native atlas for {name}")
