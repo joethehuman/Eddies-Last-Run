@@ -585,7 +585,13 @@ static const char *hazard_notice(uint8_t *alert) {
         }
         if (ahead<0 && ev->kind!=TEAR) continue;
         if (ahead>148) break;
-        if (ev->kind==TAPES) return welcome_pending ? "" : "< > COLLECT TAPES";
+        if (ev->kind==TAPES) {
+            if (welcome_pending) return "";
+            // The next hazard can take over just after the third tape.
+            // Explain the reward during the approach, while it is in reach.
+            return bonus<4u && !(ev->flags&LINE_MISSED)
+                ? "< > ALL 3 TAPES  +1X" : "< > COLLECT TAPES";
+        }
         // Leave enough airtime for the far lip when the jump prompt first appears.
         uint8_t half=ev->kind==TEAR ? ev->rift_length*RIFT_HALF_LENGTH : 0u;
         // Boots need three ticks of rise to clear a low vine. Give that
