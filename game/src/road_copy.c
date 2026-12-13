@@ -1,5 +1,6 @@
 #include "road_copy.h"
 #include "art.h"
+#include "sound.h"
 #include <string.h>
 #include "road_detail_colors.h"
 #include "welcome_colors.h"
@@ -510,6 +511,9 @@ static void raster_edge(void) {
     } else {
         SCX_REG=0;
         LYC_REG=welcome_display ? 98u : 15u;
+        // This edge runs once per scan, after restoring SCX. The next
+        // deadline is at least 43 lines away. Leave VBlank to the road.
+        sound_clock();
     }
 }
 

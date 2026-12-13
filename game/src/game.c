@@ -119,8 +119,8 @@ static void begin_run(uint8_t story) {
     if (story) {
         screen=OPENING;
         ui_opening(&pending_presses);
-        sound_stop();
     }
+    sound_stop();
     turn_length=road_turn_length();
     uint16_t clock_bits=sys_time ^ ((uint16_t)DIV_REG<<8);
     if (!run_seed) run_seed=0x6731u;

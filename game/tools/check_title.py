@@ -1,5 +1,6 @@
 """Check the cartridge LCD against the native title master through its entire opening."""
 import argparse
+import sys
 from io import BytesIO
 from pathlib import Path
 
@@ -11,6 +12,14 @@ from build_opening import ART as STORM, DARK, shade
 from build_panels import guide
 from check_compiled_routes import text
 from title_hardware import GOLD, RED, REASONS, illustration, number, strip
+
+
+# Use the same attacks as the tracker, independent of the linked C tables.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"music"))
+from score import TITLE
+
+STROKES = [bool(bar[n] & 128) for bar in TITLE for n in range(0, len(bar), 36)]
+TITLE_FRAMES = len(STROKES) * 6
 
 
 def title_poses(score):
@@ -205,13 +214,13 @@ def check(rom, captures=None):
             if (skip and dwell >= 80) or (not skip and not 145 <= dwell <= 155):
                 raise ValueError(f"Unexpected dedication duration ({dwell + 1} refreshes)")
             first_stroke = None
-            for tick in range(145 if skip is None else 12):
+            for tick in range(TITLE_FRAMES+12 if skip is None else 12):
                 if tick:
                     emulator.tick(1, True)
                 if first_stroke is None and np.array_equal(lcd(emulator), poses[1]):
                     first_stroke = tick
                 offset = tick - first_stroke if first_stroke is not None else -1
-                pose = int(0 <= offset < 120 and offset % 8 < 3)
+                pose = int(offset >= 0 and offset % 6 < 2 and STROKES[(offset//6) % len(STROKES)])
                 if not np.array_equal(lcd(emulator), poses[pose]):
                     raise ValueError(f"Title LCD mismatch on refresh {tick} with record {score:08d}")
                 if captures and skip is None and tick in (0, first_stroke):
@@ -266,7 +275,7 @@ def check(rom, captures=None):
             advance_to(emulator, title_poses(max(run, score))[0], 75)
         finally:
             emulator.stop(save=False)
-    print("145 full LCD frames match the native title and strum.")
+    print(f"{TITLE_FRAMES+12} LCD frames match both title poses, including the loop.")
     print("Cold boot, dedication and shot skips, release, saved digits 12345678, guide, start, pause, resume, record, memorial and title return passed.")
 
 

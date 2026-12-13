@@ -1,38 +1,10 @@
 #pragma bank 4
 #include <gb/gb.h>
-#include "sound.h"
+#include "sound_clock.h"
 
-/* Original music. The guitar on pulse 2 answers the bass on wave 3.
- * Pulse 1 belongs to Eddie. The noise voice gives way to the wings,
- * the weather and impacts. All four voices work in mono. */
-static const uint8_t bass_wave[16] = {
-    0x89, 0xbd, 0xec, 0xba, 0x98, 0x76, 0x55, 0x67,
-    0x88, 0x76, 0x54, 0x20, 0x13, 0x45, 0x66, 0x77
-};
-
-// Pulse periods. The same register on the wave channel sounds an octave lower.
-enum Pitch {
-    N_A2=856, N_Bb2=923, N_C3=1046, N_D3=1155, N_E3=1253, N_F3=1297,
-    N_G3=1379, N_A3=1452, N_Bb3=1486, N_C4=1547, N_Cs4=1575, N_D4=1602,
-    N_Eb4=1627, N_E4=1650, N_F4=1673, N_G4=1714, N_A4=1750, N_C5=1798, N_D5=1825
-};
-
-// Keep the first four roots of the chase. The second answer turns home
-// over A. In the next eight bars the rhythm opens up around the same riff.
-typedef struct {
-    uint16_t root, fifth, notes[6];
-} Measure;
-
-static const Measure music[8] = {
-    {N_D3,  N_A3,  {N_D4, 0,    N_A3,  N_Eb4, 0,     N_F4}},
-    {N_F3,  N_C4,  {N_D4, 0,    N_Bb3, N_F4,  N_D4,  0}},
-    {N_C3,  N_G3,  {N_C4, 0,    N_G3,  N_D4,  0,     N_E4}},
-    {N_Bb2, N_F3,  {N_Bb3,N_A3, N_D4,  N_F4,  N_D4,  0}},
-    {N_D3,  N_A3,  {N_D4, 0,    N_A3,  N_F4,  0,     N_G4}},
-    {N_Bb2, N_F3,  {N_A4, N_F4, 0,     N_D4,  N_C4,  0}},
-    {N_G3,  N_D4,  {N_Bb3,0,    N_D4,  N_G4,  0,     N_E4}},
-    {N_A2,  N_E3,  {N_A3, 0,    N_E4,  N_Cs4, 0,     0}}
-};
+#include "road_copy.h"
+#include "score.h"
+#include "route.h"
 
 /* Each entry advances one audible gesture. Durations are VBlanks. */
 typedef struct {
@@ -41,20 +13,20 @@ typedef struct {
     uint8_t envelope;
 } FxNote;
 
-static const FxNote jump[] = {{1379,3,0x62},{1673,4,0x52},{1881,6,0x41},{0,0,0}};
-static const FxNote duck[] = {{1297,3,0x51},{856,5,0x42},{0,0,0}};
-static const FxNote turn[] = {{1155,4,0x62},{1452,4,0x62},{1602,8,0x62},{0,0,0}};
+static const FxNote jump[] = {{1379,3,0x72},{1673,4,0x62},{1860,6,0x51},{0,0,0}};
+static const FxNote duck[] = {{1486,3,0x61},{1046,5,0x52},{0,0,0}};
+static const FxNote turn[] = {{1452,3,0x72},{1602,3,0x72},{1750,3,0x62},{1825,7,0x52},{0,0,0}};
 static const FxNote stumble[] = {{711,5,0x92},{547,4,0x82},{263,8,0x71},{0,0,0}};
 static const FxNote bats[] = {{1890,3,0x71},{1750,2,0x41},{1936,3,0x62},{0,0,0}};
 static const FxNote caught[] = {{1379,5,0x82},{1297,5,0x72},{1046,6,0x72},{263,20,0x84},{0,0,0}};
 static const FxNote rift[] = {{935,4,0x81},{690,8,0x72},{441,12,0x63},{200,18,0x52},{0,0,0}};
-static const FxNote tape[] = {{1764,2,0x61},{1920,4,0x42},{0,0,0}};
+static const FxNote tape[] = {{1764,2,0x61},{1899,3,0x31},{0,0,0}};
 // Keep the pickup attack at the same pitch and time. A full line
 // resolves upward unless a new action needs the voice first.
-static const FxNote line[] = {{1764,2,0x82},{1858,2,0x62},{1936,7,0x52},{0,0,0}};
+static const FxNote line[] = {{1764,2,0x71},{1825,2,0x52},{1899,4,0x42},{0,0,0}};
 
-// The same tape attack, followed by a rising D-major figure on a raise.
-static const FxNote raise[] = {{1764,2,0x92},{1825,2,0x82},{1871,2,0x72},
+// The same tape attack, followed by a rising D-minor figure on a raise.
+static const FxNote raise[] = {{1764,2,0x92},{1825,2,0x82},{1860,2,0x72},
                                {1899,3,0x72},{1936,8,0x62},{0,0,0}};
 static uint8_t pickup_hold;
 static const FxNote *next_fx;
@@ -62,11 +34,68 @@ static uint8_t fx_timer, fx_started;
 static uint8_t accent_hold, accent_started;
 static const FxNote *action_accent;
 static uint8_t noise_hold;
-enum MusicState { QUIET, CHASE, MEMORIAL, RECORD };
-static uint8_t score_active, coda_age;
-static uint16_t beat_phase;
-static uint8_t step;
-static uint8_t bar;
+enum MusicState { QUIET, CHASE, TITLE_MUSIC, MEMORIAL, RECORD };
+static uint8_t score_active;
+// The road can span two or three display refreshes. Prepare the next
+// sixteenth in the foreground. Only the actual register writes run at
+// the end of the sky, after the scroll register is restored. No bank
+// switch, score reads or pitch calculations inside the interrupt.
+static uint8_t rows[2][MUSIC_ROW];
+static uint8_t step, bar, part, buffer, fraction, resume_delay;
+static const uint8_t *measure;
+static uint8_t source_bank, next_part;
+
+static void prepare(uint16_t period, uint8_t pressure) {
+    if (!step) {
+        if (!(bar&3u) && part<next_part) {
+            bar=0;
+            part=next_part;
+        }
+        const Part *section=parts+part;
+        if (bar==section->count) bar=0;
+        const Bar *next=score+section->bars[bar++];
+        measure=next->data;
+        source_bank=next->bank;
+    }
+    uint8_t *dst=rows[buffer];
+    copy_from_rom(source_bank,measure,dst,MUSIC_ROW);
+    // A flick of closed hat fills a vacant offbeat under pursuit.
+    if (pressure && (step&1u) && !(dst[0]&8u)) {
+        dst[0]|=8u;
+        dst[14]=57u;
+        dst[15]=0x41u;
+        dst[16]=0x29u;
+        dst[17]=0xc0u;
+    }
+    measure+=MUSIC_ROW;
+    buffer^=1;
+    step=(step+1u)&15u;
+    period+=fraction;
+    fraction=(uint8_t)period;
+    row_duration=period>>8;
+    next_row=dst;
+    row_ready=1;  // Publish last.
+}
+
+// Only load a new waveform at a silent scene boundary. In particular,
+// the road never has to stop the wave DAC or touch its sample RAM.
+static uint8_t soft;
+static void strings(uint8_t clean) {
+    if (soft!=clean) {
+        const uint8_t *wave=clean ? clean_wave : string_wave;
+        NR30_REG=0;
+        for (uint8_t i=0;i<16u;++i) AUD3WAVE[i]=wave[i];
+        soft=clean;
+    }
+    NR30_REG=0x80u;
+}
+
+static void start_part(uint8_t n) {
+    step=bar=fraction=0;
+    part=next_part=n;
+    strings(n==TITLE_PART+1u);
+}
+
 uint8_t storm_light, bolt_stage, bolt_x, bolt_style;
 static uint16_t weather_rng;
 static uint8_t weather_byte(void) {
@@ -80,6 +109,8 @@ static uint8_t storm_age;
 static uint8_t storm_cooldown;
 
 static void noise(uint8_t envelope, uint8_t pitch) {
+    music_block|=8u;
+    noise_hold=3u;
     NR41_REG = 0u;
     NR42_REG = envelope;
     NR43_REG = pitch;
@@ -107,7 +138,7 @@ void sound_init(void) BANKED {
     NR50_REG = 0x66u;
     NR51_REG = 0xffu;
     NR30_REG = 0u;
-    for (i = 0u; i < sizeof(bass_wave); ++i) AUD3WAVE[i] = bass_wave[i];
+    for (i = 0u; i < sizeof(string_wave); ++i) AUD3WAVE[i] = string_wave[i];
     sound_stop();
 }
 
@@ -126,6 +157,14 @@ static void end_lead(void) {
 }
 
 void sound_quiet(void) BANKED {
+    __critical {
+        resume_delay=music_delay;
+        music_delay=0;
+    }
+    // A long pause must not release the last half of an old chime.
+    tail_delay=0;
+    fx_timer=pickup_hold=accent_hold=noise_hold=music_block=0;
+    next_fx=action_accent=0;
     uint8_t active=NR52_REG;
     if (active&1u) end_action();
     if (active&2u) end_lead();
@@ -137,23 +176,24 @@ void sound_quiet(void) BANKED {
 }
 
 void sound_stop(void) BANKED {
+    music_delay=0;
+    row_ready=0;
     storm_age = storm_light = bolt_stage = 0u;
     storm_cooldown = 0u;
     score_active = QUIET;
-    fx_timer = pickup_hold = 0u;
-    next_fx = action_accent = 0;
-    accent_hold = 0u;
-    noise_hold = 0u;
     sound_quiet();
 }
 
 void sound_start(void) BANKED {
     sound_stop();
-    beat_phase = step = bar = 0u;
+
     weather_rng ^= sys_time ^ ((uint16_t)DIV_REG << 8);
     if (!weather_rng) weather_rng = 0xb31du;
     storm_cooldown = 14u + (weather_byte() & 15u);
     score_active = CHASE;
+    start_part(0);
+    prepare(1594u,0);
+    music_delay=1;
 }
 
 void sound_fx(uint8_t effect) BANKED {
@@ -191,7 +231,9 @@ void sound_fx(uint8_t effect) BANKED {
             break;
         case SFX_CAUGHT:
             sound_stop();
-            noise(0xa3u, 0x4du);
+            noise(0xa2u, 0x47u);
+            bass(1155u,0x40u);
+            pluck(1452u,0x63u,0x40u);
             next_fx = caught;
             break;
         case SFX_TAPE:
@@ -212,7 +254,9 @@ void sound_fx(uint8_t effect) BANKED {
             break;
         case SFX_RIFT:
             sound_stop();
-            noise(0x91u,0x6du);
+            noise(0x93u,0x5du);
+            bass(1046u,0x40u);
+            pluck(1379u,0x53u,0x40u);
             next_fx = rift;
             break;
         default: return;
@@ -227,6 +271,7 @@ static void play_fx(void) {
     if (action_accent && (uint8_t)(now-accent_started)>=accent_hold) {
         accent_hold=action_accent->duration;
         if (accent_hold) {
+            music_block|=2u;
             pluck(action_accent->pitch,action_accent->envelope,0x80u);
             accent_started=now;
             ++action_accent;
@@ -242,6 +287,7 @@ static void play_fx(void) {
         next_fx=0;
         return;
     }
+    music_block|=1u;
     NR10_REG=0u;
     NR11_REG=0x80u;
     NR12_REG=next_fx->envelope;
@@ -301,54 +347,24 @@ static void weather_tick(void) {
     }
 }
 
-static void chase_step(uint8_t pressure) {
-    const Measure *m=music+(bar&7u);
-    uint8_t answer=bar&8u;
-    // A low pedal on the downbeats, with syncopated fifths in the gaps.
-    // The second pass leaves more space between downbeats.
-    if (!(step&3u)) {
-        bass(m->root,0x20u);
-    } else if (step==6u || (step==14u && (bar&7u)!=7u)) {
-        bass(m->fifth,0x40u);
-    } else if (!answer && (step==2u || step==10u)) {
-        bass(m->root,0x40u);
-    }
-    if (!action_accent) {
-        uint16_t note=0;
-        switch (step) {
-            case  2u: note=m->notes[0]; break;
-            case  4u: if (!answer) note=m->notes[1]; break;
-            case  7u: note=m->notes[2]; break;
-            case 10u: note=m->notes[3]; break;
-            case 13u: note=m->notes[4]; break;
-            case 15u: if (!answer) note=m->notes[5]; break;
-        }
-        if (note) pluck(note,next_fx ? 0x32u : 0x42u,answer ? 0x80u : 0x40u);
-    }
-    if (noise_hold || storm_age) return;
-    if (pressure && (step&3u)==3u) noise(0x52u,0x39u);
-    else if ((step&7u)==4u) noise(0x52u,0x42u);
-    else if ((step&7u)==0u) noise(0x52u,0x61u);
-    else if ((step&7u)==6u && !answer) noise(0x21u,0x23u);
-}
-
+// Wait through the last authored sixteenth, then leave the memorial quiet.
 static void play_coda(void) {
-    uint8_t record=score_active==RECORD;
-    switch (coda_age++) {
-        case  0u: bass(N_D3,0x40u); pluck(N_D4,0x54u,0x80u); break;
-        case 14u: pluck(record ? N_F4 : N_A3,0x43u,0x40u); break;
-        case 21u: NR32_REG=0x60u; break;
-        case 28u: pluck(record ? N_A4 : N_D3,0x55u,0x80u); break;
-        case 35u: NR32_REG=0u; break;
-        case 43u: if (record) pluck(N_D5,0x45u,0x40u); break;
-        case 67u: score_active=QUIET; break;
+    if (!row_ready) {
+        if (!step && bar==parts[part].count) {
+            if (music_delay==1u) {
+                sound_stop();
+                return;
+            }
+        } else prepare(score_active==RECORD ? 8u*256u : 10u*256u,0);
     }
+    sound_clock();
 }
 
 void sound_results(uint8_t record) BANKED {
     sound_stop();
     score_active=record ? RECORD : MEMORIAL;
-    coda_age=0u;
+    start_part(record ? TITLE_PART+2 : TITLE_PART+1);
+    music_delay=1;
 }
 
 void sound_tick(uint8_t pressure, uint16_t pace) BANKED {
@@ -356,82 +372,46 @@ void sound_tick(uint8_t pressure, uint16_t pace) BANKED {
         play_coda();
         return;
     }
+
     if (pickup_hold) --pickup_hold;
     play_fx();
     if (noise_hold) --noise_hold;
     if (score_active!=CHASE) return;
     weather_tick();
-    // Rise from 86 to 136 BPM across all 35 tiers. The melody keeps
-    // breathing room at full road speed, with no tempo discontinuities.
-    uint16_t tempo=222u+(pace>>2);
-    if (beat_phase<tempo) chase_step(pressure);
-    if (!(step&1u) && beat_phase>=9u*256u && beat_phase-tempo<9u*256u)
-        NR32_REG=0u;
-    beat_phase+=tempo;
-    if (beat_phase>=12u*256u) {
-        beat_phase-=12u*256u;
-        if (++step==16u) {
-            step=0u;
-            bar=(bar+1u)&15u;
-        }
+    music_block=(next_fx ? 1u : 0u) | (action_accent ? 2u : 0u) | (noise_hold ? 8u : 0u);
+    // A change of gear never truncates a phrase or resets the clock.
+    if (!row_ready) {
+        next_part=pace==PACE_MAX ? 3u : pace>=PACE_START+21u*PACE_STEP ? 2u :
+                  pace>=PACE_START+9u*PACE_STEP ? 1u : 0u;
+        prepare(1760u-(pace>>1)-(pace>>4),pressure);
+    }
+    if (resume_delay) {
+        music_delay=resume_delay;
+        resume_delay=0;
     }
 }
 
-void sound_title_tick(uint8_t t) BANKED {
-    // Fifteen downstrokes. The last D rings into a distant roll.
-    static const uint16_t riff[]={
-        N_D3,N_A3,N_D4,N_F4, N_Bb2,N_F3,N_Bb3,N_D4,
-        N_C3,N_G3,N_C4,N_E4, N_A3,N_Cs4,N_D4
-    };
-    if (t<120u && !(t&7u)) {
-        uint8_t i=t>>3;
-        uint8_t env=i==14u ? 0x86u : (i&3u) ? 0x62u : 0x83u;
-        pluck(riff[i],env,(i&1u) ? 0x40u : 0x80u);
-        if (!(i&3u)) bass(riff[i],0x40u);
-        if (i==14u) bass(N_D3,0x20u);
+uint8_t sound_title_tick(void) BANKED {
+    if (score_active!=TITLE_MUSIC) {
+        score_active=TITLE_MUSIC;
+        start_part(TITLE_PART);
+        music_delay=1;
     }
-    if (t==14u || t==46u || t==78u || t==105u || t==143u) NR32_REG=0x60u;
-    if (t==24u || t==56u || t==88u || t==160u) NR32_REG=0u;
-    if (t==124u) {
-        NR32_REG=0x40u;
-        noise(0x53u,0x65u);
-    } else if (t==136u) noise(0x34u,0x74u);
+    if (!row_ready) prepare(6u*256u,0);
+    uint8_t pick=music_delay==1u && (*next_row&128u);
+    sound_clock();
+    return pick;
 }
 
-// The call and answer give way to two exposed notes and a rest.
-// The last phrase climbs back into the first D of the chase.
+// Start a new cue at each cut. No catch-up or queued attacks survive a skip.
 void sound_story(uint8_t shot, uint16_t t) BANKED {
-    static const uint16_t melody[4][4]={
-        {N_D4,N_A3,N_C4,N_G3},
-        {N_D4,N_F4,N_E4,N_C4},
-        {N_A3,N_D4,0,0},
-        {N_F4,N_A4,N_D5,N_A4}
-    };
-    const uint16_t *notes=melody[shot];
-    if (t==4u) {
-        if (shot!=2u) bass(shot==1u ? N_Bb2 : N_D3,0x40u);
-        pluck(notes[0],shot==2u ? 0x57u : 0x56u,0x80u);
-    } else if (t==(shot==2u ? 58u : 40u)) {
-        pluck(notes[1],shot==2u ? 0x57u : 0x45u,0x40u);
+    static const Cue *cue;
+    if (!t) {
+        cue=film[shot];
+        if (!shot) strings(1);
     }
-    if (shot==2u) return;
-    if (t==116u) {
-        bass(shot==3u ? N_D3 : N_C3,0x40u);
-        pluck(notes[2],shot==3u ? 0x66u : 0x56u,0x80u);
-    } else if (t==168u) {
-        pluck(notes[3],0x46u,0x40u);
+    if (t==cue->at) {
+        sound_strike(cue->notes);
+        ++cue;
     }
-    if (t==25u || t==137u) NR32_REG=0x60u;
-    if (t==56u || t==161u) NR32_REG=0u;
-    if (shot==3u) {
-        if (t==26u) noise(0x72u,0x56u);
-        if (t==36u) noise(0x53u,0x73u);
-        // Thunder trails the final flash by six frames. Keep the last
-        // two notes anchored to the cut into the chase.
-        if (t==228u) {
-            noise(0x53u,0x65u);
-            pluck(N_A3,0x74u,0x80u);
-        }
-        if (t==248u) pluck(N_Cs4,0x54u,0x40u);
-    } else if (shot==1u && (t==68u || t==95u)) noise(0x32u,0x47u);
 }

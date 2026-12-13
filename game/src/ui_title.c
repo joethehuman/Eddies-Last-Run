@@ -4,7 +4,7 @@
 #include "sound.h"
 #include "title_data.h"
 
-static uint8_t title_age;
+static uint8_t wrist;
 
 void ui_prepare_title(uint32_t best) BANKED {
     uint8_t *rest=(uint8_t *)0x9800u;
@@ -20,7 +20,7 @@ void ui_prepare_strum(uint32_t best) BANKED {
     uint8_t *strum=(uint8_t *)0x9c00u;
     panel_rows(0,18,strum_map,strum_attrs,strum);
     panel_number(8,17,best,strum);
-    title_age=0;
+    wrist=0;
 }
 
 void ui_reveal_title(void) BANKED {
@@ -43,18 +43,17 @@ void ui_title(uint32_t best) BANKED {
 }
 
 void ui_title_frame(void) BANKED {
-    if (title_age<120u) {
-        // OAM is copied at the start of the next VBlank. Stage the hand
-        // one tick ahead so the background and knuckles move together.
-        uint8_t beat=title_age&7u;
-        if (beat==1u) LCDC_REG|=LCDCF_BG9C00;
-        if (beat==4u) LCDC_REG&=~LCDCF_BG9C00;
-        if (beat==0u || beat==3u) {
-            const uint8_t *p=title_strokes;
-            for (uint8_t i=0;i<sizeof(title_strokes)/3u;++i,p+=3) {
-                set_sprite_tile(*p,p[beat ? 1 : 2]);
-            }
+    // OAM is copied at the start of the next VBlank. The knuckles
+    // and background must change on the same scanline.
+    if (wrist==3u) LCDC_REG|=LCDCF_BG9C00;
+    if (wrist==1u) LCDC_REG&=~LCDCF_BG9C00;
+    if (wrist) --wrist;
+    uint8_t pick=sound_title_tick();
+    if (pick || wrist==1u) {
+        const uint8_t *p=title_strokes;
+        for (uint8_t i=0;i<sizeof(title_strokes)/3u;++i,p+=3) {
+            set_sprite_tile(*p,p[pick ? 2 : 1]);
         }
+        if (pick) wrist=3u;
     }
-    if (title_age<161u) sound_title_tick(title_age++);
 }
