@@ -17,3 +17,11 @@ footer{font-size:.85rem;color:#c4afbc;text-align:center}a{color:#f1baaa}
 @media(max-height:460px) and (orientation:landscape) and (pointer:coarse){#game{width:min(100%,calc((100svh - 90px)*1.111))}#controller{position:fixed;bottom:12px;width:100%;max-width:none;pointer-events:none}#controller>*{pointer-events:auto}footer{display:none}}
 
 #saveStatus:empty{display:none}
+#listening:not([hidden]){display:grid;align-items:center;min-height:42px}
+#boot,#sound{font:inherit;font-weight:700;color:#180e18;background:#ffc880;border:none;padding:11px 23px;border-radius:6px;cursor:pointer}
+#boot:disabled{opacity:.65;cursor:progress}
+#boot:focus-visible,#sound:focus-visible,#volume:focus-visible{outline:2px solid #fff;outline-offset:4px}
+#level{font-size:.9rem;color:#f5e9e6}
+#volume{accent-color:#ff956e;vertical-align:middle;margin-left:.6rem;width:154px}
+#mainCanvas:focus{outline:none}
+@media(pointer:coarse){.help{order:2}footer{order:3}}

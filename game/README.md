@@ -71,6 +71,13 @@ python3 "$STUDIO" build game build/candidate/eddies-last-run.gbc
 python3 "$STUDIO" verify game build/candidate/eddies-last-run.gbc build/candidate/evidence
 ```
 
+For a single offline file, run the following from the checkout root. Open **Play.html** and choose **Play with sound**. The selection unlocks audio before the cartridge boots, so the dedication still plays in full. The player reads the embedded ROM directly and checks its SHA-256. Each cartridge digest has separate preview saves. A browser can limit local files to session storage or deny storage altogether. The test uses Node 22 and Python with Pillow, and can take a third argument pointing to the linker symbol JSON to assert exact screen transitions.
+
+```sh
+python3 preview/offline.py build/candidate/eddies-last-run.gbc "$(git rev-parse HEAD)" build/candidate/Play.html
+node preview/tests/offline.cjs build/candidate/Play.html build/candidate/eddies-last-run.gbc
+```
+
 From the checkout root, assemble and launch the private Binjgb player for that exact file. Supply its full source revision. The launcher prints its loopback URL. Keep the same host and port for browser records across revisions.
 
 ```sh

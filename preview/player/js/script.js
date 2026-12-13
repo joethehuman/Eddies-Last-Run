@@ -14,8 +14,15 @@ const toBinjgbColorCorrection = (colorCorrection) => {
   return 2;
 };
 
+const offline = globalThis.eddieOffline;
+function unpack(encoded) {
+  const raw = atob(encoded);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
 let webConfig;
-const webConfigPromise = fetch("gbstudio.json").then(response => {
+const webConfigPromise = offline ? Promise.resolve(offline.config) : fetch("gbstudio.json").then(response => {
   if (!response.ok) throw new Error("Missing cartridge manifest");
   return response.json();
 });
@@ -70,7 +77,8 @@ let emulator = null;
 
 const controllerEl = $("#controller");
 
-const binjgbPromise = Binjgb();
+const binjgbPromise = Binjgb(offline ? {wasmBinary: unpack(offline.wasm)} : {});
+if (offline) $("#listening").hidden = false;
 
 const sgbEnabled = window.location.href.includes("sgb=true");
 if (sgbEnabled) {
@@ -145,10 +153,16 @@ const vm = new VM();
 (async function go() {
   webConfig = await webConfigPromise;
   $("#revision").textContent = webConfig.commit.slice(0, 12);
-  $("#download").href = webConfig.rom;
-  let response = await fetch(webConfig.rom);
-  if (!response.ok) throw new Error("ROM download failed");
-  let romBuffer = await response.arrayBuffer();
+  let romBuffer;
+  if (offline) {
+    romBuffer = unpack(offline.rom).buffer;
+    $("#download").href = URL.createObjectURL(new Blob([romBuffer], {type:"application/octet-stream"}));
+  } else {
+    $("#download").href = webConfig.rom;
+    const response = await fetch(webConfig.rom);
+    if (!response.ok) throw new Error("ROM download failed");
+    romBuffer = await response.arrayBuffer();
+  }
   const digest = await crypto.subtle.digest("SHA-256", romBuffer);
   const hex = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2,"0")).join("");
   if (hex !== webConfig.sha256) throw new Error("Cartridge digest mismatch");
@@ -156,13 +170,34 @@ const vm = new VM();
   try { storage = window.localStorage; } catch { /* Storage access can be denied at the getter. */ }
   const save = EddieSaves.load(k => storage.getItem(k), message => $("#saveStatus").textContent = message, storage);
   await $("#opening-card").decode();
-  Emulator.start(await binjgbPromise, romBuffer, save.bytes);
+  const core = await binjgbPromise;
+  if (offline) {
+    // The first gesture unlocks audio before frame one. It must never be
+    // passed to the game as a press that skips the dedication.
+    await new Promise(resolve => {
+      const button = $("#boot");
+      button.textContent = "Play with sound";
+      button.disabled = false;
+      button.addEventListener("click", () => {
+        Audio.ctx.resume().catch(() => {}); // The normal Enable sound control can retry.
+        button.hidden = true;
+        $("#level").hidden = false;
+        const volume = $("#volume");
+        volume.addEventListener("input", e => { vm.volume = Number(e.target.value) / 100; });
+        volume.addEventListener("pointerup", () => $("canvas").focus({preventScroll:true}));
+        $("canvas").focus({preventScroll:true});
+        resolve();
+      }, {once:true});
+    });
+  }
+  Emulator.start(core, romBuffer, save.bytes);
   vm.extRamUpdated = save.migrate;
   vm.updateExtRam();
   emulator.setBuiltinPalette(vm.palIdx);
   $("#status").hidden = true;
 })().catch((error) => {
   console.error(error);
+  if (offline) $("#listening").hidden = true;
   $("#status").textContent = "The cartridge could not load. Reload or download the ROM below.";
   $("#status").hidden = false;
 });

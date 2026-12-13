@@ -1,5 +1,8 @@
 const EddieSaves = (() => {
-  const key = "eddie-playtest-sram";
+  // A file opened from disk must never import or overwrite a hosted playtest.
+  const revision = globalThis.eddieOffline?.config.sha256;
+  const key = revision ? "eddie-offline-" + revision : "eddie-playtest-sram";
+  const primary = revision ? [key] : [key, "extram"];
   function record(bytes) {
     if (!Array.isArray(bytes) || bytes.length !== 8192 ||
         !bytes.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) return -1;
@@ -37,7 +40,7 @@ const EddieSaves = (() => {
     if (storage) {
       try { names = companionNames(storage); } catch (error) { if (strict) throw error; warn(unavailable); }
     }
-    for (const name of [key, "extram", ...names]) {
+    for (const name of [...primary, ...names]) {
       let raw;
       try { raw = read(name); } catch (error) { if (strict) throw error; warn(unavailable); continue; }
       if (raw === null) continue;
