@@ -28,8 +28,8 @@ def story_frame(shot, frame, light, cards, flock):
         travel = t//4 if t < 96 else 24+(t-96)//2
         actors = [(57-travel, 42-t//32, 16, 16), (80-travel, 39-t//32, 4, 16)]
     else:
-        actors = [(63, 19+t//32, 0, 32), (34+t//16, 23+t//32, 15, 16),
-                  (113-t//16, 25+t//64, 8, 16)]
+        actors = [(63, 19+t//32, 0, 32), (43+t//32, 22+t//32, 15, 16),
+                  (105-t//32, 25+t//64, 8, 16)]
     art = cards[shot].copy()
     for x, y, phase, width in actors:
         pose = (0, 1, 2, 1)[((t+phase)//8) % 4]

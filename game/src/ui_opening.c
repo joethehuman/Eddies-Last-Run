@@ -36,8 +36,8 @@ static void silhouettes(uint8_t shot, uint8_t t) {
         wing(2,80u-travel,39u-(t>>5),t+4u,0);
     } else {
         wing(0,63u,19u+(t>>5),t,1);
-        wing(4,34u+(t>>4),23u+(t>>5),t+15u,0);
-        wing(6,113u-(t>>4),25u+(t>>6),t+8u,0);
+        wing(4,43u+(t>>5),22u+(t>>5),t+15u,0);
+        wing(6,105u-(t>>5),25u+(t>>6),t+8u,0);
     }
 }
 
