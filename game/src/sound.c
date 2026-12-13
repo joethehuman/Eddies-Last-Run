@@ -258,7 +258,8 @@ static void weather_tick(void) {
         if (--storm_cooldown) return;
         bolt_x = 17u + (weather_byte() >> 1);
         bolt_style = weather_byte();
-        storm_cooldown = 37u + (weather_byte() >> 1);
+        storm_cooldown = 38u + (weather_byte() >> 1);
+        if (bolt_style&64u) storm_cooldown+=28u;
         storm_age = 35u;
     }
     --storm_age;
@@ -267,15 +268,26 @@ static void weather_tick(void) {
         case 34u: bolt_stage = BOLT_LEADER; storm_light = 1u; break;
         case 31u: bolt_stage = BOLT_FULL; storm_light = near ? 4u : 3u; break;
         case 27u:
-            if (!noise_hold) noise(near ? 0xb2u : 0x82u, 0x55u);
+            // A close crack follows the lit frame. Leave the action
+            // attacks in front, especially the low note of a turn.
+            if (near && !noise_hold)
+                noise(next_fx ? 0x72u : 0xa2u,bolt_style&8u ? 0x54u : 0x55u);
             break;
-        case 24u: bolt_stage = BOLT_FADE; storm_light = 2u; break;
+        case 24u:
+            bolt_stage = BOLT_FADE;
+            storm_light = 2u;
+            if (!near && !noise_hold) noise(next_fx ? 0x52u : 0x72u,0x65u);
+            break;
         case 21u: bolt_stage = BOLT_OFF; break;
         case 19u:
-            if (!noise_hold) noise(near ? 0x94u : 0x73u, 0x74u);
+            if (!noise_hold) {
+                uint8_t gain=near ? 0x84u : 0x63u;
+                if (next_fx) gain-=0x20u;
+                noise(gain,bolt_style&128u ? 0x74u : 0x73u);
+            }
             break;
         case 15u:
-            if (bolt_style & 4u) {
+            if ((bolt_style&20u)==4u) {
                 bolt_stage = BOLT_FULL;
                 storm_light = 3u;
             }
@@ -283,7 +295,7 @@ static void weather_tick(void) {
         case 11u: if (bolt_stage) bolt_stage = BOLT_FADE; storm_light = 1u; break;
         case 8u:
             bolt_stage = BOLT_OFF;
-            if (near && !noise_hold) noise(0x63u, 0x83u);
+            if (near && !noise_hold && !next_fx) noise(0x53u,0x83u);
             break;
         case 0u: storm_light = 0u; break;
     }

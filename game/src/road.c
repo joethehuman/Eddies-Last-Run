@@ -182,10 +182,10 @@ static const palette_color_t *road_edge_colors(uint16_t frame) {
 // Only sky palette 0 changes. The HUD, road, characters and hazard palettes
 // keep their ordinary values through the strike and its two-stage decay.
 static const palette_color_t storm_sky[4][4] = {
-    {RGB8(15,12,28),RGB8(52,25,47),RGB8(120,41,66),RGB8(158,65,81)},
-    {RGB8(20,13,31),RGB8(65,28,49),RGB8(143,49,73),RGB8(201,87,98)},
-    {RGB8(33,14,31),RGB8(108,31,55),RGB8(186,53,77),RGB8(242,107,119)},
-    {RGB8(46,16,35),RGB8(134,34,56),RGB8(210,66,82),RGB8(255,143,130)}
+    {RGB8(16,16,32),RGB8( 80,16,40),RGB8(144,32,56),RGB8(208, 64, 80)},
+    {RGB8(24,16,32),RGB8( 96,24,48),RGB8(160,40,64),RGB8(224, 80, 88)},
+    {RGB8(32,16,40),RGB8(112,32,56),RGB8(184,56,72),RGB8(240,104,104)},
+    {RGB8(40,24,48),RGB8(136,40,64),RGB8(200,64,80),RGB8(248,128,112)}
 };
 static uint8_t shown_light;
 // Fill the invisible tile bank and both invisible maps. DMA runs in bounded

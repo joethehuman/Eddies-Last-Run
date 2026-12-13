@@ -40,9 +40,8 @@ uint8_t runner_slots;
 #if WAVE_EXIT != WAVE_LAST
 #error "Rebuild the flight positions after changing the wave exit"
 #endif
-static const palette_color_t bolt_palette[][4] = {
-    {0, RGB8(88,32,56), RGB8(168,48,72), RGB8(216,80,88)},
-    {0, RGB8(152,40,64), RGB8(240,64,80), RGB8(248,168,136)},
+static const palette_color_t bolt_trace[4] = {
+    0, RGB8(104,24,48), RGB8(208,56,72), RGB8(248,128,104)
 };
 static uint8_t bolt_bright;
 
@@ -133,7 +132,7 @@ void art_init(void) BANKED {
     set_sprite_palette(0,8,obj_palettes);
     road_save_actor_colors(obj_palettes);
     bolt_bright = 0u;
-    road_bolt_color(bolt_palette[0]);
+    road_bolt_color(bolt_trace);
 }
 
 void art_eddie(int16_t x, uint8_t ground, uint8_t height, uint8_t pose, uint8_t frame) BANKED {
@@ -261,21 +260,25 @@ void art_roadside_end(void) BANKED {
     if (bolt_stage) {
         uint8_t flip = (bolt_style & 1u) ? S_FLIPX : 0u;
         int8_t slope = flip ? 1 : -1;
-        uint8_t y = 16u + ((bolt_style >> 5) & 3u);
+        uint8_t y = 16u + ((bolt_style >> 5) & 1u);
         uint8_t bright = bolt_stage == BOLT_FULL;
         if (bolt_bright != bright) {
-            road_bolt_color(bolt_palette[bright]);
+            road_bolt_color(bright ? bolt_flash : bolt_trace);
             bolt_bright = bright;
         }
         bolt_piece(124u,bolt_x,y,flip);
         if (bolt_stage != BOLT_LEADER) {
             // Keep lightning above the roofs without giving the building
             // priority over an incoming bat on the same tile.
-            uint8_t tip = frontage_tone || (welcome_display && bolt_x<80u) ? SHORT_TIP : 126u;
+            uint8_t tip=frontage_tone || (welcome_display && bolt_x<80u)
+                || (bolt_style&18u)==16u ? SHORT_TIP : 126u;
             bolt_piece(tip,bolt_x+slope*7,y+16u,flip);
-            if (bolt_style & 2u) {
-                bolt_piece(126u,bolt_x-slope*5,y+6u,flip ^ S_FLIPX);
-            }
+            // Join at the painted bends. A short spur can split lower
+            // without touching the top of a building or the road sign.
+            if (bolt_style&2u)
+                bolt_piece(126u,bolt_x-slope*5,y+7u,flip^S_FLIPX);
+            else if (bolt_style&8u)
+                bolt_piece(SHORT_TIP,bolt_x-slope*3,y+11u,flip^S_FLIPX);
         }
     }
     hide_range(roadside_slot,32u-roadside_slot);
