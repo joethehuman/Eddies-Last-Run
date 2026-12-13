@@ -121,17 +121,21 @@ def write_map(out, label, image, layout, tiles, bank_size, pieces=()):
     carray(out, "uint8_t", label + "_attrs", attrs)
 
 
-def encode(out, name, layout_name, poses, strips):
-    layout = bg, obj, boxes = load_layout(layout_name)
+def digit_tiles(palette, top=0):
     tiles = {bytes(16): 0}
     for digit in range(10):
-        glyph = number(digit, int(layout_name == "Results")).crop((56, 0, 64, 8))
+        glyph = number(digit, top).crop((56, 0, 64, 8))
         local = Image.new("L", (8, 8))
-        local.putdata([bg[7].index(glyph.getpixel((x, y))) for y in range(8) for x in range(8)])
+        local.putdata([palette.index(glyph.getpixel((x, y))) for y in range(8) for x in range(8)])
         tiles[bytes(pack(local))] = digit + 1
     if len(tiles) != 11:
         raise ValueError("Live digits must occupy the first eleven tiles")
+    return tiles
 
+
+def encode(out, name, layout_name, poses, strips):
+    layout = bg, obj, boxes = load_layout(layout_name)
+    tiles = digit_tiles(bg[7], int(layout_name == "Results"))
     obj_tiles, indices = {}, []
     for label, frame in poses:
         pieces = [Image.new("L", (8, 16)) for _ in boxes]

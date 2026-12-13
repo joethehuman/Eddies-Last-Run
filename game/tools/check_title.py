@@ -8,7 +8,7 @@ from PIL import Image
 from pyboy import PyBoy
 
 from build_opening import ART as STORM, DARK, shade
-from build_panels import ART, guide, harmonize
+from build_panels import guide
 from title_hardware import RED, REASONS, WINE, illustration, number, strip
 
 
@@ -123,9 +123,9 @@ def results(score, best, record, reason):
     return np.asarray(frame)
 
 
-def read_score(frame):
-    glyphs = {number(i, 1).crop((56, 0, 64, 8)).tobytes(): str(i) for i in range(10)}
-    return int("".join(glyphs[frame[96:104, x:x+8].tobytes()] for x in range(8, 72, 8)))
+def read_score(frame, x0=8, y0=96, top=1):
+    glyphs = {number(i, top).crop((56, 0, 64, 8)).tobytes(): str(i) for i in range(10)}
+    return int("".join(glyphs[frame[y0:y0+8, x:x+8].tobytes()] for x in range(x0, x0+64, 8)))
 
 
 def lcd(emulator):
@@ -142,9 +142,9 @@ def advance_to(emulator, image, limit):
 
 def check(rom, captures=None):
     data = rom.read_bytes()
-    dedication = np.array(Image.open(ART.parent / "dedication.png").convert("RGB")) & 0xf8
+    dedication = np.array(Image.open(STORM.parent / "dedication.png").convert("RGB")) & 0xf8
     guide_frame = np.array(guide())
-    pause_top = np.array(harmonize(Image.open(ART / "pause.png").convert("RGB")))[:55]
+    pause = np.array(illustration("Pause"))
     for button in ("a", "start"):
         check_skips(data, button)
     for skip, score in ((None, 0), ("a", 12345678), ("start", 0)):
@@ -193,6 +193,8 @@ def check(rom, captures=None):
                 raise ValueError("Expected the first strum after the title was loaded")
             emulator.button("select" if skip else "b", 2)
             advance_to(emulator, guide_frame, 50)
+            if captures and not skip:
+                Image.fromarray(lcd(emulator)).save(captures / "guide.png")
             emulator.button("b", 2)
             advance_to(emulator, poses[0], 75)
             emulator.button("a" if skip is None else "start", 2)
@@ -203,11 +205,17 @@ def check(rom, captures=None):
                 raise ValueError("The run did not advance")
             emulator.button("start", 2)
             emulator.tick(30, True)
-            if not np.array_equal(lcd(emulator)[:55], pause_top):
-                raise ValueError("Start did not pause the run")
+            paused = lcd(emulator)
+            expected = pause.copy()
+            value = read_score(paused, 88, 72, 0)
+            expected[72:80, 88:152] = number(value)
+            if not np.array_equal(paused, expected):
+                raise ValueError("Pause artwork or score mismatch")
+            if captures and not skip:
+                Image.fromarray(paused).save(captures / "pause.png")
             emulator.button("start", 2)
             emulator.tick(35, True)
-            if np.array_equal(lcd(emulator)[:55], pause_top):
+            if np.array_equal(lcd(emulator)[:55], pause[:55]):
                 raise ValueError("Start did not resume the run")
             emulator.tick(40, True)
             emulator.button("start", 2)

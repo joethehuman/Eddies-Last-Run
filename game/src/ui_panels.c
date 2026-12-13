@@ -65,9 +65,9 @@ void ui_pause(uint32_t score) BANKED {
         set_bkg_tiles(0,0,20,18,bank ? pause_attrs : pause_map);
     }
     VBK_REG=0;
-    // This panel occupies exactly the first 128 tiles in bank zero.
+    // This panel stays inside the first 128 tiles in bank zero.
     set_bkg_data(0,pause_panel.count,pause_tiles);
-    panel_number(11,8,score,(saved_lcdc & LCDCF_BG9C00) ? (uint8_t *)0x9c00u : (uint8_t *)0x9800u);
+    panel_number(11,9,score,(saved_lcdc & LCDCF_BG9C00) ? (uint8_t *)0x9c00u : (uint8_t *)0x9800u);
     vsync();
     set_bkg_palette(0,8,pause_colors);
 }
