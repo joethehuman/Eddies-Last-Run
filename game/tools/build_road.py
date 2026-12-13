@@ -3,7 +3,6 @@
 import json
 import re
 from collections import Counter
-from functools import lru_cache
 from PIL import Image
 
 from road_geometry import (
@@ -152,16 +151,7 @@ def scene_base(sky,ground,attrs):
     return full
 
 
-@lru_cache(maxsize=8192)
-def ink_masks(bits):
-    low = int.from_bytes(bits[::2], "big")
-    high = int.from_bytes(bits[1::2], "big")
-    # The three thresholds between successively lighter inks. Matching these
-    # preserves a pale letter or stripe even when its two-bit value is 3.
-    return low | high, high, low & high
-
-
-def lot_tile_table(cells, resident, palettes, pairs=()):
+def lot_tile_table(cells, resident, pairs=()):
     lookup = resident.copy()
     dynamic = [pair[offset:offset+16] for pair in pairs for offset in (0,16)]
     def register(bits, number, bank):
@@ -180,58 +170,16 @@ def lot_tile_table(cells, resident, palettes, pairs=()):
     for idx,bits in enumerate(dynamic):
         register(bits,128+idx,128)
 
-    counts = Counter((bits, pal) for bits, pal, _ in cells if bits is not None)
-    # Reserve the physical lettering and every exposed ground tile before
-    # fitting the interior details of large buildings.
-    for bits, _, lettering in cells:
-        if lettering:
+    # Fit the enamel, lettering and exposed road exactly. The transparent
+    # object pass has already freed any fully covered background pixels.
+    mapping = {}
+    for bits, pal, _ in cells:
+        if bits is not None:
             keep(bits)
+            mapping[bits,pal] = lookup[bits]
     if len(dynamic)>DYNAMIC_TILES+SPILL_TILES:
-        raise ValueError(f"Landmark edges exceed the moving tile page: {len(dynamic)}")
-    needed = {min(p for p,_ in mirrored_tiles(bits)) for bits,_ in counts if bits not in lookup}
-    if len(needed)+len(dynamic)<=DYNAMIC_TILES+SPILL_TILES:
-        for bits,_ in counts:
-            keep(bits)
-        return dynamic, {key:lookup[key[0]] for key in counts}
-
-    weights = []
-    for q in range(8):
-        inks=palettes[4*q:4*q+4]
-        weights.append(tuple(sum(abs(a-b) for a,b in zip(first,second))
-                             for first,second in zip(inks,inks[1:])))
-    best = {}
-    for key in counts:
-        if key[0] in lookup:
-            best[key]=(0,key[0])
-            continue
-        best[key]=(float("inf"),None)
-
-    def consider(patterns):
-        options=[(pattern,*ink_masks(pattern)) for pattern in patterns]
-        for (bits,pal),(cost,nearest) in best.items():
-            if cost==0:
-                continue
-            a,b,c=ink_masks(bits)
-            w1,w2,w3=weights[pal]
-            for other,x,y,z in options:
-                error=((a^x).bit_count()*w1 + (b^y).bit_count()*w2 + (c^z).bit_count()*w3)
-                if error < cost:
-                    cost,nearest=error,other
-                    if error==0:
-                        break
-            best[bits,pal]=cost,nearest
-
-    # Share the 144 slots across the whole view. The next slot goes to the
-    # most visible error still on screen, including the road below the lot.
-    consider(lookup)
-    while len(dynamic)<DYNAMIC_TILES+SPILL_TILES:
-        key=max(best,key=lambda k:best[k][0]*counts[k]**.5)
-        if not best[key][0]:
-            break
-        bits=key[0]
-        keep(bits)
-        consider(p for p,_ in mirrored_tiles(bits))
-    return dynamic, {key:lookup[match] for key,(_,match) in best.items()}
+        raise ValueError(f"Welcome sign needs {len(dynamic)} exact patterns")
+    return dynamic, mapping
 
 
 def varying_sky(vistas):
@@ -291,7 +239,7 @@ def pack_landmark(full, sky, atlas, palettes, signs, sky_changes=None):
     if welcome:
         cells,pieces=welcome_ink.pack_welcome(cells,accent,full,atlas,DYNAMIC_TILES+SPILL_TILES,tile,mirrored_tiles)
     pairs=[p[3] for p in pieces]
-    dynamic, mapping = lot_tile_table(cells,atlas,palettes,pairs)
+    dynamic, mapping = lot_tile_table(cells,atlas,pairs)
     ids,attrs=[],[]
     for bits,pal,_ in cells:
         if bits is None:
@@ -410,18 +358,14 @@ def write_views(views, filename):
 def build():
     pack_roadside_art()
     sky = Image.open(SKY)
-    # Shift the opening palette toward a bruised crimson storm. All skyline
-    # recipes still use the original material groups and their tile banks.
-    sky.putpalette([12,11,26, 42,23,44, 104,37,62, 120,49,70,
-                    12,13,27, 34,34,51, 76,58,77, 145,108,106])
-    atlas, vistas = build_sky_assets(sky, tile, mirrored_tiles, pack_rows, bank_file)
+    atlas, vistas = build_sky_assets(sky, tile, mirrored_tiles, bank_file)
     assert len(atlas) <= 168-SPILL_TILES
     # Shared panoramas travel left or right according to the actual junction.
-    original = sky.getpalette()
+    original = sky.getpalette()[3:21] + [76,58,77,145,108,106]
     palettes = [tuple(original[i:i+3]) for i in range(0, 24, 3)]
     # Use identical dark inks for the trees and verge, so entering a
     # warm or cool lot never changes the brightness of the treeline.
-    palettes[4:6] = VERGE[:2]
+    assert list(map(cgb_color, palettes[4:6])) == list(map(cgb_color, VERGE[:2]))
     palettes += list(RIFT)+list(NOTICE)+list(GROUND)+list(VERGE)+list(ARROW)+list(TEXT)
     (SRC / "road_palettes.h").write_text(
         "/* Generated by tools/build_road.py. */\n"

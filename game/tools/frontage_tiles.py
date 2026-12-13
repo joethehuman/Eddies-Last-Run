@@ -11,7 +11,7 @@ FIRST_BANK = 140
 END_BANK = 188  # Independent hazard graphics start here.
 DIRECTORY = 64
 TILE_LIMIT = 32
-STEP = 2
+STEP = 1
 
 
 @lru_cache(None)
@@ -77,10 +77,24 @@ def pack_frontages(vistas, road_end):
     # six pose bits index 16-bit pointers to variable-length records.
     banks = []
     index = []
+    records = {}
     for kind in range(1, len(FRONTAGES)):
         for age in range(0, PASS_LENGTH, STEP):
             data = record(kind, age, vistas)
             slot = 2 * (len(index) % DIRECTORY)
+            # Consecutive distance samples sometimes quantize to exactly
+            # the same ink and position. Share the bytes when the directory
+            # slot is vacant. No extra bank swap or decompression in VBlank.
+            for bank, pointer in records.get(data, ()):
+                slot_addr = banks[bank][slot:slot+2]
+                if not any(slot_addr) or slot_addr == pointer:
+                    banks[bank][slot:slot+2] = pointer
+                    index.append(FIRST_BANK+bank)
+                    break
+            else:
+                bank = None
+            if bank is not None:
+                continue
             # Fill the gaps left by large near poses with smaller
             # silhouettes, respecting each bank's fixed directory slots.
             for bank, blob in enumerate(banks):
@@ -90,7 +104,9 @@ def pack_frontages(vistas, road_end):
                 bank = len(banks)
                 blob = bytearray(2*DIRECTORY)
                 banks.append(blob)
-            blob[slot:slot+2] = (0x4000+len(blob)).to_bytes(2,"little")
+            pointer = (0x4000+len(blob)).to_bytes(2,"little")
+            records.setdefault(data, []).append((bank, pointer))
+            blob[slot:slot+2] = pointer
             blob.extend(data)
             index.append(FIRST_BANK+bank)
     if FIRST_BANK+len(banks)>END_BANK:

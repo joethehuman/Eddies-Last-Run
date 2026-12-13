@@ -36,7 +36,7 @@ def arrow_rows():
     return cels
 
 
-def paint_turn_sign(pixels, mask, corners):
+def paint_turn_sign(pixels, mask, corners, endpoints=None):
     """Keep the board in perspective; lay a symmetric glyph over its face."""
     if not (box := mask.getbbox()):
         return
@@ -45,7 +45,7 @@ def paint_turn_sign(pixels, mask, corners):
     projected_right=max(x for x,y in corners)
     span=projected_right-projected_left+1
     margin=max(1,min(10,round(span*.11)))
-    left,right=projected_left+margin,projected_right-margin
+    left,right=endpoints or (projected_left+margin,projected_right-margin)
     middle=(y0+y1-1)//2
     marked=mask.load()
     border=set()

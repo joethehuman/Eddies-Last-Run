@@ -2,5 +2,5 @@
 static const palette_color_t welcome_mix_2[] = {4162,7334,4194,8484};
 static const palette_color_t welcome_mix_3[] = {4162,7334,7336,4194};
 static const palette_color_t welcome_mix_7[] = {7334,4194,8484,20178};
-static const palette_color_t welcome_obj_3[] = {3105,4194,8484,20178};
-static const palette_color_t welcome_obj_5[] = {3105,8484,20178,12799};
+static const palette_color_t welcome_obj_3[] = {4162,4194,8484,20178};
+static const palette_color_t welcome_obj_5[] = {4162,8484,20178,12799};

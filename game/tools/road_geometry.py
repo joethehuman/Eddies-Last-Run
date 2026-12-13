@@ -9,7 +9,7 @@ from road_surface import BEND_RADIUS, GROUND, VERGE, REPEAT, ROAD_HALF_WIDTH, pa
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
-SKY = ROOT / 'art' / 'skyline.png'
+SKY = ROOT / 'art' / 'storm' / 'Horizon.png'
 HORIZON, FOCAL, HEIGHT = 53, 78, 1.09
 # One repeat is 36 road units. A turn covers the same 33 units at every pace.
 ROAD_REPEAT = 36
@@ -162,6 +162,10 @@ def road_frame(kind, step, accent=None):
             for dx in range(color.width):
                 xx=col-mid+dx
                 value=color.getpixel((dx,dy))
+                # A distant reflector has a one-pixel crown. Its flared
+                # base starts on the next scanline, inside the shoulder.
+                if kind=="straight" and top<8 and not dy and dx!=mid:
+                    continue
                 if value!=255 and 0<=xx<160 and (kind!="straight" or zp[xx,yy]):
                     px[xx,yy]=value
     if kind=='straight':
@@ -198,7 +202,16 @@ def road_frame(kind, step, accent=None):
                 mast=(bounds[0]+bounds[2])/2
                 segment((mast,front,0),(mast,front,.86),0,3)
                 segment((mast,front,0),(mast,front,.79),2)
-                paint_turn_sign(px,sign,corners)
+                # Project both ends of the glyph before rounding the face.
+                # Recomputing an inset from the integer width of a growing
+                # board occasionally pulled the arrow tip back one pixel.
+                span = None
+                if kind == 'approach':
+                    u = projected(l,front)[0]
+                    v = projected(r,front)[0]
+                    inset = max(1, min(10, (v-u+1)*.11))
+                    span = round(u+inset), round(v-inset)
+                paint_turn_sign(px,sign,corners,span)
     attrs=[]
     sign_mask=sign.load()
     for y in range(0,88,8):

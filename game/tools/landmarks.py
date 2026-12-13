@@ -75,10 +75,10 @@ def draw_welcome(image, progress):
     # per two-unit drawing and accelerates as the posts leave the screen.
     mid = 69 - progress//2 - round((progress/30)**2 + .019*max(0,progress-70)**2)
     width = 4 + round(progress * (1 - .002*progress))
-    right = mid + width//2
+    left = mid - width//2
+    right = left + width - 1
     if right < 0:
         return []
-    left = right-width+1
     cy = HORIZON + round((width-4)*.09)
     top = HORIZON - min(5, 1 + round((width-4)*.1))
     bottom = 2*cy - top
@@ -94,14 +94,15 @@ def draw_welcome(image, progress):
         d.rectangle((left,top,right,bottom),25)
         d.line((left,top,right,top),26)
         return []
-    crest = round(width*.14)
+    crest = max(3, round(width*.14))
     rise = min(3, width//10)
     for inset,ink in enumerate((24,26,25)):
         l,r,t,b = left+inset,right-inset,top+inset,bottom-inset
         d.rectangle((l,t+1,r,b-1),ink)
         d.rectangle((l+1,t,r-1,b),ink)
+        end = mid - (width % 2 == 0)
         d.polygon(((mid-crest-2,t),(mid-crest+2,t-rise),
-                   (mid+crest-2,t-rise),(mid+crest+2,t)),ink)
+                   (end+crest-2,t-rise),(end+crest+2,t)),ink)
     if width < 42:
         distant_type(d,mid,cy,width)
         return []
@@ -121,39 +122,34 @@ def strip(name):
 
 
 def mailbox(image,side,radius):
-    # Keep flag, latch and post continuous even at five pixels across.
-    u=round(radius*1.22)
-    if u<24 or u>=80:
+    # Project from the center of the post. Never resolve a separate
+    # flag until it can clear the house and the road's own reflectors.
+    u=round(radius*1.42)
+    if u<25 or u>=92:
         return
     x=(80 if side>0 else 79)+side*u
-    width=round(u*.19)
-    y=54+round(u*.32)
-    floor=54+round(u*.46)
+    y=53+round(u*.175)
+    floor=53+round(u*.316)
     d=ImageDraw.Draw(image)
     def box(a,b,c,e,ink):
         left,right=sorted((x+side*a,x+side*c))
         d.rectangle((left,b,right,e),ink)
-    stem=width//2
-    if u<35:
-        # Resolve the post before the box and its flag. Keep it three
-        # tile columns outside center, clear of the projected pavement.
-        half=(u-23)//3
-        box(stem,y,stem,floor,24)
-        if half:
-            box(stem-half,y,stem+half,y+2,24)
-            box(stem-half+1,y+1,stem+half-1,y+1,26)
-        if u>=32:
-            box(stem,y-1,stem+1,y,26)
-        return
-    box(stem-1,y,stem+1,floor,24)
-    box(stem,y,stem,floor-1,26)
-    h=width//2
-    box(0,y+1,width,y+h,24)
-    box(1,y,width-1,y+h,24)
-    box(2,y+1,width-2,y+h-1,25)
-    box(2,y+1,width-3,y+1,27)
-    box(stem,y-2,stem,y+h-2,26)
-    box(stem,y-2,stem+2,y-1,26)
+    half=min(round(u*.095),1+(u-25)//4)
+    h=min(round(u*.09),half+1)
+    if u<45:
+        box(0,y,0,floor,24)
+    else:
+        box(-1,y,1,floor,24)
+        box(0,y,0,floor-1,26)
+    box(-half,y+1,half,y+h,24)
+    box(1-half,y,half-1,y+h,24)
+    box(1-half,y+1,half-1,y+h-1,25 if h>2 else 26)
+    if half>2:
+        box(2-half,y+1,half-1,y+1,26)
+        box(2-half,y+1,2-half,y+h-1,24)
+        rise=max(1,round(u*.045))
+        box(0,y-rise,0,y+h-2,26)
+        box(0,y-rise,rise-1,y-rise+(u>=45),27)
 
 
 def draw_landmark(image,kind,progress):
