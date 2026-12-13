@@ -90,7 +90,9 @@ Run `python3 game/tools/check_road_patches.py build/candidate/eddies-last-run.gb
 
 Generic replay receipts measure sampled screen/input response. To verify gameplay, observe the native state move from title or guide into a run and the distance advance. For sound, capture varying PCM during a known game cue. A dedication skip or silent buffers alone do not establish either result.
 
-To regenerate the tiles after editing the art recipes, use Python with Pillow and NumPy.
+After exporting the editable art, run `python3 game/tools/check_masters.py` with Aseprite on your path, or pass `--aseprite` and the path to its executable. This re-exports the active masters to a temporary directory and compares every composite, palette index and used ink with the build PNGs. Use **Save As** for single images. A sheet export can make the darkest asphalt ink transparent.
+
+To regenerate the tiles after editing the art, use Python with Pillow and NumPy.
 
 ```sh
 python3 -B game/tools/build_art.py
@@ -121,7 +123,7 @@ The road build reads the PNGs and leaves the editable timelines intact. **tools/
 
 ## Credits
 
-Unofficial Stranger Things fan game. Eddie Munson, the Upside Down, the demobats, and the Hawkins settings are from the series. The current layered title and memorial were adapted from Joe’s Eddie-Title-V4 and Eddie-Results-V4 Aseprite artwork. The guide and pause plates come from the local Night Chase review. The runner, both bat families, cassettes, shadows and lightning were redrawn for the accepted three-lane road.
+Unofficial Stranger Things fan game. Eddie Munson, the Upside Down, the demobats, and the Hawkins settings are from the series. The current layered title and memorial were adapted from Joe’s Eddie-Title-V4 and Eddie-Results-V4 Aseprite artwork. The guide and pause adapt the Night Chase controls and cassette illustration to the same type and colors. The opening pairs the supplied portrait with original scenes of the clearing and approaching flock. The runner, both bat families, cassettes, shadows and lightning were redrawn for the accepted three-lane road.
 
 The GBDK runtime notice is in **credits/GBDK-runtime.txt**.
 
