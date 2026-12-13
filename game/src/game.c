@@ -126,7 +126,7 @@ static void begin_run(uint8_t story) {
     if (!run_seed) run_seed=0x6731u;
     run_seed ^= clock_bits;
     screen_off();
-    // Signed story tiles overwrite the road cache. Results never touch it.
+    // Keep the road cache resident through results for a fast retry.
     if (story) road_preload();
     route_reset(run_seed);
     run_seed=route_seed;

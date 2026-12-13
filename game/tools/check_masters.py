@@ -24,7 +24,7 @@ def sources():
         yield f"storm/{name}", 1, 1
     yield "storm/Flock", 6, 6
     yield "storm/Horizon", 1, 8
-    yield "storm/Opening", 3, 3
+    yield "storm/Opening", 4, 4
     yield "storm/Title", 2, 2
 
 

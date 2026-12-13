@@ -6,7 +6,7 @@
 #include "opening_data.h"
 
 #define SKIP (J_A | J_START)
-#define HOLD 188u
+static const uint8_t holds[]={183u,168u,146u,218u};
 
 // First eight slots pass in front of the painted details. The large silhouette
 // never enters the busier rows of the portrait.
@@ -26,18 +26,13 @@ static void wing(uint8_t first, uint8_t x, uint8_t y, uint8_t clock, uint8_t nea
 }
 
 static void silhouettes(uint8_t shot, uint8_t t) {
-    if (!shot) {
-        wing(0,148u-(t>>2),45u+(t>>5),t,0);
-        wing(2,165u-(t>>2),38u+(t>>4),t+13u,0);
-    } else if (shot==1u) {
-        // Pull away from the two friends, following the sound of the guitar.
-        uint8_t travel=t<96u ? t>>2 : 24u+((t-96u)>>1);
-        wing(0,57u-travel,42u-(t>>5),t+16u,0);
-        wing(2,80u-travel,39u-(t>>5),t+4u,0);
-    } else {
-        wing(0,63u,19u+(t>>5),t,1);
-        wing(4,43u+(t>>5),22u+(t>>5),t+15u,0);
-        wing(6,105u-(t>>5),25u+(t>>6),t+8u,0);
+    if (shot==1u) {
+        wing(0,101u+(t>>3),28u+(t>>5),t,0);
+        wing(2,127u+(t>>4),24u+(t>>4),t+13u,0);
+    } else if (shot==3u) {
+        wing(0,64u,23u+(t>>5),t,1);
+        wing(4,47u-(t>>4),25u+(t>>5),t+15u,0);
+        wing(6,101u+(t>>4),20u+(t>>5),t+8u,0);
     }
 }
 
@@ -59,39 +54,48 @@ void ui_opening(volatile uint8_t *presses) BANKED {
     sound_stop();
     screen_off();
     if (*presses & SKIP) return;
-    load_before(presses);
-    if (*presses & SKIP) return;
 
-    for (uint8_t shot=0;shot<3;++shot) {
+    for (uint8_t shot=0;shot<sizeof(holds);++shot) {
         const palette_color_t *inks;
         if (!shot) {
-            still(before_pieces,sizeof(before_pieces));
-            inks=before_light;
+            load_gate(presses);
+            still(gate_pieces,sizeof(gate_pieces));
+            inks=gate_light;
+            if (*presses & SKIP) return;
+            ui_upload_tiles(FLOCK_FIRST,sizeof(flock_tiles)/16u,flock_tiles);
         } else if (shot==1u) {
-            load_friends(presses);
-            still(friends_pieces,sizeof(friends_pieces));
-            inks=friends_light;
+            load_answer(presses);
+            still(answer_pieces,sizeof(answer_pieces));
+            inks=answer_light;
+        } else if (shot==2u) {
+            load_hush(presses);
+            still(hush_pieces,sizeof(hush_pieces));
+            inks=hush_light;
         } else {
-            load_challenge(presses);
-            still(challenge_pieces,sizeof(challenge_pieces));
-            inks=challenge_light;
+            load_choice(presses);
+            still(choice_pieces,sizeof(choice_pieces));
+            inks=choice_light;
         }
         uint8_t prev=255u;
-        for (uint8_t t=0;t<HOLD;++t) {
+        uint8_t duration=holds[shot];
+        // Let the quiet after "Buying time" hold for another third of a second.
+        uint8_t end=shot==2u ? duration-20u : duration;
+        for (uint8_t t=0;t<duration;++t) {
             if (*presses & SKIP) return;
             vsync();
             if (*presses & SKIP) return;
             if (!t && !shot) {
-                LCDC_REG=LCDCF_ON|LCDCF_BGON|LCDCF_BG9C00|LCDCF_OBJ16|LCDCF_OBJON;
+                LCDC_REG=LCDCF_ON|LCDCF_BGON|LCDCF_BG8000|LCDCF_BG9C00|LCDCF_OBJ16|LCDCF_OBJON;
             }
-            uint8_t shade=t<8u ? t>>1 : t>=HOLD-8u ? (HOLD-1u-t)>>1 : 4u;
-            if (shot==2u && (t==14u || t==15u || (t>=20u && t<24u))) shade=5u;
+            uint8_t shade=4u;
+            if (t<8u) shade=t>>1;
+            else if (t>=end) shade=0u;
+            else if (end-t<=8u) shade=(end-1u-t)>>1;
+            if (shot==3u && ((t>=15u && t<17u) || (t>=22u && t<26u) ||
+                             (t>=168u && t<171u))) shade=5u;
             if (shade!=prev) {
                 light(inks+(uint16_t)shade*64u);
                 prev=shade;
-            }
-            if (!t && !shot) {
-                ui_upload_tiles(FLOCK_FIRST,sizeof(flock_tiles)/16u,flock_tiles);
             }
             silhouettes(shot,t);
             sound_story(shot,t);
