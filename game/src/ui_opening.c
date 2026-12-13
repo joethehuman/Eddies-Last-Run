@@ -6,11 +6,12 @@
 #include "opening_data.h"
 
 #define SKIP (J_A | J_START)
-static const uint8_t holds[]={183u,168u,146u,218u};
+// Each shot owns its fades. The road carries on past frame 255.
+static const uint16_t holds[]={237u,222u,200u,272u};
 
 // First eight slots pass in front of the painted details. The large silhouette
 // never enters the busier rows of the portrait.
-static void wing(uint8_t first, uint8_t x, uint8_t y, uint8_t clock, uint8_t near) {
+static void wing(uint8_t first, uint8_t x, uint8_t y, uint16_t clock, uint8_t near) {
     uint8_t phase=(clock>>3)&3u;
     if (phase==3u) phase=1u;
     uint8_t n=near ? 4u : 2u;
@@ -25,13 +26,13 @@ static void wing(uint8_t first, uint8_t x, uint8_t y, uint8_t clock, uint8_t nea
     }
 }
 
-static void silhouettes(uint8_t shot, uint8_t t) {
+static void silhouettes(uint8_t shot, uint16_t t) {
     if (shot==1u) {
-        wing(0,101u+(t>>3),28u+(t>>5),t,0);
-        wing(2,127u+(t>>4),24u+(t>>4),t+13u,0);
+        wing(0,99u+(t>>3),28u+(t>>5),t,0);
+        wing(2,130u+(t>>4),24u+(t>>5),t+13u,0);
     } else if (shot==3u) {
         wing(0,64u,23u+(t>>5),t,1);
-        wing(4,47u-(t>>4),25u+(t>>5),t+15u,0);
+        wing(4,43u-(t>>4),23u+(t>>5),t+15u,0);
         wing(6,101u+(t>>4),20u+(t>>5),t+8u,0);
     }
 }
@@ -55,7 +56,7 @@ void ui_opening(volatile uint8_t *presses) BANKED {
     screen_off();
     if (*presses & SKIP) return;
 
-    for (uint8_t shot=0;shot<sizeof(holds);++shot) {
+    for (uint8_t shot=0;shot<sizeof(holds)/sizeof(holds[0]);++shot) {
         const palette_color_t *inks;
         if (!shot) {
             load_gate(presses);
@@ -77,10 +78,10 @@ void ui_opening(volatile uint8_t *presses) BANKED {
             inks=choice_light;
         }
         uint8_t prev=255u;
-        uint8_t duration=holds[shot];
+        uint16_t duration=holds[shot];
         // Let the quiet after "Buying time" hold for another third of a second.
-        uint8_t end=shot==2u ? duration-20u : duration;
-        for (uint8_t t=0;t<duration;++t) {
+        uint16_t end=shot==2u ? duration-20u : duration;
+        for (uint16_t t=0;t<duration;++t) {
             if (*presses & SKIP) return;
             vsync();
             if (*presses & SKIP) return;
@@ -92,7 +93,7 @@ void ui_opening(volatile uint8_t *presses) BANKED {
             else if (t>=end) shade=0u;
             else if (end-t<=8u) shade=(end-1u-t)>>1;
             if (shot==3u && ((t>=15u && t<17u) || (t>=22u && t<26u) ||
-                             (t>=168u && t<171u))) shade=5u;
+                             (t>=222u && t<225u))) shade=5u;
             if (shade!=prev) {
                 light(inks+(uint16_t)shade*64u);
                 prev=shade;

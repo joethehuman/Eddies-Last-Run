@@ -4,7 +4,7 @@ Run through the Upside Down, stay ahead of the demobats, and beat your best scor
 
 Download the playable cartridge from the [latest release](https://github.com/joethehuman/Eddies-Last-Run/releases/latest) or build the editable project below. The original guitar-pick dedication, “Built for G by Dad”, appears for 2½ seconds at power-on. Press A or Start to skip the dedication and go to the title. The pick is in **art/dedication.png**.
 
-Press B or Select on the title to open the guide. A or Start on the title or guide plays the 12-second opening. The run starts automatically, or you can press A or Start again to skip straight to the road. Release the button between presses. At the memorial, A or Start retries immediately. B returns to the title so the next start plays the opening again.
+Press B or Select on the title to open the guide. A or Start on the title or guide plays the 16-second opening. The run starts automatically, or you can press A or Start again to skip straight to the road. Release the button between presses. At the memorial, A or Start retries immediately. B returns to the title so the next start plays the opening again.
 
 | Cartridge | Action | Mac launcher |
 | --- | --- | --- |

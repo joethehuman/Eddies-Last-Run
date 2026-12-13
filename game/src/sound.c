@@ -400,7 +400,7 @@ void sound_title_tick(uint8_t t) BANKED {
 
 // The call and answer give way to two exposed notes and a rest.
 // The last phrase climbs back into the first D of the chase.
-void sound_story(uint8_t shot, uint8_t t) BANKED {
+void sound_story(uint8_t shot, uint16_t t) BANKED {
     static const uint16_t melody[4][4]={
         {N_D4,N_A3,N_C4,N_G3},
         {N_D4,N_F4,N_E4,N_C4},
@@ -410,26 +410,28 @@ void sound_story(uint8_t shot, uint8_t t) BANKED {
     const uint16_t *notes=melody[shot];
     if (t==4u) {
         if (shot!=2u) bass(shot==1u ? N_Bb2 : N_D3,0x40u);
-        pluck(notes[0],0x55u,0x80u);
-    } else if (t==31u) {
-        pluck(notes[1],shot==2u ? 0x56u : 0x44u,0x40u);
+        pluck(notes[0],shot==2u ? 0x57u : 0x56u,0x80u);
+    } else if (t==(shot==2u ? 58u : 40u)) {
+        pluck(notes[1],shot==2u ? 0x57u : 0x45u,0x40u);
     }
     if (shot==2u) return;
-    if (t==90u) {
+    if (t==116u) {
         bass(shot==3u ? N_D3 : N_C3,0x40u);
-        pluck(notes[2],shot==3u ? 0x65u : 0x55u,0x80u);
-    } else if (t==131u) {
-        pluck(notes[3],0x45u,0x40u);
+        pluck(notes[2],shot==3u ? 0x66u : 0x56u,0x80u);
+    } else if (t==168u) {
+        pluck(notes[3],0x46u,0x40u);
     }
-    if (t==21u || t==111u) NR32_REG=0x60u;
-    if (t==45u || t==135u) NR32_REG=0u;
+    if (t==25u || t==137u) NR32_REG=0x60u;
+    if (t==56u || t==161u) NR32_REG=0u;
     if (shot==3u) {
         if (t==26u) noise(0x72u,0x56u);
         if (t==36u) noise(0x53u,0x73u);
-        if (t==174u) {
+        // Thunder trails the final flash by six frames. Keep the last
+        // two notes anchored to the cut into the chase.
+        if (t==228u) {
             noise(0x53u,0x65u);
             pluck(N_A3,0x74u,0x80u);
         }
-        if (t==194u) pluck(N_Cs4,0x54u,0x40u);
-    } else if (shot==1u && (t==53u || t==74u)) noise(0x32u,0x47u);
+        if (t==248u) pluck(N_Cs4,0x54u,0x40u);
+    } else if (shot==1u && (t==68u || t==95u)) noise(0x32u,0x47u);
 }

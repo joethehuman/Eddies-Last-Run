@@ -25,9 +25,9 @@ def story_frame(shot, frame, light, cards, flock):
     t = frame-1
     actors = []
     if shot == 1:
-        actors = [(101+t//8, 28+t//32, 0, 16), (127+t//16, 24+t//16, 13, 16)]
+        actors = [(99+t//8, 28+t//32, 0, 16), (130+t//16, 24+t//32, 13, 16)]
     elif shot == 3:
-        actors = [(64, 23+t//32, 0, 32), (47-t//16, 25+t//32, 15, 16),
+        actors = [(64, 23+t//32, 0, 32), (43-t//16, 23+t//32, 15, 16),
                   (101+t//16, 20+t//32, 8, 16)]
     art = cards[shot].copy()
     for x, y, phase, width in actors:
@@ -53,8 +53,8 @@ def check_story(cart, poses, captures):
     flock = Image.open(STORM / "Flock.png").convert("RGBA")
     shot = -1
     visible = False
-    fade_end = (183, 168, 126, 218)
-    for n in range(760):
+    fade_end = (237, 222, 180, 272)
+    for n in range(980):
         cart.tick(1, True)
         actual = lcd(cart)
         if n < 4 and any(np.array_equal(actual, pose) for pose in poses):
@@ -68,7 +68,7 @@ def check_story(cart, poses, captures):
             visible = False
             continue
         if text(cart)[0].startswith("SCORE "):
-            if shot != 3 or visible or not 720 <= n <= 755:
+            if shot != 3 or visible or not 936 <= n <= 971:
                 raise ValueError(f"Unexpected gameplay after {n} frames")
             return n
         if not visible:
@@ -82,7 +82,7 @@ def check_story(cart, poses, captures):
         tick = n-start
         end = fade_end[shot]
         light = min(tick//2, (end-1-tick)//2, 4)
-        if shot == 3 and (15 <= tick < 17 or 22 <= tick < 26 or 168 <= tick < 171):
+        if shot == 3 and (15 <= tick < 17 or 22 <= tick < 26 or 222 <= tick < 225):
             light = 5
         expected = story_frame(shot, tick, light, cards, flock)
         if not np.array_equal(actual, expected):
@@ -119,7 +119,7 @@ def check_skips(data, button):
         cart.tick(3, True)
         # Branch only from a normal LCD state. Include the cuts and the silent hold.
         last = 0
-        for at in (1, 155, 215, 380, 466, 535, 675):
+        for at in (1, 208, 265, 430, 527, 633, 665, 760, 875, 911, 919):
             cart.tick(at-last, True)
             last = at
             state = BytesIO()
