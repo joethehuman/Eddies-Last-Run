@@ -6,7 +6,6 @@ from PIL import ImageChops
 
 from forest_hills_art import carray
 from build_opening import build_opening
-from build_art import FONT, GLYPHS
 from title_hardware import (
     BANK_SIZE, DARK, GOLD, RED, WINE, build_illustrations, digit_tiles,
     hardware_color, illustration, write_map,
@@ -35,38 +34,10 @@ def guide():
     return image
 
 
-# These two captions reuse the resident road font. Bank zero still only
-# needs the original 124 patterns, and the pause master stays editable as is.
-PAUSE_HINTS = ((4, "@@@ IN A LINE  +1X", 0), (13, "MAX X5  STUMBLE X1", 4))
-
-
-def pause_cells():
-    cells = {}
-    for row, phrase, slot in PAUSE_HINTS:
-        assert len(phrase) <= 20 and len(phrase) % 2 == 0
-        for col, ch in enumerate(phrase, (20-len(phrase))//2):
-            cells[col*8, row*8] = (ch, slot)
-    return cells
-
-
-def pause_frame():
-    image = illustration("Pause")
-    for (x,y), (ch,slot) in pause_cells().items():
-        for dy, row in enumerate(FONT[ch].split(), 1):
-            for dx, bit in enumerate(row, int(ch != "@")):
-                if bit == "1":
-                    image.putpixel((x+dx,y+dy), PALETTES[slot][3])
-    return image
-
-
 def write_panel(out, name, master):
     tiles = digit_tiles(PALETTES[7]) if name == "pause" else {bytes(16): 0}
-    resident = {}
-    if name == "pause":
-        for pos, (ch,slot) in pause_cells().items():
-            resident[pos] = (f"FONT_FIRST+{GLYPHS.index(ch)}", 8 | slot)
-    write_map(out, name, master, (PALETTES, (), ()), tiles, BANK_SIZE, resident=resident)
-    if len(tiles) > (128 if name == "pause" else 320):
+    write_map(out, name, master, (PALETTES, (), ()), tiles, 128 if name == "pause" else BANK_SIZE)
+    if (name == "pause" and not 128 < len(tiles) <= 192) or len(tiles) > 320:
         raise ValueError(f"{name} tile budget exceeded ({len(tiles)})")
     carray(out, "uint8_t", name + "_tiles", b"".join(tiles))
     carray(out, "uint16_t", name + "_colors", [hardware_color(c) for row in PALETTES for c in row])

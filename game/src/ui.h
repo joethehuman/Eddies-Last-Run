@@ -22,7 +22,7 @@ void ui_title_frame(void) BANKED;
 void ui_guide(void) BANKED;
 void ui_record_frame(void) BANKED;
 void ui_results(uint32_t score, uint32_t best, uint8_t record, uint8_t reason) BANKED;
-void ui_pause(uint32_t score) BANKED;
+void ui_pause(uint32_t score, uint8_t rate) BANKED;
 void ui_resume(void) BANKED;
 void score_digits(char *out, uint32_t value);
 void ui_tiles(uint8_t *tiles, const char *line, uint8_t first);

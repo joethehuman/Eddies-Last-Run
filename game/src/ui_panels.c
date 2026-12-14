@@ -27,8 +27,8 @@ void ui_guide(void) BANKED {
     set_bkg_palette(0,8,guide_colors);
 }
 
-// The illustrated panel borrows one map rectangle and the static bank-zero
-// runner tiles. The alternate map, road tiles, object lists and HUD font stay
+// The illustrated panel borrows one map rectangle and the resident
+// actor tiles. The alternate map, road tiles, object lists and HUD font stay
 // resident, including any partially streamed next frame.
 static uint8_t saved_map[2][20u*18u], saved_lcdc;
 static palette_color_t saved_colors[32];
@@ -61,7 +61,7 @@ static void save_and_darken_colors(void) __naked {
     __endasm;
 }
 
-void ui_pause(uint32_t score) BANKED {
+void ui_pause(uint32_t score, uint8_t rate) BANKED {
     road_raster_pause();
     saved_lcdc=LCDC_REG | LCDCF_BG8000;
     save_and_darken_colors();
@@ -74,9 +74,17 @@ void ui_pause(uint32_t score) BANKED {
         set_bkg_tiles(0,0,20,18,bank ? pause_attrs : pause_map);
     }
     VBK_REG=0;
-    // This panel stays inside the first 128 tiles in bank zero.
-    set_bkg_data(0,pause_panel.count,pause_tiles);
-    panel_number(11,9,score,(saved_lcdc & LCDCF_BG9C00) ? (uint8_t *)0x9c00u : (uint8_t *)0x9800u);
+    // Borrow only actor patterns. Leave the HUD and both road pages
+    // intact, including any transfer interrupted by Start.
+    uint8_t *map=(saved_lcdc & LCDCF_BG9C00) ? (uint8_t *)0x9c00u : (uint8_t *)0x9800u;
+    set_bkg_data(0,128,pause_tiles);
+    VBK_REG=1;
+    set_bkg_data(0,pause_panel.count-128u,pause_tiles+2048u);
+    uint8_t attr=7u, digit=rate+1u;
+    set_tiles(15,5,1,1,map,&attr);
+    VBK_REG=0;
+    set_tiles(15,5,1,1,map,&digit);
+    panel_number(2,5,score,map);
     vsync();
     set_bkg_palette(0,8,pause_colors);
 }

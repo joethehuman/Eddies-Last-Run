@@ -9,7 +9,7 @@ from PIL import Image
 from pyboy import PyBoy
 
 from build_opening import ART as STORM, DARK, shade
-from build_panels import guide, pause_frame
+from build_panels import guide
 from check_compiled_routes import text
 from title_hardware import GOLD, RED, REASONS, illustration, number, record_glints, strip
 
@@ -211,7 +211,7 @@ def check(rom, captures=None):
     data = rom.read_bytes()
     dedication = np.array(Image.open(STORM.parent / "dedication.png").convert("RGB")) & 0xf8
     guide_frame = np.array(guide())
-    pause = np.array(pause_frame())
+    pause = np.array(illustration("Pause"))
     for button in ("a", "start"):
         check_skips(data, button)
     for skip, score in ((None, 0), ("a", 12345678), ("start", 0)):
@@ -276,8 +276,9 @@ def check(rom, captures=None):
             emulator.tick(30, True)
             paused = lcd(emulator)
             expected = pause.copy()
-            value = read_score(paused, 88, 72, 0)
-            expected[72:80, 88:152] = number(value)
+            value = read_score(paused, 16, 40, 0)
+            expected[40:48, 16:80] = number(value)
+            expected[40:48, 120:128] = np.array(number(1))[:,56:]
             if not np.array_equal(paused, expected):
                 raise ValueError("Pause artwork or score mismatch")
             if captures and not skip:

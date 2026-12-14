@@ -637,7 +637,7 @@ static void draw_run(void) {
 // road presentation and pending simulation step on its own stack.
 static uint8_t pause_run(void) {
     sound_quiet();
-    ui_pause(score);
+    ui_pause(score,multiplier());
     screen=PAUSED;
     for (;;) {
         vsync();
