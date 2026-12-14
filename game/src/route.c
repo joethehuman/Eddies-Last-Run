@@ -318,7 +318,7 @@ static void regular(uint8_t beat, uint8_t level, uint8_t roll) {
         }
         if (kind==TEAR && opening!=1u) {
             // A slow jump covers fewer road units. Introduce the deeper
-            // short gaps only once a prompt can allow a full reaction.
+            // short gaps only once a jump can clear the far lip reliably.
             uint8_t depths=level<4u ? 1u : level<10u ? 2u : 3u;
             depth=1u+random_byte()%depths;
         }
