@@ -69,16 +69,17 @@ def distant_type(d, mid, cy, width):
 
 
 def draw_welcome(image, progress):
-    # Keep the lettering on a moving center, including the frame where
-    # the full inscription fits. The center advances at least one pixel
-    # per two-unit drawing and accelerates as the posts leave the screen.
-    mid = 69 - progress//2 - round((progress/30)**2 + .019*max(0,progress-70)**2)
-    width = 4 + round(progress * (1 - .002*progress))
-    left = mid - width//2
-    right = left + width - 1
+    # Move the road-facing edge down the verge. Blend into a constant
+    # passing speed over 40 units, then let the far edge grow offscreen.
+    # Round the near edge only once so width changes cannot shake it.
+    approach = min(40, max(0, progress-40))
+    right = round(70 - .18*progress - .011*approach**2 - .88*max(0, progress-80))
+    width = 4 + round(progress * .90)
+    left = right - width + 1
+    mid = left + width//2
     if right < 0:
         return []
-    cy = HORIZON + round((width-4)*.10)
+    cy = HORIZON + round((width-4)*.10 + max(0, progress-52)*.08)
     top = HORIZON - min(5, 1 + round((width-4)*.1))
     bottom = 2*cy - top
     foot = HORIZON + 3 + round((width-4)*.39)
