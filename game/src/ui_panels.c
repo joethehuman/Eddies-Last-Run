@@ -81,10 +81,10 @@ void ui_pause(uint32_t score, uint8_t rate) BANKED {
     VBK_REG=1;
     set_bkg_data(0,pause_panel.count-128u,pause_tiles+2048u);
     uint8_t attr=7u, digit=rate+1u;
-    set_tiles(15,5,1,1,map,&attr);
+    set_tiles(15,13,1,1,map,&attr);
     VBK_REG=0;
-    set_tiles(15,5,1,1,map,&digit);
-    panel_number(2,5,score,map);
+    set_tiles(15,13,1,1,map,&digit);
+    panel_number(1,13,score,map);
     vsync();
     set_bkg_palette(0,8,pause_colors);
 }

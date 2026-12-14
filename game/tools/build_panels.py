@@ -24,6 +24,15 @@ PALETTES = (
     (DARK, (48, 32, 48), (232, 168, 96), GOLD),
 )
 
+# The pause cassette uses two of the spare palettes. Keep the shared
+# title digit pens in slot seven and the guide export unchanged.
+PAUSE_PALETTES = (
+    *PALETTES[:4],
+    (DARK, (56, 48, 72), (96, 88, 120), QUIET),
+    (DARK, (232, 168, 96), RED, GOLD),
+    *PALETTES[6:],
+)
+
 
 def guide():
     image = illustration("Guide")
@@ -35,12 +44,17 @@ def guide():
 
 
 def write_panel(out, name, master):
-    tiles = digit_tiles(PALETTES[7]) if name == "pause" else {bytes(16): 0}
-    write_map(out, name, master, (PALETTES, (), ()), tiles, 128 if name == "pause" else BANK_SIZE)
+    palettes = PAUSE_PALETTES if name == "pause" else PALETTES
+    if name == "pause":
+        for x, right in ((8, 72), (120, 128)):
+            if master.crop((x, 104, right, 112)).getcolors() != [(8 * (right - x), DARK)]:
+                raise ValueError("Keep the live score and multiplier digits clear")
+    tiles = digit_tiles(palettes[7]) if name == "pause" else {bytes(16): 0}
+    write_map(out, name, master, (palettes, (), ()), tiles, 128 if name == "pause" else BANK_SIZE)
     if (name == "pause" and not 128 < len(tiles) <= 192) or len(tiles) > 320:
         raise ValueError(f"{name} tile budget exceeded ({len(tiles)})")
     carray(out, "uint8_t", name + "_tiles", b"".join(tiles))
-    carray(out, "uint16_t", name + "_colors", [hardware_color(c) for row in PALETTES for c in row])
+    carray(out, "uint16_t", name + "_colors", [hardware_color(c) for row in palettes for c in row])
     out.write(f'const struct Panel {name}_panel = {{{len(tiles)}, {name}_tiles, {name}_map, {name}_attrs, {name}_colors}};\n')
 
 

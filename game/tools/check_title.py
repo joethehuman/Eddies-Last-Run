@@ -276,11 +276,11 @@ def check(rom, captures=None):
             emulator.tick(30, True)
             paused = lcd(emulator)
             expected = pause.copy()
-            value = read_score(paused, 16, 40, 0)
-            expected[40:48, 16:80] = number(value)
-            expected[40:48, 120:128] = np.array(number(1))[:,56:]
+            value = read_score(paused, 8, 104, 0)
+            expected[104:112, 8:72] = number(value)
+            expected[104:112, 120:128] = np.array(number(1))[:,56:]
             if not np.array_equal(paused, expected):
-                raise ValueError("Pause artwork or score mismatch")
+                raise ValueError("Pause artwork, score or multiplier mismatch")
             if captures and not skip:
                 Image.fromarray(paused).save(captures / "pause.png")
             emulator.button("start", 2)
