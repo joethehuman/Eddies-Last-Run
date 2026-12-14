@@ -305,16 +305,29 @@ def road_bank(index):
 def write_views(views, filename):
     header=SRC / filename
     prior_banks=set(re.findall(r"^BANKREF_EXTERN\((forest_road_\d+)\)$",header.read_text(),re.M)) if header.exists() else set()
-    descriptors, banks = [], [bytearray()]
-    for label, tiles, record in views:
+    descriptors, banks = [None] * len(views), [bytearray()]
+    order = list(range(len(views)))
+    for pos, index in enumerate(order):
+        label, tiles, record = views[index]
         if not record:
             # A sparse pose resolves through patch_index instead of a full
             # road record. Keep a stable pose ID for cue and collision logic.
-            descriptors.append((label,0,0,0))
+            descriptors[index] = (label,0,0,0)
             continue
-        if len(banks[-1])+len(record) > 16384:
+        space = 16384 - len(banks[-1])
+        if label == "turn" and len(record) > space:
+            # The clipped plaque makes step 16 too large for its bank.
+            # Try the next two turn poses, keeping frame IDs in playback order.
+            for j in range(pos + 1, min(pos + 3, len(order))):
+                other = views[order[j]]
+                if other[0] == "turn" and len(other[2]) <= space:
+                    order[pos], order[j] = order[j], index
+                    index = order[pos]
+                    label, tiles, record = other
+                    break
+        if len(record) > space:
             banks.append(bytearray())
-        descriptors.append((label,len(banks)-1,len(banks[-1]),tiles))
+        descriptors[index] = (label,len(banks)-1,len(banks[-1]),tiles)
         banks[-1].extend(record)
     names = [f"forest_road_{i:02}" for i in range(len(banks))]
     if road_bank(len(banks)-1) >= min(120, json.loads((ROOT/"build.json").read_text())["romBanks"]):

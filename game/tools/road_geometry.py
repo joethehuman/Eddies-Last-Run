@@ -191,8 +191,11 @@ def road_frame(kind, step, accent=None):
         # space so the original face and arrow continue past the screen edge.
         clipped_board = sa > 0 and project(l,front) is not None and project(r,front) is None
         if clipped_board:
-            plane_x = cx + ((front-cz)*ca - near_plane) / sa
-            r = nextafter(plane_x, l)
+            r = cx + ((front-cz)*ca - near_plane) / sa
+            # Reprojection can round the clipped edge behind the near plane.
+            # A single nextafter still drops the entire sign at turn step 16.
+            while depth((r, front)) < near_plane:
+                r = nextafter(r, l)
         corners=[project(x,front,h) for x,h in ((l,b),(r,b),(r,t),(l,t))]
         if all(p is not None for p in corners):
             sign_draw.polygon(corners,fill=1)

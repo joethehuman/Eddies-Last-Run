@@ -149,6 +149,7 @@ def check_corner(cart, symbols, button):
     else:
         raise AssertionError("Turn did not finish")
     assert yellow_ticks and yellow_ticks[0] < turn_start <= yellow_ticks[-1], (button, "missing arrow")
+    assert len(yellow_ticks) == yellow_ticks[-1] - yellow_ticks[0] + 1, (button, "arrow blink", yellow_ticks)
     snapshot.seek(0)
     cart.load_state(snapshot)
 
@@ -252,7 +253,9 @@ def main():
     data = args.rom.read_bytes()
     symbols = addresses(data, args.listings) if args.listings else link(data)
     first = set()
-    for i, start in enumerate((350, 413, 372, 457), 1):
+    # The first two starts open on opposite corners. Start 351 also shows
+    # the clipped edge of the plaque at turn step 16.
+    for i, start in enumerate((350, 351, 413, 372, 457), 1):
         order = play(data, symbols, start)
         first.update(order[4::4])
         if i >= 2 and first == set(ACTIONS):
