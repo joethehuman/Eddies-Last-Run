@@ -8,7 +8,7 @@ Press B or Select on the title to open the guide. A or Start on the title or gui
 
 | Cartridge | Action | Mac launcher |
 | --- | --- | --- |
-| Left or Right | Move one lane. When the arrow turns green, tap its direction to turn. Release an early hold and tap again. | Left or Right arrow |
+| Left or Right | Move one lane. At the corner, tap in the direction of the yellow arrow. Release an early hold and tap again. | Left or Right arrow |
 | A or Up | Jump a low vine or a short rift. A also starts a run or retries. | A, Z or Up arrow during a run |
 | B or Down | Duck a bat wave or hanging vines. B opens the guide on the title screen. | S, X or Down arrow during a run |
 | Start | Start, pause, resume, or retry. | Return |
@@ -28,7 +28,7 @@ The first hazard arrives about three seconds in. The green town sign grows on th
 
 Short rifts use three depths as the pace increases. Some leave a way around. The generator limits consecutive short gaps of the same width to two. Across many runs, about a third of the gaps span the full road and require a jump. Long rifts can take the center, one edge or two adjacent lanes. Distances for a long rift are measured back from its exit. Following lines leave time for the previous landing, turn or crossing.
 
-The junction arrow changes from gold to green. Tap its direction on green. All 35 tiers use the same 20-tick window (about 335 ms), with 17 ticks on approach and three including the crossing. The renderer anticipates the next scanout and input sample. Early presses change lanes and holding them never triggers a turn. An opposite tap cancels an armed turn before the crossing. A fresh correction can still save it. The turn itself keeps Eddie in his chosen lane, so check which side the next tapes are on.
+The junction arrow stays yellow as it approaches and passes. Tap in its direction just as Eddie reaches the corner. All 35 tiers use the same 20-tick window (about 335 ms), with 17 ticks on approach and three including the crossing. Early presses change lanes and holding them never triggers a turn. An opposite tap cancels an armed turn before the crossing. A fresh correction can still save it. The turn itself keeps Eddie in his chosen lane, so check which side the next tapes are on.
 
 Eddie starts at 296/256 road units per tick and gains 20/256 every 570 road units up to tier 25 at 776/256, about two minutes in. Ten more steps, each 1,560 road units apart, lead to tier 35 at 976/256 around 3m 18s into a clean run. The course continues through distance wrap. Jump duration falls from 38 to 30 ticks by shortening the apex. Duck duration falls from 29 to 23. No pace change shortens an action already in progress.
 
@@ -92,7 +92,7 @@ If the browser shows **Enable sound**, click it during the dedication to hear th
 
 Run `python3 game/tools/check_routes.py` with a host C compiler to check the actual route scheduler across all opening seeds and through distance wrap. This includes three scenery shuffles per seed, a side trail by the sign, a forced move after the first turn, late-game spacing and all five long-rift layouts. A host compiler can miss target-specific code generation bugs.
 
-Run `python3 game/tools/check_compiled_routes.py build/candidate/eddies-last-run.gbc` with PyBoy, Pillow and GBDK 4.5.0. Set `GBDK_HOME` to the directory containing `bin/lcc` or put `lcc` on PATH. The test links into a temporary directory and requires a byte match before reading the route queue via the listings. To reuse an existing link, pass `--listings DIR` with the matching `release.gbc`, `game.rst` and `route.rst`. The driver uses button presses and private in-memory saves. It checks the blank second HUD row, hazard order across refills, long crossings and an expert early hold. At opening and maximum pace it branches around the green arrow to test both edges of the input window, cancellation and correction.
+Run `python3 game/tools/check_compiled_routes.py build/candidate/eddies-last-run.gbc` with PyBoy, Pillow and GBDK 4.5.0. Set `GBDK_HOME` to the directory containing `bin/lcc` or put `lcc` on PATH. The test links into a temporary directory and requires a byte match before reading the route queue via the listings. To reuse an existing link, pass `--listings DIR` with the matching `release.gbc`, `game.rst` and `route.rst`. The driver uses button presses and private in-memory saves. It checks the blank second HUD row, hazard order across refills, long crossings and an expert early hold. At opening and maximum pace it checks that the arrow stays yellow through the turn and tests both edges of the input window, cancellation and correction independently of color.
 
 Run `python3 game/tools/check_long_rifts.py build/candidate/eddies-last-run.gbc` with Pillow and NumPy to compare all 275 linked views across 2,385 pavement variants and 600 fall-edge coordinates with the projection.
 

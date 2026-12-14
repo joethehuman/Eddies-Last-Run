@@ -105,31 +105,50 @@ def check_corner(cart, symbols, button):
     def trial(presses):
         snapshot.seek(0)
         cart.load_state(snapshot)
-        green = []
         for tick in range(50):
             if tick in presses:
                 cart.button(presses[tick], 1)
             cart.tick(1, True, False)
             if mem[symbols["turning"]]:
                 assert mem[symbols["lane"]] == lane
-                return True, green
+                return True
             if mem[symbols["death_timer"]]:
                 assert mem[symbols["fail_reason"]] == 1
-                return False, green
-            # PyBoy renders RGB555 with the low three bits clear.
-            if (cart.screen.ndarray[56:92, :, :3] == (88, 248, 144)).all(axis=2).any():
-                green.append(tick)
+                return False
         raise AssertionError("Junction did not resolve")
 
-    passed, green = trial({})
-    assert not passed and green
-    # One-frame taps across both boundaries must form a contiguous window.
-    accepted = [t for t in range(green[0]-4, green[-1]+5) if trial({t: button})[0]]
+    # The checkpoint is 27 to 33 ticks from the junction. Sweep the window
+    # independently of the sign, including taps before and after it.
+    assert not trial({})
+    accepted = [t for t in range(40) if trial({t: button})]
+    assert len(accepted) == 20, accepted
     first = accepted[0]
-    assert accepted == list(range(first, first+20)), accepted
-    assert green[0]+1 in accepted
-    assert not trial({first+2: button, first+7: opposite})[0]
-    assert trial({first+2: button, first+7: opposite, first+12: button})[0]
+    assert accepted == list(range(first, first + 20)), accepted
+    assert not trial({first + 2: button, first + 7: opposite})
+    assert trial({first + 2: button, first + 7: opposite, first + 12: button})
+
+    # Follow a successful tap through the camera pan. PyBoy displays RGB555
+    # with the low three bits clear. The board and sprite accents share yellow.
+    snapshot.seek(0)
+    cart.load_state(snapshot)
+    turn_start = None
+    yellow_ticks = []
+    for tick in range(80):
+        if tick == first + 9:
+            cart.button(button, 1)
+        cart.tick(1, True, False)
+        road = cart.screen.ndarray[56:100, :, :3]
+        assert not (road == (88, 248, 144)).all(axis=2).any(), (button, tick, "green arrow")
+        if (road == (248, 200, 104)).all(axis=2).any():
+            yellow_ticks.append(tick)
+        if mem[symbols["turning"]]:
+            if turn_start is None:
+                turn_start = tick
+        elif turn_start is not None:
+            break
+    else:
+        raise AssertionError("Turn did not finish")
+    assert yellow_ticks and yellow_ticks[0] < turn_start <= yellow_ticks[-1], (button, "missing arrow")
     snapshot.seek(0)
     cart.load_state(snapshot)
 

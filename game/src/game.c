@@ -133,7 +133,7 @@ static void begin_run(uint8_t story) {
     stride_phase=0u;
     stride_rate=8u;
     jump=slide=jump_buffer=slide_buffer=hit=stagger=bonus=death_timer=fail_reason=0;
-    offset=lane=chase=turning=armed=turn_grace=arrow_green=0;
+    offset=lane=chase=turning=armed=turn_grace=0;
     tape_progress=line_flash=0;
     district=(uint8_t)(run_seed>>9)&7u;
     lot_clock=0;
@@ -303,7 +303,6 @@ static void check_events(void) {
             } else {
                 turn_start=distance;
                 turn_grace=0;
-                arrow_green=1;
                 turn_direction=ev->direction;
                 road_start_pan(turn_direction,hit ? pace*3u/4u : pace,turn_length);
                 turning=1;
@@ -352,7 +351,7 @@ static void steer(uint8_t pressed) {
     if (turning) {
         uint8_t arc = (uint8_t)(distance-turn_start);
         if (arc >= turn_length) {
-            arrow_green=turning=0;
+            turning=0;
             district=(district+8+turn_direction)&7u;
             turn_settle=8u;
             active_lot=NO_LANDMARK;
@@ -375,17 +374,12 @@ static void steer(uint8_t pressed) {
     // A held lane change never arms a corner. Consume both directions
     // here, including a cancellation or correction, without changing lanes.
     uint8_t in_window=0;
-    arrow_green=0;
     if (ahead<=TURN_LEAD) {
         if (ahead>0) {
             uint16_t remaining=((uint16_t)ahead<<8)-fraction;
             in_window=remaining<=turn_range;
-            // The next scanout and controller sample follow this draw.
-            // Lead by two refreshes so the first green arrow is playable.
-            arrow_green=remaining<=turn_range+2u*pace;
         } else {
             in_window=turn_grace<3u;
-            arrow_green=armed;
         }
     }
     if (horizontal && in_window) {

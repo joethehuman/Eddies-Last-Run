@@ -324,7 +324,7 @@ void road_present(void) BANKED {
         if (next_hazard) {
             active_road_paint=&hazard_paint[page];
             road_ink=INK_HAZARD;
-        } else if (view>=ROAD_APPROACH && view<ROAD_RIFT) road_ink=INK_TURN;
+        } else if (view>=ROAD_APPROACH && view<ROAD_RIFT && *accents[page]) road_ink=INK_TURN;
         pan_origin=next_origin;
         // A lot can move while the player is standing on a rift. Repainting
         // the same lip does not restart its continuous exposure on the LCD.
@@ -458,7 +458,6 @@ void road_init(uint8_t district, int8_t direction) BANKED {
     LCDC_REG &= ~(LCDCF_BG8000|LCDCF_BG9C00);
     shown_light=0;
 
-    arrow_green=0;
     VBK_REG=0;
     upload_road_tiles(frames[0].bank,frames[0].bytes,(uint8_t*)0x8800u,frames[0].tile_bytes);
     maps(&frames[0],0);
