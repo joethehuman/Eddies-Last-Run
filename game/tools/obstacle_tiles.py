@@ -30,7 +30,7 @@ def palette_choices(inks):
     return colors, np.array(floors), np.array(choices), masks, resident
 
 
-def pack_accents(pixels, reverse):
+def pack_accents(pixels, reverse, canopy=False):
     """Stagger the empty rows of each 8×16 object away from the runner and flock."""
     yy, xx = np.nonzero(pixels)
     points = set(zip(xx.tolist(), yy.tolist()))
@@ -48,6 +48,13 @@ def pack_accents(pixels, reverse):
     baseline[16:48] = 2
     baseline[48:84] = 4
     baseline[84:104] = 5
+    if canopy:
+        # LCD rows 103..118 carry three slide pieces, then four.
+        # Reserve the close pursuers and both shadow objects too.
+        baseline[103-40:119-40] = 6
+        baseline[119-40:128-40] = 7
+        baseline[128-40:135-40] = 9
+        baseline[135-40:144-40] = 5
     usage = baseline.copy()
     tops = []
     for _,_,first,last in pieces:
@@ -71,7 +78,7 @@ def pack_accents(pixels, reverse):
     return score, [(x,top,kept) for (x,kept,*_),top in zip(pieces,tops)]
 
 
-def draw_hazard(ground, attrs, mask, inks, pavement=None):
+def draw_hazard(ground, attrs, mask, inks, pavement=None, canopy=False):
     """Preserve every exposed pavement pixel and every ink in the authored cel."""
     colors, floors, choices, bits, resident = palette_choices(inks)
     cover = tile_rows(mask)
@@ -97,18 +104,29 @@ def draw_hazard(ground, attrs, mask, inks, pavement=None):
         moving = (versions != target).any(axis=0)
         required = np.bitwise_or.reduce(color_bits[versions] * moving, axis=(0, 2))
         costs[(bits[:,None] & required) != required] = 5000
+    if canopy:
+        # Slide pixels span x=33..127 and y=109..128, including a lane
+        # change. Give these mixed cells one asphalt pen (zero) and
+        # three opaque vine pens. Spare pavement marks stay in OBJ
+        # behind the runner, so only the painted strands occlude Eddie.
+        front = ((touched%20>=4) & (touched%20<16) &
+                 (touched//20>=6) & (touched//20<=9))
+        strand = (colors.index(GROUND[2]), *dyes[1:])
+        fixed = int(np.flatnonzero(bits == sum(1<<c for c in strand))[0])
+        costs[:,front] = 5000
+        costs[fixed,front] = 0
     importance = 1+(touched//20>=4)
     options = {}
     for obj in combinations(range(len(colors)), 3):
         obj_bits = sum(1<<i for i in obj)
         cost = np.where((missing & ~obj_bits)==0, costs, 5000)*importance
-        selected = []
-        base = cost[resident].min(axis=0)
-        for _ in MIXED_SLOTS:
+        selected = [fixed] if canopy else []
+        base = cost[resident+selected].min(axis=0)
+        for _ in MIXED_SLOTS[len(selected):]:
             i = int(np.argmin(np.minimum(cost,base).sum(axis=1)))
             selected.append(i)
             base = np.minimum(base,cost[i])
-        for j in range(len(selected)):
+        for j in range(int(canopy),len(selected)):
             base = cost[resident+selected[:j]+selected[j+1:]].min(axis=0)
             selected[j] = int(np.argmin(np.minimum(cost,base).sum(axis=1)))
         slots = resident+selected
@@ -132,7 +150,7 @@ def draw_hazard(ground, attrs, mask, inks, pavement=None):
             accents[touched] += ((target==c) & ((gaps[:,None] & (1<<c))!=0))*np.uint8(i)
         pixels = screen_rows(accents)
         for reverse in (False, True):
-            score, positions = pack_accents(pixels, reverse)
+            score, positions = pack_accents(pixels, reverse, canopy)
             if pavement is not None:
                 peak = max(sum(y <= line < y+16 for _,y,_ in positions) for line in range(88))
                 if peak > 4:
@@ -154,6 +172,8 @@ def draw_hazard(ground, attrs, mask, inks, pavement=None):
         raise ValueError("Obstacle exceeds its available OAM entries")
 
     selected_colors = [tuple(p) for p in choices[selected]]
+    if canopy:
+        selected_colors[0] = strand
     table = np.array([*floors, *selected_colors])
     rgb = np.asarray(colors)
     # Approximation is only the underpaint beneath an opaque, exact OBJ pixel.
@@ -163,5 +183,9 @@ def draw_hazard(ground, attrs, mask, inks, pavement=None):
     output[touched] = remap[winners[:,None], target]
     attributes = np.array(attrs)
     attributes[touched] = np.array([4,5,*MIXED_SLOTS])[winners]
+    if canopy:
+        # Any remaining OBJ marks must be exposed asphalt under pen zero.
+        output[touched[front]] = cover[touched[front]]
+        attributes[touched[front]] |= 256  # Temporary flag until bank assignment.
     palette = [colors[c] for p in selected_colors for c in p]+[(0,0,0)]+[colors[c] for c in obj]
     return Image.fromarray(screen_rows(output)), attributes.tolist(), set(touched.tolist()), pieces, palette

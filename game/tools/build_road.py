@@ -128,7 +128,11 @@ def packed_frame(image, attrs, mirror, protected, pieces, resident):
         marked[i]=attrs[i]|flags
     bits=b"".join(tiles)
     def bank_maps(values):
-        return pack_rows([a&127 for a in values])+pack_rows([(a&127)|8 if a&128 else a for a in values])
+        # Bit 7 currently selects the dynamic tile page. Install CGB
+        # priority only after resolving the bank on each map.
+        def resolve(a, page):
+            return (a&127) | (page if a&128 else 0) | ((a&256)>>1)
+        return b"".join(pack_rows([resolve(a,page) for a in values]) for page in (0,8))
     record = bits + pack_rows(ids) + bank_maps(marked)
     if mirror:
         def reverse_rows(values):
@@ -405,7 +409,8 @@ def build():
                 continue
             pose=road_patches.silhouette(lanes,d)
             painted, colors, protected, pieces, palette = draw_hazard(
-                ground, attrs, hazard_mask(kind,pose,lanes,length), sheet(kind)[1])
+                ground, attrs, hazard_mask(kind,pose,lanes,length), sheet(kind)[1],
+                canopy=kind=="vine" and pose in (-8,-12))
             hazard_palettes[len(views)] = palette
             views.append((label, painted, colors, False, protected, pieces))
 

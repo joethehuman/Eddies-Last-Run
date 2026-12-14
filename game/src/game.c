@@ -31,7 +31,7 @@ static int8_t lane, offset, turn_direction;
 static uint8_t hud_delay, turn_length;
 static uint16_t landmark_start, lot_clock, lot_step;
 static uint8_t active_lot, welcome_pending, turn_settle;
-static uint8_t rift_pending;
+static uint8_t rift_pending, underpass;
 static uint16_t footfall_time;
 static int16_t rift_contact;
 static uint16_t easing_at;
@@ -138,7 +138,7 @@ static void begin_run(uint8_t story) {
     district=(uint8_t)(run_seed>>9)&7u;
     lot_clock=0;
     welcome_pending=1;
-    turn_settle=0;
+    turn_settle=underpass=0;
     rift_pending=0;
     easing_at=easing_span=0;
     active_lot=NO_LANDMARK;
@@ -316,7 +316,12 @@ static void check_events(void) {
             if (ev->kind==ROOT) clipped=blocked_lane(ev) && slide==0;
             if (ev->kind==SWOOP) clipped=slide==0;
             if (clipped) stumble();
-            else clear_hazard(0);
+            else {
+                // A last-tick duck still has to pass under the departing
+                // artwork. This distance affects only the pose, never input.
+                if (ev->kind==ROOT || ev->kind==SWOOP) underpass=WAVE_EXIT+ahead;
+                clear_hazard(0);
+            }
         }
         if (death_timer) return;
     }
@@ -420,6 +425,7 @@ static void tick(uint8_t pressed) {
     fraction = (uint8_t)travel;
     uint8_t stride = travel>>8;
     distance += stride;
+    underpass=underpass>stride ? underpass-stride : 0;
     road_phase += stride;
     if (road_phase >= 36u) road_phase-=36u;
     if (pace < PACE_MAX && (int16_t)(distance-next_speed) >= 0) {
@@ -546,7 +552,7 @@ static void draw_run(void) {
     uint8_t pose=ART_RUN;
     if (death_timer) pose=ART_HIT;
     else if (jump) pose=ART_JUMP;
-    else if (slide) pose=ART_SLIDE;
+    else if (slide || underpass) pose=ART_SLIDE;
     else if (stagger) pose=ART_HIT;
     else if (turning || armed) pose=direction<0 ? ART_LEFT : ART_RIGHT;
     else if (offset != lane*LANE_WIDTH) pose=offset<lane*LANE_WIDTH ? ART_RIGHT : ART_LEFT;
