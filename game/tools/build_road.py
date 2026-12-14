@@ -466,11 +466,20 @@ def build():
     welcome_positions=[]
     welcome_offsets=[]
     lot_palettes[24:28] = WELCOME
-    previous_left = None
+    previous_left = previous_right = None
     for progress in range(0,WELCOME_LENGTH,WELCOME_STEP):
         ground,attrs=straight[progress%ROAD_REPEAT]
         full=scene_base(vistas[0],ground,attrs)
         signs=draw_landmark(full,0,progress)
+        # The outer plate must move off the left edge before the end
+        # of its allotted pass, without a last-moment lateral jump.
+        edge = full.crop((0,45,80,98)).point([0]*24+[1]*4+[0]*228).getbbox()
+        right = edge[2] if edge else 0
+        if previous_right is not None and not 0 <= previous_right-right <= 3:
+            raise ValueError(f"Welcome sign jumps at road distance {progress}")
+        if progress+WELCOME_STEP == WELCOME_LENGTH and right:
+            raise ValueError("Welcome sign still visible at end of pass")
+        previous_right = right
         if signs:
             # New asphalt alone can hide a stalled inscription in a frame diff.
             left = signs[0][0]

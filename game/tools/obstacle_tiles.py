@@ -8,7 +8,7 @@ from PIL import Image
 
 from road_geometry import GROUND, VERGE, tile
 
-# HUD slots 3 and 7 are available again below the two text rows.
+# HUD slots 3 and 7 are available again below the 16-pixel HUD band.
 MIXED_SLOTS = (2, 3, 6, 7)
 
 
@@ -50,7 +50,8 @@ def pack_accents(pixels, reverse, canopy=False):
     baseline[84:104] = 5
     if canopy:
         # LCD rows 103..118 carry three slide pieces, then four.
-        # Reserve the close pursuers and both shadow objects too.
+        # Steer accents away from both reserved shadow slots even
+        # though the current shadow cel only uses one of them.
         baseline[103-40:119-40] = 6
         baseline[119-40:128-40] = 7
         baseline[128-40:135-40] = 9
@@ -160,6 +161,12 @@ def draw_hazard(ground, attrs, mask, inks, pavement=None, canopy=False):
     if best is None:
         raise ValueError("Cannot fit the long rift within four accents per line")
     _, positions, pixels, obj, selected, winners = best
+    if canopy:
+        for y in range(103,144):
+            slide = 3 if y<119 else 4 if y<135 else 0
+            live = slide + 3 + int(y>=128)  # close pursuer and ground shadow
+            if live + sum(top+56<=y<top+72 for _,top,_ in positions)>10:
+                raise ValueError(f"Hanging vine crowds the slide on row {y}")
     if any(sum(top<=row<top+16 for _,top,_ in positions)>10 for row in range(88)):
         raise ValueError("Obstacle exceeds the ten-object scanline limit")
     pieces = []
