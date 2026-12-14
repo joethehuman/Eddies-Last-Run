@@ -9,6 +9,7 @@ static uint8_t opening_orders[4096];
 static unsigned hazards, junctions, free_trails, paired, deep_rifts[3][3];
 static unsigned splits, split_masks, opening_sides, forced_first, offer_count;
 
+static unsigned minimum_margin = UINT_MAX;
 static unsigned first_landmarks, full_cracks, partial_cracks, must_jump;
 
 static unsigned tier_at(unsigned d) {
@@ -119,7 +120,27 @@ static void check_street(uint16_t seed) {
             unsigned position=d+(unsigned)ahead;
             unsigned entry=position-(e->kind==SPLIT ? SPLIT_LENGTH : 0);
             assert(entry>previous && entry-previous>=112u);
-            if (previous_kind==TURN) assert(entry-previous>=(e->kind==TAPES ? 148u : 178u));
+            if (previous_kind==TURN) {
+                assert(entry-previous>=(e->kind==TAPES ? 148u : 178u));
+                // The first tape can come before the obstacle. Budget for
+                // a late tap, the 33-unit bank and the exit tick. Even the
+                // far lane must be reachable at four pixels per tick.
+                unsigned target=e->tape_lane;
+                unsigned need=entry;
+                if (target<NO_TAPE) {
+                    unsigned pickup=position-tape_distance(e,0);
+                    if (pickup<need) need=pickup;
+                }
+                unsigned speed=PACE_START+tier_at(need)*PACE_STEP;
+                unsigned available=(need-previous-33u)*256u/speed;
+                for (int lane=0;lane<3;++lane) {
+                    int across=target==NO_TAPE ? 0 : (int)target-lane;
+                    unsigned move=((across<0 ? -across : across)*34+3)/4;
+                    assert(available>=4u+move+15u);
+                    unsigned margin=available-4u-move;
+                    if (margin<minimum_margin) minimum_margin=margin;
+                }
+            }
             if (previous_kind==TAPES && previous>500 && e->kind!=TURN)
                 assert(entry-previous>=148u);
             if (e->tape_lane<NO_TAPE) {
@@ -222,6 +243,7 @@ int main(void) {
     assert(100*partial_cracks>23*rifts && 100*partial_cracks<37*rifts);
     assert(100*full_cracks>28*rifts && 100*full_cracks<42*rifts);
     assert(100*must_jump>18*hazards);
+    printf("Minimum post-turn margin after steering: %u ticks\n", minimum_margin);
     printf("Rifts %u long, %u partial, %u full. %u forced jumps.\n",splits,partial_cracks,full_cracks,must_jump);
     printf("65535 start seeds, %u hazard orders, first centers %u–%u\n",order_count,min_first,max_first);
     printf("First rifts %u, low vines %u, high vines %u, bat waves %u\n",

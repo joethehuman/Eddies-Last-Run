@@ -1,23 +1,25 @@
-"""Check the compiled cartridge’s shuffle by playing from the title in PyBoy.
-Only read the displayed text rows. The host route test alone cannot catch compiler errors.
-"""
+"""Play the linked route queue in PyBoy using normal button edges and a private save."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
+import json
+import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import tempfile
 
 from pyboy import PyBoy
 
 from build_art import GLYPHS
 
+GAME = Path(__file__).resolve().parents[1]
+TAPES, TEAR, ROOT, TURN, SWOOP, CREEPER, SPLIT = range(1, 8)
+ACTIONS = {TEAR: "a", CREEPER: "a", ROOT: "b", SWOOP: "b"}
+
 UI_HEADER = Path(__file__).resolve().parents[1] / "src/ui.h"
 FONT_FIRST = int(re.search(r"#define FONT_FIRST (\d+)", UI_HEADER.read_text()).group(1))
-COMMANDS = {
-    "A/UP JUMP THE RIFT": "a",
-    "A/UP JUMP LOW VINES": "a",
-    "B/DOWN DUCK VINES": "b",
-    "B/DOWN DUCK DEMOBATS": "b",
-}
 
 
 def text(cart):
@@ -32,95 +34,213 @@ def text(cart):
     return row(base), row(base + 32)
 
 
-def play(data, start):
-    cart = PyBoy(BytesIO(data), ram_file=BytesIO(bytes(8192)), window="null", cgb=True, sound_emulated=False)
+def addresses(data, listings):
+    """Read private symbols only from a byte-identical GBDK link."""
+    if (listings / "release.gbc").read_bytes() != data:
+        raise ValueError("The listings belong to a different ROM")
+    symbols = {}
+    for name in ("game", "route"):
+        listing = (listings / (name + ".rst")).read_text()
+        for address, label in re.findall(r"^\s*([0-9A-F]{8})\s+\d+ _(\w+):", listing, re.M):
+            symbols[label] = int(address, 16)
+    return symbols
+
+
+def link(data):
+    # ModRetro's ordinary release build discards compiler listings. Request
+    # them in a temporary directory without touching the supplied cartridge.
+    compiler = shutil.which("lcc")
+    home = os.environ.get("GBDK_HOME")
+    if not home and not compiler:
+        raise RuntimeError("Set GBDK_HOME to the GBDK 4.5.0 directory or put lcc on PATH")
+    sdk = Path(home).resolve() if home else Path(compiler).resolve().parents[1]
+    config = json.loads((GAME / "build.json").read_text())
+    with tempfile.TemporaryDirectory() as tmp:
+        stage = Path(tmp)
+        (stage / "gbdk").symlink_to(sdk, target_is_directory=True)
+        (stage / "game").symlink_to(GAME, target_is_directory=True)
+        env = dict(os.environ, GBDKDIR=str(stage / "gbdk") + os.sep)
+        files = sorted(Path("game/src") / p.name for p in (GAME / "src").iterdir()
+                       if p.suffix in (".c", ".s"))
+
+        def compile_unit(source):
+            obj = source.with_suffix(".o").name
+            listing = ["-Wa-l"] if source.stem in ("game", "route") else []
+            subprocess.run(["gbdk/bin/lcc", "-msm83:gb", "-Igame/include", "-Igame/src",
+                            *listing, "-c", "-o", obj, source], check=True, cwd=stage, env=env)
+            return obj
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            objects = list(pool.map(compile_unit, files))
+        subprocess.run([
+            "gbdk/bin/lcc", "-msm83:gb", "-Wl-u", "-Wm-yC", "-Wm-yn" + config["title"],
+            "-Wm-yt" + str(config["mapper"]), "-Wm-yo" + str(config["romBanks"]),
+            "-Wm-ya" + str(config["ramBanks"]), "-o", "release.gbc", *objects,
+        ], check=True, cwd=stage, env=env)
+        return addresses(data, stage)
+
+
+def next_event(memory, symbols, distance):
+    # route.h: a circular queue of twelve nine-byte Events. Avoid decisions
+    # based on a finished encounter that still has art on the road.
+    for i in range(memory[symbols["route_count"]]):
+        slot = (memory[symbols["route_head"]] + i) % 12
+        pos = symbols["route"] + 9 * slot
+        lo, hi, kind, tape, flags, lanes, depth, direction, _ = memory[pos:pos+9]
+        if not flags & 8:
+            at = hi * 256 + lo
+            ahead = (at - distance + 32768) % 65536 - 32768
+            return at, ahead, kind, tape, lanes, depth, direction
+    return None
+
+
+def check_corner(cart, symbols, button):
+    """Branch from a neutral approach. Every trial uses only the D-pad."""
+    snapshot = BytesIO()
+    cart.save_state(snapshot)
+    opposite = "left" if button == "right" else "right"
+    mem = cart.memory
+    lane = mem[symbols["lane"]]
+
+    def trial(presses):
+        snapshot.seek(0)
+        cart.load_state(snapshot)
+        green = []
+        for tick in range(50):
+            if tick in presses:
+                cart.button(presses[tick], 1)
+            cart.tick(1, True, False)
+            if mem[symbols["turning"]]:
+                assert mem[symbols["lane"]] == lane
+                return True, green
+            if mem[symbols["death_timer"]]:
+                assert mem[symbols["fail_reason"]] == 1
+                return False, green
+            # PyBoy renders RGB555 with the low three bits clear.
+            if (cart.screen.ndarray[56:92, :, :3] == (88, 248, 144)).all(axis=2).any():
+                green.append(tick)
+        raise AssertionError("Junction did not resolve")
+
+    passed, green = trial({})
+    assert not passed and green
+    # One-frame taps across both boundaries must form a contiguous window.
+    accepted = [t for t in range(green[0]-4, green[-1]+5) if trial({t: button})[0]]
+    first = accepted[0]
+    assert accepted == list(range(first, first+20)), accepted
+    assert green[0]+1 in accepted
+    assert not trial({first+2: button, first+7: opposite})[0]
+    assert trial({first+2: button, first+7: opposite, first+12: button})[0]
+    snapshot.seek(0)
+    cart.load_state(snapshot)
+
+
+def play(data, symbols, start):
+    cart = PyBoy(BytesIO(data), ram_file=BytesIO(bytes(8192)), window="null",
+                 cgb=True, sound_emulated=False)
     cart.set_emulation_speed(0)
+    mem = cart.memory
+
+    def word(name):
+        address = symbols[name]
+        return mem[address] + 256 * mem[address+1]
+
     order = []
-    turns = crossings = lane = next_steer = 0
-    previous = ""
-    early_hold = None
+    turns = crossings = next_steer = 0
+    acted = early_hold = None
+    tested = set()
     try:
         cart.tick(112, True, False)
-        cart.button("start", 2)  # Leave the pick for the title.
-        cart.tick(start-112-28, True, False)
-        cart.button("a", 2)  # Enter the opening, then skip with a fresh press.
+        cart.button("start", 2)
+        cart.tick(start-140, True, False)
+        cart.button("a", 2)
         cart.tick(28, True, False)
         cart.button("a", 2)
-        # Continue for a minute beyond the final pace step. Treat an
-        # immediate tap on the first readable command as valid throughout.
         for f in range(16200):
             cart.tick(1, True, False)
-            score, cue = text(cart)
-            if f < 30 and not score.startswith("SCORE "):
+            if f < 35 and mem[symbols["screen"]] != 2:
                 continue
             if early_hold is not None:
-                if cue == "MISSED THE TURN":
+                if mem[symbols["death_timer"]] and mem[symbols["fail_reason"]] == 1:
                     break
                 if f - early_hold > 60:
-                    raise AssertionError((start, f, "Early hold bypassed an expert turn", cue))
+                    raise AssertionError((start, f, "Early hold bypassed an expert turn"))
                 continue
-            if not score.startswith("SCORE ") or cue in ("CAUGHT", "MISSED THE TURN", "FELL INTO THE RIFT"):
-                raise AssertionError((start, f, score, cue))
-            # End at a high-speed corner. Neither carrying a direction
-            # nor reaching the end of its grace period may skip the turn.
-            if f >= 15600 and "TURN AHEAD" in cue:
-                early_hold = f
-                cart.button_press("left" if "LEFT" in cue else "right")
+            if mem[symbols["screen"]] != 2 or mem[symbols["death_timer"]] or mem[symbols["hit"]]:
+                raise AssertionError((start, f, "Failed encounter", acted))
+            if f % 60 == 0:
+                score, second = text(cart)
+                assert score.startswith("PTS ") and not second, (f, score, second)
+            if mem[symbols["turning"]]:
                 continue
-            # Return to center after each long gap. Every short obstacle
-            # then requires an action, even when a shoulder is open.
-            if "LONG RIFT" in cue:
-                target = -1 if "LEFT" in cue else 1
-            elif "RIFT" in cue and "TAPES" in cue:
-                target = 1
-            else:
-                target = 0
-            # Successive long rifts can need two presses in one direction.
-            # Let go between taps and count each lane actually traversed.
+            event = next_event(mem, symbols, word("distance"))
+            if event is None:
+                continue
+            at, ahead, kind, tape, lanes, depth, direction = event
+            pace = word("pace") / 256
+            if kind == TURN:
+                button = "right" if direction == 1 else "left"
+                band = "opening" if turns == 0 else "max" if mem[symbols["level"]] == 34 else None
+                if band and band not in tested and 27 * pace < ahead <= 33 * pace:
+                    check_corner(cart, symbols, button)
+                    tested.add(band)
+                if f >= 15600 and 24 * pace < ahead <= 32 * pace:
+                    assert mem[symbols["level"]] == 34
+                    early_hold = f
+                    cart.button_press(button)
+                elif acted != at and ahead <= 12 * pace:
+                    cart.button(button, 2)
+                    acted = at
+                    turns += 1
+                continue
+            # Center for every short obstacle. Long cuts mark solid ground
+            # with a tape line, which may require two distinct lane taps.
+            lane = (mem[symbols["lane"]] + 128) % 256 - 128
+            target = tape - 1 if kind == SPLIT else 0
+            if kind == SPLIT:
+                assert tape < 3 and not lanes & (1 << tape)
             if lane != target and f >= next_steer:
                 cart.button("left" if target < lane else "right", 2)
-                next_steer = f + 4
-                lane += -1 if target < lane else 1
-                crossings += int(lane != 0)
-            if cue == previous:
-                continue
-            previous = cue
-            if cue in COMMANDS:
-                cart.button(COMMANDS[cue], 2)
-                order.append(cue)
-            elif "TAP LEFT" in cue or "TAP RIGHT" in cue:
-                cart.button("left" if "LEFT" in cue else "right", 2)
-                turns += 1
+                next_steer = f + 5
+                crossings += int(kind == SPLIT)
+            lead = pace * (15 if kind in (TEAR, CREEPER) else 11)
+            if kind == TEAR:
+                lead += 4 * depth
+            if kind in ACTIONS and acted != at and ahead <= lead:
+                cart.button(ACTIONS[kind], 2)
+                acted = at
+                order.append(kind)
         else:
             raise AssertionError((start, "No expert corner loss after holding early"))
     finally:
         cart.stop(save=False)
 
+    assert tested == {"opening", "max"}
     for i in range(0, len(order), 4):
         group = order[i:i + 4]
         if len(set(group)) != len(group) or (i and group[0] == order[i - 1]):
             raise AssertionError(f"Start {start}, bad shuffle at {i}: {order[max(i - 1, 0):i + 4]}")
     if len(order) < 100 or turns < 32 or crossings < 10:
         raise AssertionError(f"Short run at {start} ({len(order)} hazards, {turns} turns, {crossings} crossings)")
+    print(f"Start {start}: {len(order)} hazards, {turns} turns, {crossings} crossing taps")
     return order
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
-    data = parser.parse_args().rom.read_bytes()
+    parser.add_argument("--listings", type=Path, help="Directory with release.gbc and matching .rst files")
+    args = parser.parse_args()
+    data = args.rom.read_bytes()
+    symbols = addresses(data, args.listings) if args.listings else link(data)
     first = set()
-    commands = 0
-    # Build changes can change the title clock and therefore the seed.
     for i, start in enumerate((350, 413, 372, 457), 1):
-        order = play(data, start)
-        commands += len(order)
+        order = play(data, symbols, start)
         first.update(order[4::4])
-        if i >= 2 and first == set(COMMANDS):
+        if i >= 2 and first == set(ACTIONS):
             break
-    if first != set(COMMANDS):
-        raise AssertionError(("Missing after a refill", set(COMMANDS) - first))
-    print(commands, "regular commands, all four kinds led a refill, no immediate repeats, early expert holds rejected")
+    if first != set(ACTIONS):
+        raise AssertionError(("Missing after a refill", set(ACTIONS) - first))
+    print("All four kinds led a refill, no immediate repeats, early expert holds rejected")
 
 
 if __name__ == "__main__":
