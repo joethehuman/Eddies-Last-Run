@@ -16,7 +16,7 @@ typedef struct {
 static const FxNote jump[] = {{1379,3,0x72},{1673,4,0x62},{1860,6,0x51},{0,0,0}};
 static const FxNote duck[] = {{1486,3,0x61},{1046,5,0x52},{0,0,0}};
 static const FxNote turn[] = {{1452,3,0x72},{1602,3,0x72},{1750,3,0x62},{1825,7,0x52},{0,0,0}};
-static const FxNote stumble[] = {{711,5,0x92},{547,4,0x82},{263,8,0x71},{0,0,0}};
+static const FxNote stumble[] = {{1486,4,0xb2},{1155,4,0xa2},{846,5,0x93},{547,7,0x82},{0,0,0}};
 static const FxNote bats[] = {{1890,3,0x71},{1750,2,0x41},{1936,3,0x62},{0,0,0}};
 static const FxNote caught[] = {{1379,5,0x82},{1297,5,0x72},{1046,6,0x72},{263,20,0x84},{0,0,0}};
 static const FxNote rift[] = {{935,4,0x81},{690,8,0x72},{441,12,0x63},{200,18,0x52},{0,0,0}};
@@ -220,8 +220,8 @@ void sound_fx(uint8_t effect) BANKED {
             action_accent = 0;
             if (accent_hold) end_lead();
             accent_hold = 0u;
-            noise(0xa2u, 0x54u);
-            noise_hold = 14u;
+            noise(0xb3u, 0x54u);
+            noise_hold = 18u;
             next_fx = stumble;
             break;
         case SFX_BATS:

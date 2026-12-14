@@ -25,7 +25,7 @@ static uint16_t turn_range;
 static uint16_t distance, pace, next_speed, chase, turn_start, run_seed;
 static uint32_t score, best;
 static uint8_t screen, fraction, rhythm, road_phase, level, points_fraction;
-static uint8_t jump, slide, jump_buffer, slide_buffer, hit, bonus, death_timer, fail_reason;
+static uint8_t jump, slide, jump_buffer, slide_buffer, hit, stagger, bonus, death_timer, fail_reason;
 static uint8_t district, turning, armed, new_record;
 static int8_t lane, offset, turn_direction;
 static uint8_t hud_delay, turn_length;
@@ -132,7 +132,7 @@ static void begin_run(uint8_t story) {
     distance=fraction=rhythm=road_phase=level=points_fraction=0;
     stride_phase=0u;
     stride_rate=8u;
-    jump=slide=jump_buffer=slide_buffer=hit=bonus=death_timer=fail_reason=0;
+    jump=slide=jump_buffer=slide_buffer=hit=stagger=bonus=death_timer=fail_reason=0;
     offset=lane=chase=turning=armed=turn_grace=turn_open=0;
     tape_progress=line_flash=0;
     district=(uint8_t)(run_seed>>9)&7u;
@@ -195,7 +195,8 @@ static void stumble(void) {
         return;
     }
     chase=RECOVERY;
-    hit=22u;
+    hit=22u;       // Original slowdown and action lockout.
+    stagger=30u;   // Visual follow-through only. New actions take priority.
     jump=slide=jump_buffer=slide_buffer=0;
     sound_fx(SFX_STUMBLE);
 }
@@ -406,7 +407,8 @@ static void tick(uint8_t pressed) {
 
     if (lot_clock<600u) ++lot_clock;
     if (turn_settle) --turn_settle;
-    if (hit && --hit==10u) sound_fx(SFX_BATS);
+    if (hit) --hit;
+    if (stagger && --stagger==10u && !jump && !slide) sound_fx(SFX_BATS);
     if (chase && --chase == 0) sound_fx(SFX_LANE);
     if (line_flash && !--line_flash) hud_delay=0;
     handle_actions(pressed);
@@ -545,7 +547,7 @@ static void draw_run(void) {
     if (death_timer) pose=ART_HIT;
     else if (jump) pose=ART_JUMP;
     else if (slide) pose=ART_SLIDE;
-    else if (hit) pose=ART_HIT;
+    else if (stagger) pose=ART_HIT;
     else if (turning || armed) pose=direction<0 ? ART_LEFT : ART_RIGHT;
     else if (offset != lane*LANE_WIDTH) pose=offset<lane*LANE_WIDTH ? ART_RIGHT : ART_LEFT;
     if (!hud_delay) {
@@ -565,8 +567,18 @@ static void draw_run(void) {
     else {
         uint8_t frame=stride_phase>>6;
         if (pose==ART_SLIDE) frame=slide>=7u && slide<=18u;
-        if (pose==ART_HIT) frame=death_timer ? death_timer<24u : hit<=12u;
-        art_eddie(80+offset,ROAD_FEET,height,pose,frame);
+        int8_t sway=0;
+        if (pose==ART_HIT) {
+            frame=death_timer ? death_timer<24u : stagger<=16u;
+            if (!death_timer) {
+                // Recoil, catch a foot and straighten. Leave the lane,
+                // contact point and pursuing flock on the real path.
+                static const int8_t recoil[] = {0,1,2,3,1,-2,-4,-5};
+                sway=recoil[(stagger-1u)>>2];
+                height=stagger>26u ? 3u : stagger>22u || (stagger<=16u && stagger>12u);
+            }
+        }
+        art_eddie(80+offset+sway,ROAD_FEET,height,pose,frame);
     }
     uint8_t landmark_age=0;
     uint8_t landmark=roadside_lot(&landmark_age);
