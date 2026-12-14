@@ -82,7 +82,7 @@ def check_story(cart, poses, captures):
                 cut = n
             visible = False
             continue
-        if text(cart)[0].startswith("SCORE "):
+        if text(cart)[0].startswith("PTS "):
             if shot != 3 or visible or not 936 <= n <= 971:
                 raise ValueError(f"Unexpected gameplay after {n} frames")
             return n
@@ -144,7 +144,7 @@ def check_skips(data, button):
             before = text(cart)[0]
             cart.tick(24, True)
             after = text(cart)[0]
-            if not before.startswith("SCORE ") or not after.startswith("SCORE ") or before == after:
+            if not before.startswith("PTS ") or not after.startswith("PTS ") or before == after:
                 raise ValueError(f"{button} skip failed at {at} ({before}, {after})")
             cart.button_release(button)
             cart.tick(1, True)

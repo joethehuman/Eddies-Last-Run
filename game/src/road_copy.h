@@ -4,7 +4,6 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
-enum NoticeInk { NOTICE_NORMAL, NOTICE_ACTION, NOTICE_WAIT };
 enum RoadInk { INK_NONE, INK_HAZARD, INK_TURN };
 typedef struct {
     palette_color_t bg[16], obj[4];
@@ -17,7 +16,7 @@ typedef struct {
 void patch_hazard(RoadPatch *patch, uint16_t index, uint8_t *map,
                   RoadPaint *paint, uint8_t page) NONBANKED;
 extern const RoadPaint *active_road_paint;
-extern volatile uint8_t road_ink, welcome_display, notice_alert;
+extern volatile uint8_t road_ink, welcome_display, turn_open;
 #define LINE_GLOW 19u
 extern volatile uint8_t line_flash;
 void road_save_actor_colors(const palette_color_t *colors) NONBANKED;

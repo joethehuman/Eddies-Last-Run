@@ -43,8 +43,7 @@ extern const uint8_t rift_near_edges[];
 #error "Junction cue and camera distances must agree"
 #endif
 #define SCORE_PALETTE 7u
-#define NOTICE_PALETTE 3u
-#define NOTICE_INK 3u
+#define RATE_PALETTE 3u
 
 // A 32-byte boundary keeps each visible map row on one 256-byte page.
 static uint8_t dma_storage[MAP_PAIR+64u+31u];
@@ -69,7 +68,7 @@ static uint8_t cut_overflow, frozen_floor;
 static uint8_t ink_tile[2];
 #define READY 5u
 static uint8_t *hud;
-static uint8_t hud_alert, hud_dirty;
+static uint8_t hud_dirty;
 
 uint8_t road_turn_length(void) BANKED { return TURN_ARC_LENGTH; }
 uint8_t road_turn_exit_phase(void) BANKED { return TURN_EXIT_PHASE; }
@@ -325,7 +324,7 @@ void road_present(void) BANKED {
         if (next_hazard) {
             active_road_paint=&hazard_paint[page];
             road_ink=INK_HAZARD;
-        } else if (view>=ROAD_APPROACH && view<ROAD_RIFT && *accents[page]) road_ink=INK_TURN;
+        } else if (view>=ROAD_APPROACH && view<ROAD_RIFT) road_ink=INK_TURN;
         pan_origin=next_origin;
         // A lot can move while the player is standing on a rift. Repainting
         // the same lip does not restart its continuous exposure on the LCD.
@@ -337,14 +336,6 @@ void road_present(void) BANKED {
     if (hud_dirty && LY_REG >= 144u && LY_REG < 152u) {
         road_dma(CURRENT_BANK,hud,page ? 0x9c00u : 0x9800u,3u);
         hud_dirty=0;
-    }
-    // Latch the ink with the glyphs. A VBlank spent streaming the
-    // next page must never light up TURN AHEAD one frame before TAP.
-    if (!hud_dirty && notice_alert != hud_alert) {
-        palette_color_t ink=hud_alert==NOTICE_WAIT ? road_colors[SCORE_PALETTE*4u+NOTICE_INK] :
-            hud_alert==NOTICE_ACTION ? notice_alert_color : road_colors[NOTICE_PALETTE*4u+NOTICE_INK];
-        set_bkg_palette_entry(NOTICE_PALETTE,NOTICE_INK,ink);
-        notice_alert=hud_alert;
     }
     if (storm_light != shown_light) {
         shown_light=storm_light;
@@ -399,7 +390,8 @@ static void maps(const RoadFrame *f, uint8_t page_bank) {
         memcpy(buffer,hud,HUD_FAR);
         memcpy(buffer+32u,hud+32u,HUD_FAR);
         memset(buffer+MAP_SIZE,SCORE_PALETTE|8u,HUD_FAR);
-        memset(buffer+MAP_SIZE+32u,NOTICE_PALETTE|8u,HUD_FAR);
+        memset(buffer+MAP_SIZE+18u,RATE_PALETTE|8u,2u);
+        memset(buffer+MAP_SIZE+32u,SCORE_PALETTE|8u,HUD_FAR);
     } else {
         map_start=(roof || page_roof[page_bank]) ? 160u : SKY_MAP_SIZE;
     }
@@ -410,38 +402,24 @@ static void maps(const RoadFrame *f, uint8_t page_bank) {
 
 uint8_t tape_progress;
 
-void road_hud(const char *score, const char *notice, uint8_t alert) BANKED {
+void road_hud(const char *score) BANKED {
     static uint8_t tape;
     // Keep the score and multiplier anchored in the same two fields.
     if (!hud) {
         buffer=(uint8_t*)(((uint16_t)dma_storage+31u)&0xffe0u);
         hud=buffer+MAP_PAIR;
+        memset(hud,FONT_FIRST,64u);
         ui_tiles(hud,score,FONT_FIRST);
         tape=FONT_FIRST+glyph_id('@');
     } else {
-        for (uint8_t i=6;i<14;++i) hud[i]=score[i]-'0'+FONT_FIRST+1u;
+        for (uint8_t i=4;i<12;++i) hud[i]=score[i]-'0'+FONT_FIRST+1u;
         hud[19]=score[19]-'0'+FONT_FIRST+1u;
     }
-    // Fill the existing gap. A full line briefly turns all three gold,
-    // including at x5. The action prompt keeps its own row.
     uint8_t count=line_flash ? 3u : tape_progress;
-    hud[15]=count ? tape : FONT_FIRST;
-    hud[16]=count>=2u ? tape : FONT_FIRST;
-    hud[17]=count==3u ? tape : FONT_FIRST;
-    hud_alert=alert;
+    hud[14]=count ? tape : FONT_FIRST;
+    hud[15]=count>=2u ? tape : FONT_FIRST;
+    hud[16]=count==3u ? tape : FONT_FIRST;
     hud_dirty=1;
-    if (!notice) return;
-    uint8_t *line=hud+32u;
-    for (uint8_t i=0;i<20u;++i) {
-        char ch=*notice;
-        if (!ch) { memset(line,FONT_FIRST,20u-i); break; }
-        ++notice;
-        uint8_t glyph=0;
-        if (ch>='A' && ch<='Z') glyph=ch-'A'+11u;
-        else if (ch>='0' && ch<='9') glyph=ch-'0'+1u;
-        else if (ch!=' ') glyph=glyph_id(ch);
-        *line++=FONT_FIRST+glyph;
-    }
 }
 
 // The packed road tile blocks begin on 16-byte boundaries.
@@ -480,7 +458,7 @@ void road_init(uint8_t district, int8_t direction) BANKED {
     LCDC_REG &= ~(LCDCF_BG8000|LCDCF_BG9C00);
     shown_light=0;
 
-    notice_alert=NOTICE_NORMAL;
+    turn_open=0;
     VBK_REG=0;
     upload_road_tiles(frames[0].bank,frames[0].bytes,(uint8_t*)0x8800u,frames[0].tile_bytes);
     maps(&frames[0],0);

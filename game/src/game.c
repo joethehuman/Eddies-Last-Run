@@ -18,16 +18,17 @@
 // Keep the ascent and descent independent of the pace. Shorter flights
 // remove frames near the peak only, and a pace change cannot cut a jump.
 static const uint8_t rise[] = {0,4,7,10,13,16,18,20,22,24,25,26,27,28,29,29,30,30,30};
-static uint8_t jump_span, flight, crouch, turn_lead, turn_tail, hold_lead;
+static uint8_t jump_span, flight, crouch, turn_grace;
+static uint16_t turn_range;
 
 // Display work may skip a pose while the simulation follows the VBlank clock.
 static uint16_t distance, pace, next_speed, chase, turn_start, run_seed;
 static uint32_t score, best;
 static uint8_t screen, fraction, rhythm, road_phase, level, points_fraction;
 static uint8_t jump, slide, jump_buffer, slide_buffer, hit, bonus, death_timer, fail_reason;
-static uint8_t district, turning, armed, new_record, tape_flash, turn_hold;
-static int8_t lane, offset, turn_direction, turn_origin;
-static uint8_t hud_delay, pace_flash, turn_length, hud_alert;
+static uint8_t district, turning, armed, new_record;
+static int8_t lane, offset, turn_direction;
+static uint8_t hud_delay, turn_length;
 static uint16_t landmark_start, lot_clock, lot_step;
 static uint8_t active_lot, welcome_pending, turn_settle;
 static uint8_t rift_pending;
@@ -36,10 +37,9 @@ static int16_t rift_contact;
 static uint16_t easing_at;
 static uint8_t easing_span;
 
-static const char *hud_notice;
-static char pace_notice[] = "PACE UP  01";
+static volatile uint8_t direction_time;
 static volatile uint8_t sampled_keys, pending_presses;
-static char hud_score[] = "SCORE 00000000    X1";
+static char hud_score[] = "PTS 00000000      X1";
 
 // Free-running visual cadence. Changing tiers never restarts a footfall.
 static uint8_t stride_phase, stride_rate;
@@ -52,7 +52,10 @@ static void sample_controller(void) {
         // Keep the last distinct direction across refreshes. A fresh chord is neutral.
         uint8_t horizontal=edges & (J_LEFT | J_RIGHT);
         if (horizontal == (J_LEFT | J_RIGHT)) edges &= ~(J_LEFT | J_RIGHT);
-        else if (horizontal) pending_presses &= ~(J_LEFT | J_RIGHT);
+        else if (horizontal) {
+            pending_presses &= ~(J_LEFT | J_RIGHT);
+            direction_time=(uint8_t)sys_time;
+        }
         pending_presses |= edges;
     }
 }
@@ -63,12 +66,12 @@ static void add_score(uint16_t value) {
     uint32_t sum = score + value;
     if (sum >= SCORE_MAX) {
         score=SCORE_MAX;
-        for (uint8_t i=6;i<14;++i) hud_score[i]='9';
+        for (uint8_t i=4;i<12;++i) hud_score[i]='9';
         return;
     }
     score=sum;
     // Increment the decimal mirror in place. Most updates change one digit.
-    char *digit=hud_score+13;
+    char *digit=hud_score+11;
     while (value) {
         uint8_t add;
         if (value<10u) { add=value; value=0; }
@@ -92,25 +95,19 @@ static void enter_screen(uint8_t next) {
 }
 
 static void present_road(void) {
-    road_hud(hud_score,"",0);
+    road_hud(hud_score);
     road_init(district,turn_direction);
     art_init();
     art_eddie(80+offset,ROAD_FEET,0,ART_RUN,0);
     road_reveal();
     enter_screen(RUNNING);
     hud_delay = 0;
-    hud_notice = 0;
 }
 
-// Level is zero based. Resolve the input limits into road units once
-// per tier, so the cue and the control always use the same boundary.
+// Use 8.8 distance so the 17 approach samples don't drift with speed.
+// Three more samples (including the crossing) cover a slightly late tap.
 static void tune_controls(void) {
-    uint8_t ticks=34u-(level>>1);
-    turn_lead=(pace*ticks+255u)>>8;
-    turn_tail=(pace*(level<12u ? 3u : 2u)+255u)>>8;
-    if (level<4u) hold_lead=TURN_LEAD;
-    else if (level<24u) hold_lead=(pace*(ticks+(24u-level)*2u)+255u)>>8;
-    else hold_lead=turn_hold=0;
+    turn_range=pace*17u;
     flight=JUMP_TICKS(level);
     crouch=29u-level/5u;
 }
@@ -136,10 +133,9 @@ static void begin_run(uint8_t story) {
     stride_phase=0u;
     stride_rate=8u;
     jump=slide=jump_buffer=slide_buffer=hit=bonus=death_timer=fail_reason=0;
-    offset=lane=chase=turning=armed=tape_flash=turn_hold=0;
+    offset=lane=chase=turning=armed=turn_grace=turn_open=0;
     tape_progress=line_flash=0;
     district=(uint8_t)(run_seed>>9)&7u;
-    pace_flash=0;
     lot_clock=0;
     welcome_pending=1;
     turn_settle=0;
@@ -151,7 +147,7 @@ static void begin_run(uint8_t story) {
     tune_controls();
     turn_direction=-1;
     road_start_pan(-1,0,turn_length);
-    score_digits(hud_score+6,0);
+    score_digits(hud_score+4,0);
     hud_score[19]='1';
     present_road();
     sound_start();
@@ -193,7 +189,7 @@ static void finish_run(uint8_t reason) {
 }
 
 static void stumble(void) {
-    bonus=tape_progress=line_flash=tape_flash=hud_delay=0;
+    bonus=tape_progress=line_flash=hud_delay=0;
     if (chase) {
         finish_run(END_BATS);
         return;
@@ -226,7 +222,6 @@ static void collect(Event *ev, int16_t ahead) {
         if (!i) line_flash=0;
         if (near_lane(ev->tape_lane,16u) && jump_height()<9u) {
             add_score(25u*multiplier());
-            tape_flash=24u;
             hud_delay=0;
             if (i==2u && !(ev->flags & LINE_MISSED)) {
                 // The third tape still pays at the old rate. The new rate
@@ -237,7 +232,7 @@ static void collect(Event *ev, int16_t ahead) {
                     line_flash=LINE_GLOW+26u;
                     sound_fx(SFX_RAISE);
                 } else {
-                    tape_flash=line_flash=LINE_GLOW;
+                    line_flash=LINE_GLOW;
                     sound_fx(SFX_LINE);
                 }
             } else {
@@ -245,7 +240,7 @@ static void collect(Event *ev, int16_t ahead) {
                 sound_fx(SFX_TAPE);
             }
         } else {
-            tape_flash=tape_progress=hud_delay=0;
+            tape_progress=hud_delay=0;
             ev->flags |= LINE_MISSED;
         }
     }
@@ -294,7 +289,10 @@ static void check_events(void) {
             if (!passed) continue;
         } else if (ahead>0) continue;
         // Keep the intersection live through the last steering sample.
-        if (ev->kind==TURN && !armed && ahead>=-(int16_t)turn_tail) continue;
+        if (ev->kind==TURN && !armed && turn_grace<3u) {
+            ++turn_grace;
+            continue;
+        }
         ev->flags |= EVENT_DONE;
         if (ev->kind==TAPES) continue;
         if (ev->kind==TURN) {
@@ -303,7 +301,7 @@ static void check_events(void) {
                 finish_run(END_TURN);
             } else {
                 turn_start=distance;
-                turn_origin=offset;
+                turn_grace=0;
                 turn_direction=ev->direction;
                 road_start_pan(turn_direction,hit ? pace*3u/4u : pace,turn_length);
                 turning=1;
@@ -347,21 +345,19 @@ static void steer(uint8_t pressed) {
     if (turning) {
         uint8_t arc = (uint8_t)(distance-turn_start);
         if (arc >= turn_length) {
-            turning=0;
+            turn_open=turning=0;
             district=(district+8+turn_direction)&7u;
             turn_settle=8u;
             active_lot=NO_LANDMARK;
             road_phase=road_turn_exit_phase()+arc-turn_length;
-            offset=lane=0;
+            offset=lane*LANE_WIDTH;
             return;
         }
         turning=1u+(arc*16u)/turn_length;
-        if (turning <= 7u) {
-            int8_t apex=turn_direction*31;
-            offset=turn_origin+((int16_t)(apex-turn_origin)*turning)/7;
-        } else {
-            offset=turn_direction*(int8_t)((17u-turning)*3u);
-        }
+        // Bank into the curve with the camera, keeping the three lines
+        // parallel. Both ends of the 33-unit arc meet the straight at rest.
+        static const uint8_t bank[] = {0,0,1,3,5,7,9,10,10,10,9,7,5,3,1,0};
+        offset=lane*LANE_WIDTH + turn_direction*bank[turning-1u];
         return;
     }
 
@@ -369,17 +365,15 @@ static void steer(uint8_t pressed) {
     int16_t ahead=find_turn(&direction);
     uint8_t inside=direction<0 ? J_LEFT : J_RIGHT;
     uint8_t horizontal=pressed & (J_LEFT|J_RIGHT);
-    // An edge in the entry buffer can become a turn only if held until
-    // TAP. Earlier presses steer only. At tier 25 and up require a tap.
-    if (!hold_lead || ahead>hold_lead || (sampled_keys & (J_LEFT|J_RIGHT))!=inside) turn_hold=0;
-    else if (horizontal) turn_hold=horizontal==inside;
-    if ((horizontal || turn_hold) && ahead<=turn_lead && ahead>=-(int16_t)turn_tail) {
-        uint8_t commit=horizontal ? horizontal==inside : turn_hold;
+    // A held lane change never arms a corner. Consume both directions
+    // here, including a cancellation or correction, without changing lanes.
+    turn_open=ahead<=65 && (ahead>0
+        ? (((uint16_t)ahead<<8)-fraction)<=turn_range
+        : turn_grace<3u);
+    if (horizontal && turn_open) {
+        uint8_t commit=horizontal==inside;
         if (commit!=armed) sound_fx(SFX_LANE);
         armed=commit;
-        turn_hold=0;
-        // This press has one meaning. Cancelling restores the lane that
-        // Eddie was aiming for before the turn command.
         pressed &= ~(J_LEFT|J_RIGHT);
     }
     if ((pressed&J_LEFT) && !(pressed&J_RIGHT) && lane > -1) {
@@ -390,7 +384,7 @@ static void steer(uint8_t pressed) {
         ++lane;
         sound_fx(SFX_LANE);
     }
-    int8_t goal=(armed ? direction : lane)*LANE_WIDTH;
+    int8_t goal=lane*LANE_WIDTH;
     int8_t difference=goal-offset;
     if (difference > 4) offset+=4;
     else if (difference < -4) offset-=4;
@@ -414,9 +408,7 @@ static void tick(uint8_t pressed) {
     if (turn_settle) --turn_settle;
     if (hit && --hit==10u) sound_fx(SFX_BATS);
     if (chase && --chase == 0) sound_fx(SFX_LANE);
-    if (tape_flash) --tape_flash;
     if (line_flash && !--line_flash) hud_delay=0;
-    if (pace_flash) --pace_flash;
     handle_actions(pressed);
 
     // A committed footfall stays at the painted lip while the LCD catches up.
@@ -432,9 +424,6 @@ static void tick(uint8_t pressed) {
         pace += PACE_STEP;
         ++level;
         stride_rate=level<24u ? 8u+level/3u : 16u;
-        pace_flash=180u;
-        pace_notice[9]='0'+(level+1u)/10u;
-        pace_notice[10]='0'+(level+1u)%10u;
         next_speed += PACE_GAP(level);
         tune_controls();
     }
@@ -547,121 +536,6 @@ static const Event *draw_events(uint8_t *landmark) {
     return road_hazard;
 }
 
-static const char *approach_notice(const Event *ev) {
-    if (ev->kind==SWOOP) return "DEMOBATS AHEAD";
-    if (ev->kind==CREEPER) {
-        if (ev->lanes==(LEFT_LANE|CENTER_LANE)) return "LOW VINE  RIGHT OPEN";
-        if (ev->lanes==(CENTER_LANE|RIGHT_LANE)) return "LOW VINE   LEFT OPEN";
-        return "LOW VINES AHEAD";
-    }
-    if (ev->kind==ROOT) return "HIGH VINES AHEAD";
-    switch (ev->lanes) {
-        case LEFT_LANE|CENTER_LANE: return "RIFT   RIGHT CLEAR";
-        case CENTER_LANE|RIGHT_LANE: return "RIFT   LEFT CLEAR";
-        default: return "RIFT AHEAD";
-    }
-}
-
-static const char *hazard_notice(uint8_t *alert) {
-    for (uint8_t i=0; i<route_count; ++i) {
-        const Event *ev=route_event(i);
-        int16_t ahead=ahead_of(ev);
-        if (ev->flags&EVENT_DONE) continue;
-        if (ev->kind==SPLIT) {
-            if (ahead>SPLIT_FAR) break;
-            *alert=blocked_lane(ev)!=0;
-            switch (ev->lanes) {
-                case LEFT_LANE|CENTER_LANE:
-                    return *alert ? "LONG RIFT  RIGHT >>>" : "LONG RIFT STAY RIGHT";
-                case CENTER_LANE|RIGHT_LANE:
-                    return *alert ? "<<< LEFT   LONG RIFT" : "STAY LEFT  LONG RIFT";
-                case CENTER_LANE:
-                    if (ahead<=SPLIT_LENGTH && !*alert)
-                        return offset<0 ? "STAY LEFT  LONG RIFT" : "LONG RIFT STAY RIGHT";
-                    return ev->tape_lane==0 ? "<TAPES   RIFT  OPEN>" : "<OPEN   RIFT  TAPES>";
-                case LEFT_LANE: return "CENTER OR RIGHT  >>";
-                default: return "<<  LEFT OR CENTER";
-            }
-        }
-        if (ahead<0 && ev->kind!=TEAR) continue;
-        if (ahead>148) break;
-        if (ev->kind==TAPES) {
-            if (welcome_pending) return "";
-            // The next hazard can take over just after the third tape.
-            // Explain the reward during the approach, while it is in reach.
-            return bonus<4u && !(ev->flags&LINE_MISSED)
-                ? "< > ALL 3 TAPES  +1X" : "< > COLLECT TAPES";
-        }
-        // Leave enough airtime for the far lip when the jump prompt first appears.
-        uint8_t half=ev->kind==TEAR ? ev->rift_length*RIFT_HALF_LENGTH : 0u;
-        // Boots need three ticks of rise to clear a low vine. Give that
-        // command four more ticks (two normal road drawings) to respond.
-        uint8_t cue=ev->kind==CREEPER ? 28u : half ? 24u : 26u;
-        if (level<5u) cue+=3u;
-        else if (level>=25u) cue-=(level-23u)/2u;
-        if (!half && ev->kind!=CREEPER && cue>crouch) cue=crouch;
-        uint8_t start=((pace*cue)>>8)+half;
-        if (half) {
-            uint8_t far_limit=(pace*(flight-4u)>>8)-half;
-            if (start>far_limit) start=far_limit;
-        }
-        if (ahead>start) return approach_notice(ev);
-        if (ev->lanes!=ALL_LANES && !blocked_lane(ev) && lane) return approach_notice(ev);
-        *alert=NOTICE_ACTION;
-        if (ev->kind==TEAR) return "A/UP JUMP THE RIFT";
-        if (ahead<=half+(pace>>8)*2u) return approach_notice(ev);
-        if (ev->kind==ROOT) return "B/DOWN DUCK VINES";
-        if (ev->kind==CREEPER) return "A/UP JUMP LOW VINES";
-        return "B/DOWN DUCK DEMOBATS";
-    }
-    if (chase) {
-        *alert=NOTICE_ACTION;
-        return hit ? "STUMBLE  X1" : "BATS CLOSE";
-    }
-    if (tape_flash) {
-        if (!line_flash) return "+ CASSETTE";
-        return line_flash>LINE_GLOW ? "3 TAPES   +1X" : "3 TAPES   MAX X5";
-    }
-    if (pace_flash) return pace_notice;
-    return "";
-}
-
-static void update_hud(int16_t turn_ahead, int8_t direction) {
-    uint8_t alert=NOTICE_NORMAL;
-    const char *message="";
-    if (death_timer) {
-        alert=NOTICE_ACTION;
-        if (fail_reason==END_TURN) message="MISSED THE TURN";
-        else if (fail_reason==END_RIFT) message="FELL INTO THE RIFT";
-        else message="CAUGHT";
-    } else if (turning) {
-        message=direction<0 ? "LEFT TURN   + BONUS" : "RIGHT TURN  + BONUS";
-    } else if (turn_ahead <= TURN_LEAD) {
-        // The next input runs on the first tick of a batch, even if
-        // the page spans two or three refreshes. Never advertise a tap
-        // before that step can accept it. Reserve red for the action.
-        uint8_t stride=(hit ? pace*3u/4u : pace)>>8;
-        alert=NOTICE_WAIT;
-        if (armed) message=direction<0 ? "<<  LEFT READY" : "RIGHT READY  >>";
-        else if (turn_ahead<=turn_lead+stride) {
-            alert=NOTICE_ACTION;
-            message=direction<0 ? "<<  TAP LEFT" : "TAP RIGHT  >>";
-        } else if (turn_hold) message=direction<0 ? "<<  HOLD LEFT" : "HOLD RIGHT  >>";
-        else message=direction<0 ? "<<  LEFT TURN AHEAD" : "RIGHT TURN AHEAD  >>";
-    } else message=hazard_notice(&alert);
-    if (!hud_delay) {
-        hud_score[19]='0'+multiplier();
-    }
-    if (!hud_delay || message != hud_notice || alert != hud_alert) {
-        // The tape display can change during a long command. Keep a
-        // previously drawn caption unless the pace digits can have changed.
-        road_hud(hud_score,message!=hud_notice || message==pace_notice ? message : 0,alert);
-        hud_notice=message;
-        hud_alert=alert;
-    }
-    hud_delay=(hud_delay+1u)&3u;
-}
-
 static void draw_run(void) {
     int8_t direction=turn_direction;
     int16_t turn_ahead=turning ? NO_TURN : find_turn(&direction);
@@ -674,7 +548,11 @@ static void draw_run(void) {
     else if (hit) pose=ART_HIT;
     else if (turning || armed) pose=direction<0 ? ART_LEFT : ART_RIGHT;
     else if (offset != lane*LANE_WIDTH) pose=offset<lane*LANE_WIDTH ? ART_RIGHT : ART_LEFT;
-    update_hud(turn_ahead,direction);
+    if (!hud_delay) {
+        hud_score[19]='0'+multiplier();
+        road_hud(hud_score);
+    }
+    hud_delay=(hud_delay+1u)&3u;
     if (!turning && turn_ahead<=TURN_LEAD && turn_ahead>=0)
         pan_target=direction>0 ? 0u : 160u;
     // A streaming road can carry the draw across VBlank. Keep the last full
@@ -804,6 +682,7 @@ void main(void) {
         uint16_t now=sys_time;
         uint8_t pressed=pending_presses;
         pending_presses=0;
+        uint8_t age=(uint8_t)now-direction_time;
         enable_interrupts();
         uint8_t elapsed=(uint8_t)(now-last);
         last=now;
@@ -811,11 +690,20 @@ void main(void) {
             if ((pressed&J_START) && !death_timer) {
                 pressed=pause_run();
                 last=sys_time;
+                age=0;
                 if (screen!=RUNNING) continue;
             }
             if (!elapsed) elapsed=1;
             if (elapsed>4u) elapsed=4u;
+            // A streamed page batches multiple simulation ticks. At a
+            // junction give the edge to the tick that sampled it.
+            uint8_t horizontal=pressed & (J_LEFT|J_RIGHT);
+            int8_t bend;
+            if (horizontal && age+1u<elapsed && find_turn(&bend)<=85)
+                pressed &= ~(J_LEFT|J_RIGHT);
+            else horizontal=0;
             do {
+                if (elapsed==age+1u) pressed|=horizontal;
                 tick(pressed);
                 pressed=0;
             } while (--elapsed && screen==RUNNING);
