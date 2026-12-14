@@ -333,7 +333,7 @@ void road_start_pan(int8_t direction, uint16_t pace, uint8_t length) {
 }
 
 const RoadPaint *active_road_paint;
-volatile uint8_t road_ink, welcome_display, turn_open;
+volatile uint8_t road_ink, welcome_display, arrow_green;
 volatile uint8_t line_flash;
 static uint8_t gold;
 static palette_color_t chase_colors[4], shadow_colors[4];
@@ -454,7 +454,7 @@ static void hud_vblank(void) {
 }
 
 // Latch the same ink for the sparse OBJ accents and the board itself.
-static uint8_t green_arrow;
+static uint8_t board_green;
 static void raster_edge(void) {
     uint8_t edge=LYC_REG;
     if (!raster_active || LY_REG>=144u) return;
@@ -478,8 +478,8 @@ static void raster_edge(void) {
         } else if (road_ink==INK_TURN) {
             // The arrow spans both verge and asphalt palettes. Change
             // both before the road begins, even if its map hasn't moved.
-            green_arrow=turn_open;
-            palette_color_t arrow=green_arrow ? turn_green[3] : turn_obj[3];
+            board_green=arrow_green;
+            palette_color_t arrow=board_green ? turn_green[3] : turn_obj[3];
             set_bkg_palette_entry(2,3,arrow);
             set_bkg_palette_entry(6,3,arrow);
         } else if (welcome_display) {
@@ -491,7 +491,7 @@ static void raster_edge(void) {
         // lines on the same scroll offset. An early SCX reset duplicated
         // the bottom four roof lines 96 pixels away on left approaches.
         LYC_REG=55u;
-        set_sprite_palette(4,1,road_ink==INK_TURN ? (green_arrow ? turn_green : turn_obj) : active_road_paint->obj);
+        set_sprite_palette(4,1,road_ink==INK_TURN ? (board_green ? turn_green : turn_obj) : active_road_paint->obj);
     } else if (edge==98u) {
         // The last OBJ accent is on line 92. The BG posts continue lower.
         welcome_object_colors(0);

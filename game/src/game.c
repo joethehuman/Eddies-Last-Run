@@ -133,7 +133,7 @@ static void begin_run(uint8_t story) {
     stride_phase=0u;
     stride_rate=8u;
     jump=slide=jump_buffer=slide_buffer=hit=stagger=bonus=death_timer=fail_reason=0;
-    offset=lane=chase=turning=armed=turn_grace=turn_open=0;
+    offset=lane=chase=turning=armed=turn_grace=arrow_green=0;
     tape_progress=line_flash=0;
     district=(uint8_t)(run_seed>>9)&7u;
     lot_clock=0;
@@ -303,6 +303,7 @@ static void check_events(void) {
             } else {
                 turn_start=distance;
                 turn_grace=0;
+                arrow_green=1;
                 turn_direction=ev->direction;
                 road_start_pan(turn_direction,hit ? pace*3u/4u : pace,turn_length);
                 turning=1;
@@ -351,7 +352,7 @@ static void steer(uint8_t pressed) {
     if (turning) {
         uint8_t arc = (uint8_t)(distance-turn_start);
         if (arc >= turn_length) {
-            turn_open=turning=0;
+            arrow_green=turning=0;
             district=(district+8+turn_direction)&7u;
             turn_settle=8u;
             active_lot=NO_LANDMARK;
@@ -373,10 +374,21 @@ static void steer(uint8_t pressed) {
     uint8_t horizontal=pressed & (J_LEFT|J_RIGHT);
     // A held lane change never arms a corner. Consume both directions
     // here, including a cancellation or correction, without changing lanes.
-    turn_open=ahead<=65 && (ahead>0
-        ? (((uint16_t)ahead<<8)-fraction)<=turn_range
-        : turn_grace<3u);
-    if (horizontal && turn_open) {
+    uint8_t in_window=0;
+    arrow_green=0;
+    if (ahead<=TURN_LEAD) {
+        if (ahead>0) {
+            uint16_t remaining=((uint16_t)ahead<<8)-fraction;
+            in_window=remaining<=turn_range;
+            // The next scanout and controller sample follow this draw.
+            // Lead by two refreshes so the first green arrow is playable.
+            arrow_green=remaining<=turn_range+2u*pace;
+        } else {
+            in_window=turn_grace<3u;
+            arrow_green=armed;
+        }
+    }
+    if (horizontal && in_window) {
         uint8_t commit=horizontal==inside;
         if (commit!=armed) sound_fx(SFX_LANE);
         armed=commit;
@@ -717,7 +729,7 @@ void main(void) {
             // junction give the edge to the tick that sampled it.
             uint8_t horizontal=pressed & (J_LEFT|J_RIGHT);
             int8_t bend;
-            if (horizontal && age+1u<elapsed && find_turn(&bend)<=85)
+            if (horizontal && age+1u<elapsed && find_turn(&bend)<=TURN_LEAD)
                 pressed &= ~(J_LEFT|J_RIGHT);
             else horizontal=0;
             do {

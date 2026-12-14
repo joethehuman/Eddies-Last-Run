@@ -458,7 +458,7 @@ void road_init(uint8_t district, int8_t direction) BANKED {
     LCDC_REG &= ~(LCDCF_BG8000|LCDCF_BG9C00);
     shown_light=0;
 
-    turn_open=0;
+    arrow_green=0;
     VBK_REG=0;
     upload_road_tiles(frames[0].bank,frames[0].bytes,(uint8_t*)0x8800u,frames[0].tile_bytes);
     maps(&frames[0],0);
