@@ -28,6 +28,10 @@ static const FxNote line[] = {{1764,2,0x71},{1825,2,0x52},{1899,4,0x42},{0,0,0}}
 // The same tape attack, followed by a rising D-minor figure on a raise.
 static const FxNote raise[] = {{1764,2,0x92},{1825,2,0x82},{1860,2,0x72},
                                {1899,3,0x72},{1936,8,0x62},{0,0,0}};
+// A short answer to the ending on the second pulse. D5, F5, A5, D6.
+static const FxNote high_score[] = {{1825,6,0x72},{1860,6,0x72},{1899,6,0x72},
+                                     {1936,12,0x82},{0,0,0}};
+static uint8_t record_note, record_started, record_hold;
 static uint8_t pickup_hold;
 static const FxNote *next_fx;
 static uint8_t fx_timer, fx_started;
@@ -165,6 +169,7 @@ void sound_quiet(void) BANKED {
     tail_delay=0;
     fx_timer=pickup_hold=accent_hold=noise_hold=music_block=0;
     next_fx=action_accent=0;
+    if (record_note>1u) record_note=0; // Never replay a half-heard flourish.
     uint8_t active=NR52_REG;
     if (active&1u) end_action();
     if (active&2u) end_lead();
@@ -181,6 +186,7 @@ void sound_stop(void) BANKED {
     storm_age = storm_light = bolt_stage = 0u;
     storm_cooldown = 0u;
     score_active = QUIET;
+    record_note=0;
     sound_quiet();
 }
 
@@ -198,6 +204,10 @@ void sound_start(void) BANKED {
 
 void sound_fx(uint8_t effect) BANKED {
     switch (effect) {
+        case SFX_RECORD:
+            record_note=1u;
+            record_hold=0;
+            return;
         case SFX_LANE:
             if (noise_hold) return;
             noise(0x41u, 0x47u);
@@ -262,6 +272,26 @@ void sound_fx(uint8_t effect) BANKED {
         default: return;
     }
     fx_timer = 0u;
+}
+
+// Wait for the pickup/action that crossed the record. Once underway,
+// pulse 1 remains available for gameplay. An overlapping jump or duck
+// has first claim on pulse 2 and can delay the next note.
+static void play_record(void) {
+    if (action_accent || (record_note==1u && next_fx)) return;
+    uint8_t now=(uint8_t)sys_time;
+    if ((uint8_t)(now-record_started)<record_hold) return;
+    const FxNote *note=&high_score[record_note-1u];
+    if (!note->duration) {
+        end_lead();
+        record_note=0u;
+        return;
+    }
+    music_block|=2u;
+    pluck(note->pitch,note->envelope,0x40u);
+    record_started=now;
+    record_hold=note->duration;
+    ++record_note;
 }
 
 // Several simulation ticks can be served in one refresh. Hold each
@@ -377,11 +407,12 @@ void sound_tick(uint8_t pressure, uint16_t pace) BANKED {
     play_fx();
     if (noise_hold) --noise_hold;
     if (score_active!=CHASE) return;
+    if (record_note) play_record();
     weather_tick();
-    music_block=(next_fx ? 1u : 0u) | (action_accent ? 2u : 0u) | (noise_hold ? 8u : 0u);
+    music_block=(next_fx ? 1u : 0u) | (action_accent || record_note>1u ? 2u : 0u) | (noise_hold ? 8u : 0u);
     // A change of gear never truncates a phrase or resets the clock.
     if (!row_ready) {
-        next_part=pace==PACE_MAX ? 3u : pace>=PACE_START+21u*PACE_STEP ? 2u :
+        next_part=pace>=EXPERT_PACE ? 3u : pace>=PACE_START+21u*PACE_STEP ? 2u :
                   pace>=PACE_START+9u*PACE_STEP ? 1u : 0u;
         prepare(1760u-(pace>>1)-(pace>>4),pressure);
     }

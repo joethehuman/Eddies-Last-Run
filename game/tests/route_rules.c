@@ -13,8 +13,8 @@ static unsigned minimum_margin = UINT_MAX;
 static unsigned first_landmarks, full_cracks, partial_cracks, must_jump;
 
 static unsigned tier_at(unsigned d) {
-    unsigned level=d<PACE_BREAK_AT ? d/PACE_INTERVAL :
-                   PACE_BREAK+(d-PACE_BREAK_AT)/EXPERT_INTERVAL;
+    unsigned level=d<13680u ? d/570u : d<29280u ? 24u+(d-13680u)/1560u :
+                   34u+(d-29280u)/1637u;
     return level<PACE_UPGRADES ? level : PACE_UPGRADES;
 }
 
@@ -131,7 +131,7 @@ static void check_street(uint16_t seed) {
                     unsigned pickup=position-tape_distance(e,0);
                     if (pickup<need) need=pickup;
                 }
-                unsigned speed=PACE_START+tier_at(need)*PACE_STEP;
+                unsigned speed=PACE_FOR_LEVEL(tier_at(need));
                 unsigned available=(need-previous-33u)*256u/speed;
                 for (int lane=0;lane<3;++lane) {
                     int across=target==NO_TAPE ? 0 : (int)target-lane;
@@ -146,7 +146,8 @@ static void check_street(uint16_t seed) {
             if (e->tape_lane<NO_TAPE) {
                 unsigned first=position-tape_distance(e,0);
                 unsigned tier=tier_at(first);
-                unsigned pace=tier<PACE_UPGRADES ? PACE_START+tier*PACE_STEP : PACE_MAX;
+                unsigned pace=PACE_FOR_LEVEL(tier);
+                assert(tape_distance(e,0)<=MAX_TAPE_LEAD);
                 assert(first>previous);
                 assert(tape_distance(e,0)>tape_distance(e,1) && tape_distance(e,1)>tape_distance(e,2));
                 if (previous_kind==TURN) assert((first-previous-33u)*256>=pace*37u);
@@ -220,11 +221,18 @@ static void check_street(uint16_t seed) {
 }
 
 int main(void) {
+    assert(PACE_UPGRADES==49u && PACE_MAX==1096u && EXPERT_PACE==976u);
+    unsigned start=0;
     for (unsigned level=0;level<=PACE_UPGRADES;++level) {
-        unsigned fastest=PACE_START+(level==PACE_UPGRADES ? level : level+1)*PACE_STEP;
+        assert(tier_at(start)==level && (!start || tier_at(start-1)==level-1));
+        assert(PACE_FOR_LEVEL(level)==(level<=34u ? 296u+20u*level : 976u+8u*(level-34u)));
+        if (level>=34) assert(DUCK_TICKS(level)==23 && JUMP_TICKS(level)==30);
+        unsigned fastest=PACE_FOR_LEVEL(level==PACE_UPGRADES ? level : level+1);
         assert(JUMP_TICKS(level)*fastest < SPLIT_LENGTH*256u);
-        assert((fastest*23u+255u)/256u+2*TAPE_SPACING<=SPLIT_LENGTH);
+        assert((fastest*23u+255u)/256u+2*TAPE_SPACING<=MAX_TAPE_LEAD);
+        if (level<PACE_UPGRADES) start+=PACE_GAP(level);
     }
+    assert(start==53835u && RIFT_TAPE_LEAD==140u && VINE_TAPE_LEAD==141u);
     for (unsigned seed=1;seed<=65535u;++seed) check_opening((uint16_t)seed);
     assert(first_landmarks==(2u<<LOT_DESIGNS)-2u);
     assert(opening_sides==5u && forced_first==65535u);

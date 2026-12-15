@@ -25,7 +25,8 @@ void road_draw(uint8_t district, int8_t direction, int16_t turn_ahead,
                uint8_t arc_step, uint8_t phase, const Event *hazard, int16_t ahead,
                uint8_t landmark, uint8_t landmark_age) BANKED;
 // Unbroken pickups in the current line, for the score display only.
-extern uint8_t tape_progress;
-void road_hud(const char *score) BANKED;
+#define LINE_GLOW 19u
+extern uint8_t tape_progress, line_flash;
+void road_hud(const char *score, const char *time, uint8_t rate, uint8_t record) BANKED;
 
 #endif

@@ -20,6 +20,8 @@ ACTIONS = {TEAR: "a", CREEPER: "a", ROOT: "b", SWOOP: "b"}
 
 UI_HEADER = Path(__file__).resolve().parents[1] / "src/ui.h"
 FONT_FIRST = int(re.search(r"#define FONT_FIRST (\d+)", UI_HEADER.read_text()).group(1))
+HUD = re.compile(r"(?:\d\d:[0-5]\d |[1-9]\d\d:[0-5]\d)\d{8} (?:   |@  |@@ |@@@)X[1-5]")
+LISTINGS = ("game", "route", "sound", "sound_clock", "road", "road_copy")
 
 
 def text(cart):
@@ -39,10 +41,11 @@ def addresses(data, listings):
     if (listings / "release.gbc").read_bytes() != data:
         raise ValueError("The listings belong to a different ROM")
     symbols = {}
-    for name in ("game", "route"):
+    for name in LISTINGS:
         listing = (listings / (name + ".rst")).read_text()
         for address, label in re.findall(r"^\s*([0-9A-F]{8})\s+\d+ _(\w+):", listing, re.M):
-            symbols[label] = int(address, 16)
+            symbols.setdefault(label, int(address, 16))
+            symbols[f"{name}.{label}"] = int(address, 16)
     return symbols
 
 
@@ -65,7 +68,7 @@ def link(data):
 
         def compile_unit(source):
             obj = source.with_suffix(".o").name
-            listing = ["-Wa-l"] if source.stem in ("game", "route") else []
+            listing = ["-Wa-l"] if source.stem in LISTINGS else []
             subprocess.run(["gbdk/bin/lcc", "-msm83:gb", "-Igame/include", "-Igame/src",
                             *listing, "-c", "-o", obj, source], check=True, cwd=stage, env=env)
             return obj
@@ -164,6 +167,40 @@ def play(data, symbols, start):
         address = symbols[name]
         return mem[address] + 256 * mem[address+1]
 
+    # VBlank can land between the two byte stores of distance += stride.
+    # Sample at the next steering decision, after both bytes and the pace
+    # for this simulation tick have been published. Ignore the extra
+    # decisions in our rewindable corner trials.
+    distance = ticks = part = 0
+    probing = False
+    step = bar = None
+    reached = {}
+
+    def read_position(_):
+        nonlocal distance, ticks, part, step, bar
+        if probing:
+            return
+        distance = word("distance")
+        ticks += 1
+        level = mem[symbols["level"]]
+        reached.setdefault(level+1, ticks)
+        seconds, phase = divmod(ticks*4389, 262144)
+        address = symbols["clock_phase"]
+        assert int.from_bytes(mem[address:address+4], "little") == phase, ticks
+        address = symbols["run_time"]
+        assert bytes(mem[address:address+6]) == f"{seconds//60:03d}:{seconds%60:02d}".encode(), ticks
+        # The song may prepare another sixteenth or hold its position.
+        # Never skip a step or restart the final 96 bars as speed rises.
+        current = mem[symbols["sound.step"]]
+        assert step is None or current in (step, (step+1)%16), (ticks, step, current)
+        section = mem[symbols["sound.part"]]
+        if section != part:
+            assert section == part+1 and level >= (9, 21, 34)[part]
+            assert bar%4 == 0 and step == 0 and current == 1
+            part = section
+        step, bar = current, mem[symbols["sound.bar"]]
+
+    cart.hook_register(0, symbols["steer"], read_position, None)
     order = []
     turns = crossings = next_steer = 0
     acted = early_hold = None
@@ -175,7 +212,9 @@ def play(data, symbols, start):
         cart.button("a", 2)
         cart.tick(28, True, False)
         cart.button("a", 2)
-        for f in range(16200):
+        wrapped = False
+        previous = 0
+        for f in range(22600):
             cart.tick(1, True, False)
             if f < 35 and mem[symbols["screen"]] != 2:
                 continue
@@ -187,24 +226,32 @@ def play(data, symbols, start):
                 continue
             if mem[symbols["screen"]] != 2 or mem[symbols["death_timer"]] or mem[symbols["hit"]]:
                 raise AssertionError((start, f, "Failed encounter", acted))
+            if distance < previous:
+                assert previous > 65519 and distance < 16, (start, f, previous, distance)
+                wrapped = True
+            previous = distance
+            if wrapped:
+                assert word("pace") == 1096 and mem[symbols["level"]] == 49
             if f % 60 == 0:
                 score, second = text(cart)
-                assert score.startswith("PTS ") and not second, (f, score, second)
+                assert HUD.fullmatch(score) and not second, (f, score, second)
             if mem[symbols["turning"]]:
                 continue
-            event = next_event(mem, symbols, word("distance"))
+            event = next_event(mem, symbols, distance)
             if event is None:
                 continue
             at, ahead, kind, tape, lanes, depth, direction = event
             pace = word("pace") / 256
             if kind == TURN:
                 button = "right" if direction == 1 else "left"
-                band = "opening" if turns == 0 else "max" if mem[symbols["level"]] == 34 else None
+                band = "opening" if turns == 0 else "max" if mem[symbols["level"]] == 49 else None
                 if band and band not in tested and 27 * pace < ahead <= 33 * pace:
+                    probing = True
                     check_corner(cart, symbols, button)
+                    probing = False
                     tested.add(band)
-                if f >= 15600 and 24 * pace < ahead <= 32 * pace:
-                    assert mem[symbols["level"]] == 34
+                if f >= 22000 and 24 * pace < ahead <= 32 * pace:
+                    assert wrapped and mem[symbols["level"]] == 49
                     early_hold = f
                     cart.button_press(button)
                 elif acted != at and ahead <= 12 * pace:
@@ -235,6 +282,8 @@ def play(data, symbols, start):
         cart.stop(save=False)
 
     assert tested == {"opening", "max"}
+    assert len(reached) == 50 and reached[35] == 11820 and reached[50] == 17918, reached
+    assert part == 3
     for i in range(0, len(order), 4):
         group = order[i:i + 4]
         if len(set(group)) != len(group) or (i and group[0] == order[i - 1]):
@@ -262,7 +311,8 @@ def main():
             break
     if first != set(ACTIONS):
         raise AssertionError(("Missing after a refill", set(ACTIONS) - first))
-    print("All four kinds led a refill, no immediate repeats, early expert holds rejected")
+    print("All four kinds led a refill, no immediate repeats, early expert holds rejected. "
+          "Verified the run clock, all 50 tiers and all four music sections.")
 
 
 if __name__ == "__main__":

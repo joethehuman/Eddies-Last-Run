@@ -17,7 +17,7 @@ def colors(image):
     return rgb[:, :, 0] | rgb[:, :, 1] << 5 | rgb[:, :, 2] << 10
 
 
-def decode(record, count, floor, phase, bank, address):
+def decode(record, count, floor, phase, bank, address, distance):
     header = count * 16 + 40
     pieces = record[header]
     cursor = header + 1 + 2*pieces
@@ -73,6 +73,9 @@ def decode(record, count, floor, phase, bank, address):
         rows[y-16:y] += 1
         out[y-72+dy, x-8+dx] = inks[16+block[dy, dx]]
     assert rows.max() <= 4
+    if 70 <= distance <= 148:
+        assert rows[101:121].max() <= 2
+        assert rows[123:128].max() <= 3 and rows[128:135].max() <= 2
     return out
 
 
@@ -97,7 +100,7 @@ def check(rom):
             for phase in phases(d):
                 floor = colors(floor_image(phase))
                 expected = np.where(mask, rift[mask], floor)
-                actual = decode(record, count, floor, phase, page, address-0x4000)
+                actual = decode(record, count, floor, phase, page, address-0x4000, d)
                 assert np.array_equal(expected, actual), (shape, d, phase, np.sum(actual != expected))
                 variants += 1
                 pixels += expected.size

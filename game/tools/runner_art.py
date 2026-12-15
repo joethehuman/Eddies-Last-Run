@@ -58,6 +58,13 @@ def runner_art():
                 # The passing foot clears the asphalt by a pixel. Lift
                 # the whole pose, preserving each palette boundary.
                 lift = int(cell in (1, 3, 5, 7))
+                if cell in (10, 12) and y == 32 and x == 27:
+                    # Place the slide's outer boot two rows lower in OAM.
+                    # Only its transparent margin moves. Lines 119 and
+                    # 120 can then carry a tape, the flock and a long cut.
+                    assert not local.crop((0, 0, 8, 2)).getbbox()
+                    local = local.crop((0, 2, 8, 18))
+                    lift -= 2
                 frame.append((x-ANCHOR[0], y-ANCHOR[1]-lift, local, pal))
                 used += 1
             if used > 4:

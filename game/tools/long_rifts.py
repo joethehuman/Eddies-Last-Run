@@ -123,8 +123,10 @@ def paint(shape, distance):
     plane, attrs = surface(base)
     mask = cut(shape, distance)
     variants = pavement()[list(phases(distance))]
+    # Three tapes sit 82..131 units from the exit. Allow for the road
+    # preview and the two-refresh map swap on either end of the line.
     image, slots, touched, pieces, palette = draw_hazard(
-        plane, attrs, mask, (VOID, WALL, LAVA), variants)
+        plane, attrs, mask, (VOID, WALL, LAVA), variants, pickup=70<=distance<=148)
     cells = {}
     ramps = {4: GROUND, 5: VERGE}
     ramps.update({slot: palette[i*4:i*4+4] for i, slot in enumerate(MIXED_SLOTS)})

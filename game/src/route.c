@@ -139,13 +139,15 @@ static uint8_t next_hazard(uint8_t beat, uint8_t level) {
 static uint8_t level_at(uint16_t distance) {
     if (pace_capped) return PACE_UPGRADES;
     uint16_t upgrades = distance<PACE_BREAK_AT ? distance/PACE_INTERVAL :
-                        PACE_BREAK+(distance-PACE_BREAK_AT)/EXPERT_INTERVAL;
+                        distance<EXPERT_AT ? PACE_BREAK+(distance-PACE_BREAK_AT)/EXPERT_INTERVAL :
+                        EXPERT_LEVEL+(distance-EXPERT_AT)/FINAL_INTERVAL;
     if (upgrades > PACE_UPGRADES) upgrades = PACE_UPGRADES;
     return upgrades;
 }
 
 static uint16_t pace_at(uint16_t distance) {
-    return PACE_START+level_at(distance)*PACE_STEP;
+    uint8_t tier=level_at(distance);
+    return PACE_FOR_LEVEL(tier);
 }
 
 static uint8_t travel(uint16_t speed, uint8_t frames) {
@@ -155,7 +157,7 @@ static uint8_t travel(uint16_t speed, uint8_t frames) {
 static uint8_t rift_trail_end(uint16_t at, uint8_t length) {
     uint8_t half = length*RIFT_HALF_LENGTH;
     uint16_t lip_pace = pace_at(at-half);
-    uint16_t approach_pace = pace_at(at-MAX_TAPE_LEAD);
+    uint16_t approach_pace = pace_at(at-RIFT_TAPE_LEAD);
     uint8_t lead = travel(lip_pace,RIFT_TAPE_LEAD_FRAMES);
     // A jump right after the pickup still has to clear the far lip.
     // Use the slower approach speed when this trail crosses a pace step.
@@ -193,7 +195,7 @@ static void queue(uint8_t kind, uint8_t lane, uint8_t lanes, uint8_t depth) {
         if ((int16_t)(earliest-next_at)>0) next_at=earliest;
     } else if (lane!=NO_TAPE && kind!=TAPES) {
         uint16_t speed=pace_at(next_at+112u);
-        uint8_t frames=kind==CREEPER ? 23u : kind==TEAR ? RIFT_TAPE_LEAD_FRAMES : 17u;
+        uint8_t frames=kind==CREEPER ? VINE_TAPE_LEAD_FRAMES : kind==TEAR ? RIFT_TAPE_LEAD_FRAMES : 17u;
         uint8_t lead=travel(speed,frames);
         if (kind==TEAR) lead+=depth*RIFT_HALF_LENGTH;
         if (lead<TAPE_LAST_DEFAULT) lead=TAPE_LAST_DEFAULT;

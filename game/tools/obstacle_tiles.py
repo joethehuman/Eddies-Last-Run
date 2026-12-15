@@ -30,7 +30,7 @@ def palette_choices(inks):
     return colors, np.array(floors), np.array(choices), masks, resident
 
 
-def pack_accents(pixels, reverse, canopy=False):
+def pack_accents(pixels, reverse, canopy=False, upwards=False, pickup=False):
     """Stagger the empty rows of each 8×16 object away from the runner and flock."""
     yy, xx = np.nonzero(pixels)
     points = set(zip(xx.tolist(), yy.tolist()))
@@ -38,9 +38,11 @@ def pack_accents(pixels, reverse, canopy=False):
     while points:
         x = max(p[0] for p in points)-7 if reverse else min(p[0] for p in points)
         column = [(a,b) for a,b in points if x<=a<x+8]
-        y = min(b for _,b in column)
-        kept = [(a,b) for a,b in column if b<y+16]
-        pieces.append((x, kept, max(b for _,b in kept)-15, y))
+        # Packing from the lowest painted pixel up can move transparent
+        # padding off a crowded row without changing any visible ink.
+        y = max(b for _,b in column)-15 if upwards else min(b for _,b in column)
+        kept = [(a,b) for a,b in column if y<=b<y+16]
+        pieces.append((x, kept, max(b for _,b in kept)-15, min(b for _,b in kept)))
         points.difference_update(kept)
 
     # Heights are in road-relative coordinates, padded for partly offscreen objects.
@@ -49,13 +51,17 @@ def pack_accents(pixels, reverse, canopy=False):
     baseline[48:84] = 4
     baseline[84:104] = 5
     if canopy:
-        # LCD rows 103..118 carry three slide pieces, then four.
-        # Steer accents away from both reserved shadow slots even
-        # though the current shadow cel only uses one of them.
-        baseline[103-40:119-40] = 6
-        baseline[119-40:128-40] = 7
-        baseline[128-40:135-40] = 9
-        baseline[135-40:144-40] = 5
+        # Cover a missed duck too. A jumping or recoiling runner can
+        # start above the slide, with four pieces from row 100. Both
+        # pursuing bats sway two pixels and the shadow starts at 128.
+        y = np.arange(56, 144)
+        runner = np.where(y<100, 3, np.where(y<135, 4, 0))
+        wings = ((101<=y) & (y<121)) | ((123<=y) & (y<143))
+        baseline[16:104] = runner + 3*wings + (y>=128)
+    if pickup:
+        baseline[101-40:121-40] = 8
+        baseline[123-40:128-40] = 7
+        baseline[128-40:135-40] = 8
     usage = baseline.copy()
     tops = []
     for _,_,first,last in pieces:
@@ -79,7 +85,17 @@ def pack_accents(pixels, reverse, canopy=False):
     return score, [(x,top,kept) for (x,kept,*_),top in zip(pieces,tops)]
 
 
-def draw_hazard(ground, attrs, mask, inks, pavement=None, canopy=False):
+def fits_cut(positions, pickup):
+    # The largest tape uses two pieces above the boots. At the same
+    # height a close pursuer and the running pose use three each.
+    rows = np.zeros(144, dtype=int)
+    for _, y, _ in positions:
+        rows[y+56:y+72] += 1
+    return rows.max()<=4 and (not pickup or (rows[101:121].max()<=2 and
+                                             rows[123:128].max()<=3 and rows[128:135].max()<=2))
+
+
+def draw_hazard(ground, attrs, mask, inks, pavement=None, canopy=False, pickup=False):
     """Preserve every exposed pavement pixel and every ink in the authored cel."""
     colors, floors, choices, bits, resident = palette_choices(inks)
     cover = tile_rows(mask)
@@ -150,23 +166,27 @@ def draw_hazard(ground, attrs, mask, inks, pavement=None, canopy=False):
         for i,c in enumerate(obj, 1):
             accents[touched] += ((target==c) & ((gaps[:,None] & (1<<c))!=0))*np.uint8(i)
         pixels = screen_rows(accents)
-        for reverse in (False, True):
-            score, positions = pack_accents(pixels, reverse, canopy)
-            if pavement is not None:
-                peak = max(sum(y <= line < y+16 for _,y,_ in positions) for line in range(88))
-                if peak > 4:
-                    continue
-            if best is None or score<best[0]:
-                best = score, positions, pixels, obj, selected, winners
+        for upwards in ((False, True) if canopy else (False,)):
+            for reverse in (False, True):
+                score, positions = pack_accents(pixels, reverse, canopy, upwards)
+                if pavement is not None and not fits_cut(positions, pickup):
+                    if not pickup or not fits_cut(positions, False):
+                        continue
+                    # Preserve the preferred palette and pavement layout
+                    # if a different orientation can fit the same ink.
+                    for up, rev in ((False, reverse), (False, not reverse), (True, reverse), (True, not reverse)):
+                        _, positions = pack_accents(pixels, rev, upwards=up, pickup=True)
+                        if fits_cut(positions, True):
+                            break
+                    else:
+                        continue
+                if best is None or score<best[0]:
+                    best = score, positions, pixels, obj, selected, winners
     if best is None:
         raise ValueError("Cannot fit the long rift within four accents per line")
     _, positions, pixels, obj, selected, winners = best
-    if canopy:
-        for y in range(103,144):
-            slide = 3 if y<119 else 4 if y<135 else 0
-            live = slide + 3 + int(y>=128)  # close pursuer and ground shadow
-            if live + sum(top+56<=y<top+72 for _,top,_ in positions)>10:
-                raise ValueError(f"Hanging vine crowds the slide on row {y}")
+    if canopy and best[0][0]>10:
+        raise ValueError("Hanging vine crowds Eddie or the pursuers")
     if any(sum(top<=row<top+16 for _,top,_ in positions)>10 for row in range(88)):
         raise ValueError("Obstacle exceeds the ten-object scanline limit")
     pieces = []

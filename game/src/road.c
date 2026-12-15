@@ -6,6 +6,7 @@
 #include "road.h"
 #include "road_copy.h"
 #include "ui.h"
+#include "font_glyphs.h"
 #include "sound.h"
 
 typedef struct {
@@ -390,8 +391,8 @@ static void maps(const RoadFrame *f, uint8_t page_bank) {
         memcpy(buffer,hud,HUD_FAR);
         memcpy(buffer+32u,hud+32u,HUD_FAR);
         memset(buffer+MAP_SIZE,SCORE_PALETTE|8u,HUD_FAR);
-        memset(buffer+MAP_SIZE+18u,RATE_PALETTE|8u,2u);
-        memset(buffer+MAP_SIZE+32u,SCORE_PALETTE|8u,HUD_FAR);
+        memset(buffer+MAP_SIZE+15u,RATE_PALETTE|8u,5u);
+        memset(buffer+MAP_SIZE+32u,RATE_PALETTE|8u,HUD_FAR);
     } else {
         map_start=(roof || page_roof[page_bank]) ? 160u : SKY_MAP_SIZE;
     }
@@ -400,25 +401,30 @@ static void maps(const RoadFrame *f, uint8_t page_bank) {
     page_roof[page_bank]=roof;
 }
 
-uint8_t tape_progress;
+uint8_t tape_progress, line_flash;
 
-void road_hud(const char *score) BANKED {
-    static uint8_t tape;
-    // Keep the score and multiplier anchored in the same two fields.
+void road_hud(const char *score, const char *time, uint8_t rate, uint8_t record) BANKED {
     if (!hud) {
         buffer=(uint8_t*)(((uint16_t)dma_storage+31u)&0xffe0u);
         hud=buffer+MAP_PAIR;
         memset(hud,FONT_FIRST,64u);
-        ui_tiles(hud,score,FONT_FIRST);
-        tape=FONT_FIRST+glyph_id('@');
-    } else {
-        for (uint8_t i=4;i<12;++i) hud[i]=score[i]-'0'+FONT_FIRST+1u;
-        hud[19]=score[19]-'0'+FONT_FIRST+1u;
+        hud[18]=HUD_TIMES;
     }
+    // Clock tiles map consecutive ASCII digits through ':' to pen two.
+    // A third minute digit uses the gap before the centered score.
+    hud[5]=FONT_FIRST;
+    if (*time=='0') ++time;
+    for (uint8_t i=0;time[i];++i) hud[i]=time[i]-'0'+HUD_CLOCK_ZERO;
+    // The digits and the third cassette arrive in the very same DMA.
+    uint8_t zero=line_flash ? HUD_GOLD_ZERO : HUD_SCORE_ZERO;
+    for (uint8_t i=0;i<8;++i) hud[i+6]=score[i]-'0'+zero;
     uint8_t count=line_flash ? 3u : tape_progress;
-    hud[14]=count ? tape : FONT_FIRST;
-    hud[15]=count>=2u ? tape : FONT_FIRST;
-    hud[16]=count==3u ? tape : FONT_FIRST;
+    hud[15]=count ? HUD_TAPE : FONT_FIRST;
+    hud[16]=count>=2u ? HUD_TAPE : FONT_FIRST;
+    hud[17]=count==3u ? HUD_TAPE : FONT_FIRST;
+    hud[19]=HUD_SCORE_ZERO+rate;
+    if (record) memcpy(hud+32u,record_line,HUD_FAR);
+    else if (hud[33]!=FONT_FIRST) memset(hud+32u,FONT_FIRST,HUD_FAR);
     hud_dirty=1;
 }
 

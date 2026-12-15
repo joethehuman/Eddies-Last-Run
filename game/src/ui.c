@@ -3,26 +3,10 @@
 #include <stdint.h>
 #include <string.h>
 #include "ui.h"
-#include "font_glyphs.h"
 #include "road_copy.h"
 
 static const uint32_t decades[8] = {10000000ul,1000000ul,100000ul,
     10000ul,1000ul,100ul,10ul,1ul};
-
-uint8_t glyph_id(char ch) {
-    if (ch >= 'A' && ch <= 'Z') return 11u + (ch - 'A');
-    if (ch >= '0' && ch <= '9') return 1u + (ch - '0');
-    for (uint8_t i = 37u; i < FONT_COUNT; ++i) {
-        if (glyphs[i] == ch) return i;
-    }
-    return 0;
-}
-
-void ui_tiles(uint8_t *tiles, const char *line, uint8_t first) {
-    uint8_t col = 0;
-    while (*line && col < 20u) tiles[col++] = first + glyph_id(*line++);
-    while (col < 20u) tiles[col++] = first;
-}
 
 void score_digits(char *out, uint32_t value) {
     for (uint8_t i = 0; i < 8u; ++i) {

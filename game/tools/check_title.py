@@ -10,8 +10,8 @@ from pyboy import PyBoy
 
 from build_opening import ART as STORM, DARK, shade
 from build_panels import guide
-from check_compiled_routes import text
-from title_hardware import GOLD, RED, REASONS, illustration, number, record_glints, strip
+from check_compiled_routes import HUD, text
+from title_hardware import GOLD, REASONS, caption, detail_row, illustration, number, record_glints, record_header
 
 
 # Use the same attacks as the tracker, independent of the linked C tables.
@@ -82,7 +82,7 @@ def check_story(cart, poses, captures):
                 cut = n
             visible = False
             continue
-        if text(cart)[0].startswith("PTS "):
+        if HUD.fullmatch(text(cart)[0]):
             if shot != 3 or visible or not 936 <= n <= 971:
                 raise ValueError(f"Unexpected gameplay after {n} frames")
             return n
@@ -144,7 +144,7 @@ def check_skips(data, button):
             before = text(cart)[0]
             cart.tick(24, True)
             after = text(cart)[0]
-            if not before.startswith("PTS ") or not after.startswith("PTS ") or before == after:
+            if not HUD.fullmatch(before) or not HUD.fullmatch(after) or before == after:
                 raise ValueError(f"{button} skip failed at {at} ({before}, {after})")
             cart.button_release(button)
             cart.tick(1, True)
@@ -154,26 +154,30 @@ def check_skips(data, button):
         cart.stop(save=False)
 
 
-def results(score, best, record, reason):
+def results(score, prior, reason, clock):
     frame = illustration("Results")
     frame.paste(number(score, 1), (8, 96))
-    frame.paste(number(best, 1), (88, 96))
-    frame.paste(strip(REASONS[reason], RED, True), (0, 112))
-    if record:
-        frame.paste(strip("NEW RECORD!"), (80, 88))
+    frame.paste(number(prior, 1), (88, 96))
+    details, x = detail_row(REASONS[reason], len(clock)==6)
+    digits = caption(clock.replace("0", "O"))
+    x += int(clock[0]=="1")
+    details.paste(GOLD, (x, 1, x+digits.width, 8), digits)
+    frame.paste(details, (0, 112))
+    if score > prior:
+        frame.paste(record_header(), (0, 88))
     return np.asarray(frame)
 
 
 def check_record(cart, still, captures):
     # Begin between the first and second accents. Only the two margins
-    # of NEW RECORD! may move. The following two swells last 20 frames each.
+    # of the winning digits may move. The following two swells last 20 frames each.
     phases = [still]
     glints = np.array(record_glints())
     for stage in (1, 2, 3):
         image = still.copy()
         pair = glints[8*stage:8*stage+8]
-        image[88:96, 80:88] = pair[:, :8]
-        image[88:96, 152:160] = pair[:, 8:]
+        image[96:104, :8] = pair[:, :8]
+        image[96:104, 72:80] = pair[:, 8:]
         phases.append(image)
     seen = []
     for _ in range(140):
@@ -288,13 +292,14 @@ def check(rom, captures=None):
             if np.array_equal(lcd(emulator)[:55], pause[:55]):
                 raise ValueError("Start did not resume the run")
             emulator.tick(40, True)
+            clock = text(emulator)[0][:6].strip()
             emulator.button("start", 2)
             emulator.tick(30, True)
             emulator.button("select", 2)
             emulator.tick(40, True)
             actual = lcd(emulator)
             run = read_score(actual)
-            if not run or not np.array_equal(actual, results(run, max(run, score), run > score, 3)):
+            if not run or not np.array_equal(actual, results(run, score, 3, clock)):
                 raise ValueError(f"Incorrect memorial after {run}, previous best {score}")
             if captures and not skip:
                 emulator.screen.image.convert("RGB").save(captures / "results.png")

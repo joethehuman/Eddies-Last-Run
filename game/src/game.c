@@ -1,5 +1,6 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
+#include <string.h>
 #include "art.h"
 #include "long_rift.h"
 #include "road.h"
@@ -14,6 +15,9 @@
 #define LANE_WIDTH 34
 #define TAPE_SIGHT 148
 #define RECOVERY 420u
+#define TAPE_POINTS 25u
+#define CLEAR_POINTS 50u
+#define RECORD_TICKS 90u
 
 // Keep the ascent and descent independent of the pace. Shorter flights
 // remove frames near the peak only, and a pace change cannot cut a jump.
@@ -23,8 +27,8 @@ static uint16_t turn_range;
 
 // Display work may skip a pose while the simulation follows the VBlank clock.
 static uint16_t distance, pace, next_speed, chase, turn_start, run_seed;
-static uint32_t score, best;
-static uint8_t screen, fraction, rhythm, road_phase, level, points_fraction;
+static uint32_t score, best, starting_best;
+static uint8_t screen, fraction, rhythm, road_phase, level, points_fraction, distance_rate;
 static uint8_t jump, slide, jump_buffer, slide_buffer, hit, stagger, bonus, death_timer, fail_reason;
 static uint8_t district, turning, armed, new_record;
 static int8_t lane, offset, turn_direction;
@@ -39,7 +43,10 @@ static uint8_t easing_span;
 
 static volatile uint8_t direction_time;
 static volatile uint8_t sampled_keys, pending_presses;
-static char hud_score[] = "PTS 00000000      X1";
+static char hud_score[8];
+static char run_time[7];  // MMM:SS, suppress the first zero on both screens.
+static uint32_t clock_phase;
+static uint8_t record_timer;
 
 // Free-running visual cadence. Changing tiers never restarts a footfall.
 static uint8_t stride_phase, stride_rate;
@@ -62,27 +69,58 @@ static void sample_controller(void) {
 
 static uint8_t multiplier(void) { return 1u + bonus; }
 
-static void add_score(uint16_t value) {
+// A refresh is 70224 / 4194304 seconds. Carry its exact fraction even
+// across a pause. The same digits freeze for the last road frame and results.
+static void clock_tick(void) {
+    clock_phase+=4389ul;
+    if (clock_phase<262144ul) return;
+    clock_phase-=262144ul;
+    hud_delay=0;
+    if (++run_time[5]<='9') return;
+    run_time[5]='0';
+    if (++run_time[4]<='5') return;
+    run_time[4]='0';
+    for (int8_t i=2;i>=0;--i) {
+        if (++run_time[i]<='9') return;
+        run_time[i]='0';
+    }
+    memcpy(run_time,"999:59",6u);
+}
+
+static void update_hud(void) {
+    road_hud(hud_score,run_time,multiplier(),record_timer);
+}
+
+// The largest single award is 50 x 5. Keep a decimal mirror for the HUD.
+static void add_score(uint8_t value) {
     uint32_t sum = score + value;
+    if (!new_record && sum>starting_best && starting_best<SCORE_MAX) {
+        new_record=1;
+        if (starting_best) {
+            record_timer=RECORD_TICKS;
+            hud_delay=0;
+            sound_fx(SFX_RECORD);
+        }
+    }
     if (sum >= SCORE_MAX) {
         score=SCORE_MAX;
-        for (uint8_t i=4;i<12;++i) hud_score[i]='9';
+        memset(hud_score,'9',sizeof(hud_score));
         return;
     }
     score=sum;
-    // Increment the decimal mirror in place. Most updates change one digit.
-    char *digit=hud_score+11;
+    char *digit=hud_score+7;
     while (value) {
         uint8_t add;
         if (value<10u) { add=value; value=0; }
         else { add=value%10u; value/=10u; }
         if ((*digit+=add)>'9') { *digit-=10; ++value; }
+        if (!value) break;
         --digit;
     }
 }
 
-static void clear_hazard(uint8_t is_turn) {
-    add_score((is_turn ? 100u : 35u) * multiplier());
+static void clear_hazard(void) {
+    add_score(CLEAR_POINTS * multiplier());
     if (chase > 90u) chase -= 90u;
     else chase = 0;
 }
@@ -95,7 +133,7 @@ static void enter_screen(uint8_t next) {
 }
 
 static void present_road(void) {
-    road_hud(hud_score);
+    update_hud();
     road_init(district,turn_direction);
     art_init();
     art_eddie(80+offset,ROAD_FEET,0,ART_RUN,0);
@@ -109,7 +147,10 @@ static void present_road(void) {
 static void tune_controls(void) {
     turn_range=pace*17u;
     flight=JUMP_TICKS(level);
-    crouch=29u-level/5u;
+    crouch=DUCK_TICKS(level);
+    // Points per 32 road units. The cassette multiplier affects actions only.
+    distance_rate=level<9u ? 4u : level<21u ? 5u : level<EXPERT_LEVEL ? 6u :
+                  level<42u ? 8u : level<PACE_UPGRADES ? 9u : 10u;
 }
 
 static void begin_run(uint8_t story) {
@@ -128,7 +169,10 @@ static void begin_run(uint8_t story) {
     route_reset(run_seed);
     run_seed=route_seed;
     route_update(0,0);
-    score=0;
+    score=clock_phase=0;
+    starting_best=best;
+    record_timer=new_record=0;
+    memcpy(run_time,"000:00",sizeof(run_time));
     distance=fraction=rhythm=road_phase=level=points_fraction=0;
     stride_phase=0u;
     stride_rate=8u;
@@ -147,8 +191,7 @@ static void begin_run(uint8_t story) {
     tune_controls();
     turn_direction=-1;
     road_start_pan(-1,0,turn_length);
-    score_digits(hud_score+4,0);
-    hud_score[19]='1';
+    memset(hud_score,'0',sizeof(hud_score));
     present_road();
     sound_start();
 }
@@ -173,7 +216,6 @@ static uint8_t jump_height(void) {
 }
 
 static void register_record(void) {
-    new_record = score > best;
     if (new_record) {
         best = score;
         store_record(best);
@@ -182,6 +224,7 @@ static void register_record(void) {
 
 static void finish_run(uint8_t reason) {
     fail_reason=reason;
+    hud_delay=0;
     death_timer=38u;
     jump=slide=0;
     sound_fx(reason==END_RIFT ? SFX_RIFT : SFX_CAUGHT);
@@ -222,11 +265,11 @@ static void collect(Event *ev, int16_t ahead) {
         // At speed, the next line can start before the previous gold fades.
         if (!i) line_flash=0;
         if (near_lane(ev->tape_lane,16u) && jump_height()<9u) {
-            add_score(25u*multiplier());
             hud_delay=0;
             if (i==2u && !(ev->flags & LINE_MISSED)) {
-                // The third tape still pays at the old rate. The new rate
-                // applies immediately to the next clear, turn or pickup.
+                // The third tape and its completion bonus both use the
+                // old rate. The very next action gets the raised rate.
+                add_score(2u*TAPE_POINTS*multiplier());
                 tape_progress=0;
                 if (bonus<4u) {
                     ++bonus;
@@ -237,6 +280,7 @@ static void collect(Event *ev, int16_t ahead) {
                     sound_fx(SFX_LINE);
                 }
             } else {
+                add_score(TAPE_POINTS*multiplier());
                 if (!(ev->flags & LINE_MISSED)) tape_progress=i+1u;
                 sound_fx(SFX_TAPE);
             }
@@ -281,7 +325,8 @@ static void check_events(void) {
     for (uint8_t i = 0; i < route_count; ++i) {
         Event *ev = route_event(i);
         int16_t ahead = ahead_of(ev);
-        if (ahead > SPLIT_LENGTH) break;
+        // At the highest speeds a trail can start before the longest cut.
+        if (ahead > (int16_t)MAX_TAPE_LEAD) break;
         if (ev->flags & EVENT_DONE) continue;
         collect(ev,ahead);
         if (ev->kind==TEAR || ev->kind==SPLIT) {
@@ -307,7 +352,7 @@ static void check_events(void) {
                 road_start_pan(turn_direction,hit ? pace*3u/4u : pace,turn_length);
                 turning=1;
                 armed=0;
-                clear_hazard(1);
+                clear_hazard();
                 sound_fx(SFX_TURN);
             }
         } else {
@@ -320,7 +365,7 @@ static void check_events(void) {
                 // A last-tick duck still has to pass under the departing
                 // artwork. This distance affects only the pose, never input.
                 if (ev->kind==ROOT || ev->kind==SWOOP) underpass=WAVE_EXIT+ahead;
-                clear_hazard(0);
+                clear_hazard();
             }
         }
         if (death_timer) return;
@@ -345,6 +390,22 @@ static void handle_actions(uint8_t pressed) {
     }
     if (slide_buffer) --slide_buffer;
     if (jump_buffer) --jump_buffer;
+}
+
+// Test only fresh taps. If the next tier arrives during these 17 ticks,
+// count the faster steps after the crossing at their new pace. The short
+// window can span at most one upgrade. Keep division off the normal path.
+static uint8_t turn_in_range(int16_t ahead) {
+    if (ahead<=0) return turn_grace<3u;
+    if (ahead>TURN_LEAD) return 0;
+    uint16_t remaining=((uint16_t)ahead<<8)-fraction;
+    if (remaining<=turn_range) return 1;
+    uint16_t gap=next_speed-distance;
+    if (level==PACE_UPGRADES || gap>=(uint16_t)ahead) return 0;
+    uint16_t before=(gap<<8)-fraction;
+    if (before>=turn_range) return 0;
+    uint8_t faster=(turn_range-before)/pace;
+    return remaining-turn_range<=faster*(level<EXPERT_LEVEL ? PACE_STEP : FINAL_STEP);
 }
 
 static void steer(uint8_t pressed) {
@@ -373,16 +434,7 @@ static void steer(uint8_t pressed) {
     uint8_t horizontal=pressed & (J_LEFT|J_RIGHT);
     // A held lane change never arms a corner. Consume both directions
     // here, including a cancellation or correction, without changing lanes.
-    uint8_t in_window=0;
-    if (ahead<=TURN_LEAD) {
-        if (ahead>0) {
-            uint16_t remaining=((uint16_t)ahead<<8)-fraction;
-            in_window=remaining<=turn_range;
-        } else {
-            in_window=turn_grace<3u;
-        }
-    }
-    if (horizontal && in_window) {
+    if (horizontal && turn_in_range(ahead)) {
         uint8_t commit=horizontal==inside;
         if (commit!=armed) sound_fx(SFX_LANE);
         armed=commit;
@@ -410,12 +462,14 @@ static void tick(uint8_t pressed) {
     if (death_timer) {
         if (fail_reason==END_RIFT && !road_fall_ready()) return;
         if (--death_timer == 0) {
-            ui_results(score,best,new_record,fail_reason);
+            ui_results(score,starting_best,new_record,fail_reason,run_time);
             enter_screen(CAUGHT);
         }
         return;
     }
 
+    clock_tick();
+    if (record_timer && !--record_timer) hud_delay=0;
     if (lot_clock<600u) ++lot_clock;
     if (turn_settle) --turn_settle;
     if (hit) --hit;
@@ -434,17 +488,22 @@ static void tick(uint8_t pressed) {
     underpass=underpass>stride ? underpass-stride : 0;
     road_phase += stride;
     if (road_phase >= 36u) road_phase-=36u;
-    if (pace < PACE_MAX && (int16_t)(distance-next_speed) >= 0) {
-        pace += PACE_STEP;
+    if (level < PACE_UPGRADES && (int16_t)(distance-next_speed) >= 0) {
+        // Charge the old rate up to the threshold, then only the rest
+        // of this step at the new one. No rounding at tier boundaries.
+        uint8_t past=(uint8_t)(distance-next_speed);
+        points_fraction+=(stride-past)*distance_rate;
+        stride=past;
         ++level;
+        pace=PACE_FOR_LEVEL(level);
         stride_rate=level<24u ? 8u+level/3u : 16u;
-        next_speed += PACE_GAP(level);
+        if (level<PACE_UPGRADES) next_speed += PACE_GAP(level);
         tune_controls();
     }
-    points_fraction += stride;
-    if (points_fraction >= 8u) {
-        points_fraction -= 8u;
-        add_score(1u);
+    points_fraction += stride*distance_rate;
+    if (points_fraction >= 32u) {
+        add_score(points_fraction>>5);
+        points_fraction &= 31u;
     }
     route_update(distance,level);
     steer(pressed);
@@ -478,9 +537,10 @@ static uint8_t roadside_lot(uint8_t *age) {
     if (lot_clock<260u) return NO_LANDMARK;
     // Even an unqueued junction just beyond the horizon must be safe.
     // Use a fixed stretch of road for the whole elevation. Its span
-    // grows more slowly than pace, from about 145 ticks down to 98.
+    // grows more slowly than pace. Keep the tier 35 span through the
+    // final climb so a full house still fits inside the lookahead.
     // Distance also keeps the lot moving with a stumble or a held lip.
-    uint16_t span=168u+6u*level;
+    uint16_t span=168u+6u*(level<EXPERT_LEVEL ? level : EXPERT_LEVEL);
     if (span>ROUTE_LOOKAHEAD-JUNCTION_CLEARANCE) return NO_LANDMARK;
     for (uint8_t i=0; i<route_count; ++i) {
         const Event *ev=route_event(i);
@@ -562,10 +622,7 @@ static void draw_run(void) {
     else if (stagger) pose=ART_HIT;
     else if (turning || armed) pose=direction<0 ? ART_LEFT : ART_RIGHT;
     else if (offset != lane*LANE_WIDTH) pose=offset<lane*LANE_WIDTH ? ART_RIGHT : ART_LEFT;
-    if (!hud_delay) {
-        hud_score[19]='0'+multiplier();
-        road_hud(hud_score);
-    }
+    if (!hud_delay) update_hud();
     hud_delay=(hud_delay+1u)&3u;
     if (!turning && turn_ahead<=TURN_LEAD && turn_ahead>=0)
         pan_target=direction>0 ? 0u : 160u;
@@ -655,7 +712,7 @@ static uint8_t pause_run(void) {
         if (keys & J_SELECT) {
             sound_stop();
             register_record();
-            ui_results(score,best,new_record,END_QUIT);
+            ui_results(score,starting_best,new_record,END_QUIT,run_time);
             enter_screen(CAUGHT);
             return 0;
         }
@@ -718,7 +775,12 @@ void main(void) {
                 if (screen!=RUNNING) continue;
             }
             if (!elapsed) elapsed=1;
-            if (elapsed>4u) elapsed=4u;
+            // Bound catch-up work on an exceptionally late page without
+            // dropping active refreshes from the clock.
+            while (elapsed>4u) {
+                if (!death_timer) clock_tick();
+                --elapsed;
+            }
             // A streamed page batches multiple simulation ticks. At a
             // junction give the edge to the tick that sampled it.
             uint8_t horizontal=pressed & (J_LEFT|J_RIGHT);

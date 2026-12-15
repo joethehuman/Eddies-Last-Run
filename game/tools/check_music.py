@@ -22,6 +22,12 @@ def check(rom):
     # Follow the three-byte banked pointers from the table in the sound bank.
     # The two waveforms and the first bar identify the directory without a map.
     core = rom[4*BANK:5*BANK]
+    # This pulse-2 answer is a queued road effect, independent of the
+    # four-bar memorial ending. Durations are in LCD refreshes.
+    flourish = b"".join(pack("<HBB", *note) for note in (
+        (1825, 6, 0x72), (1860, 6, 0x72), (1899, 6, 0x72), (1936, 12, 0x82), (0, 0, 0)))
+    assert core.count(flourish) == 1, "Missing or stale in-run high score cue"
+    assert len(CHASE[3]) == 96
     signatures = bytes(pickup()+clean())
     assert core.count(signatures) == 1, "Missing or stale instrument samples"
     pos = core.index(signatures) + len(signatures)
@@ -46,7 +52,7 @@ def check(rom):
         assert addr >= 0 and core[addr:addr+len(stream)] == stream, f"Opening shot {i+1}"
         pos += 2
     assert all(bar[0] & 0x80 for bar in (TITLE[0], CHASE[0][0]))
-    print(f"Matched both waves, {len(unique)} measures, {sum(map(len, orders))} arranged bars "
+    print(f"Matched the record flourish, both waves, {len(unique)} measures, {sum(map(len, orders))} arranged bars "
           f"and {sum(map(len, shots))} timed film rows.")
 
 

@@ -27,8 +27,10 @@ DYNAMIC_TILES = 144
 SPILL_TILES = 18
 RIFT_INKS = sheet("rift")[1]
 RIFT = (GROUND[2], *RIFT_INKS[:3])
-TEXT = ((15, 18, 34), (51, 62, 79), (143, 176, 188), (235, 242, 218))
-RATE = (*TEXT[:3], (255, 203, 87))
+# Palette 7 uses all three inks. The same score glyphs draw in amber
+# under palette 3 on the multiplier, tapes and message.
+TEXT = ((8, 16, 32), (248, 200, 80), (248, 88, 96), (112, 192, 248))
+RATE = (*TEXT[:3], TEXT[1])
 
 
 def ink_pieces(image):

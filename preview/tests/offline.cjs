@@ -100,11 +100,26 @@ async function waitFor(test){
   tap("x",50,1);
   tap("x",60,0);
   tap("Enter",80,5);
-  tap("z",175,2);
+  // Keep both pauses ahead of the earliest possible rift, regardless of
+  // the opening seed. Spend the extra second checking the paused clock.
+  tap("z",115,2);
   tap("Enter",55,3);
+  const read = (key, size) => Array.from({length:size}, (_,i)=>
+    core._emulator_read_mem(e,addresses["game."+key]+i));
+  const hasClock = addresses && Number.isInteger(addresses["game.clock_phase"]);
+  const time = () => [...read("run_time",6), ...read("clock_phase",4)];
+  const paused = hasClock && time();
+  tick(60,3);
+  if (hasClock) assert.deepEqual(time(),paused);
   tap("Enter",50,2);
+  if (hasClock) {
+    assert.notDeepEqual(time(),paused);
+    assert.equal(read("death_timer",1)[0],0);
+  }
   tap("Enter",45,3);
+  const finalTime = hasClock && time();
   tap("Backspace",180,4);
+  if (hasClock) assert.deepEqual(time(),finalTime);
   tap("Enter",105,2);
   run("vm.updateExtRam()");
   nodes.volume.send("input",{target:{value:"25"}});
