@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 ART = ROOT / "art"
 RECORD_TEXT = " - NEW HIGH SCORE - "
-# Pen 3 is blue in the score cells and amber in the tape and multiplier
-# cells and record row. The clock has its own red ink on pen 2.
+# Pen 3 is blue for the score and record message, amber for the tapes
+# and multiplier. The clock has its own red ink on pen 2.
 SCORE_GLYPHS = "".join(dict.fromkeys(" 0123456789X@" + RECORD_TEXT))
 CLOCK_GLYPHS = "0123456789:"
 GLYPHS = SCORE_GLYPHS + CLOCK_GLYPHS

@@ -392,7 +392,7 @@ static void maps(const RoadFrame *f, uint8_t page_bank) {
         memcpy(buffer+32u,hud+32u,HUD_FAR);
         memset(buffer+MAP_SIZE,SCORE_PALETTE|8u,HUD_FAR);
         memset(buffer+MAP_SIZE+15u,RATE_PALETTE|8u,5u);
-        memset(buffer+MAP_SIZE+32u,RATE_PALETTE|8u,HUD_FAR);
+        memset(buffer+MAP_SIZE+32u,SCORE_PALETTE|8u,HUD_FAR);
     } else {
         map_start=(roof || page_roof[page_bank]) ? 160u : SKY_MAP_SIZE;
     }

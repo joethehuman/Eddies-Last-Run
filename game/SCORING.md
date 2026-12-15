@@ -30,4 +30,4 @@ Part of a point carries over as you speed up. On a clean run you'll reach the fa
 
 The red clock counts time on the road. Pause to take a break. Your time freezes when the run ends. The blue digits in the middle show your score. The gold tapes and × number track your current line and multiplier.
 
-Beat a saved high score to hear a short fanfare and see **NEW HIGH SCORE**. On Eddie’s memorial, your run is on the left. The best you had before that run stays on the right. A tie keeps the old record. If you’re starting from zero, the first scoring run gets a record ending. The highest possible score is 99,999,999.
+Beat a saved high score to hear a short fanfare and see **NEW HIGH SCORE** in blue below your score. On Eddie’s memorial, your run is on the left. The best you had before that run stays on the right. A tie keeps the old record. If you’re starting from zero, the first scoring run gets a record ending. The highest possible score is 99,999,999.

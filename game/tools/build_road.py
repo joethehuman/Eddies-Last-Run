@@ -27,8 +27,8 @@ DYNAMIC_TILES = 144
 SPILL_TILES = 18
 RIFT_INKS = sheet("rift")[1]
 RIFT = (GROUND[2], *RIFT_INKS[:3])
-# Palette 7 keeps the timer red and the score blue. Palette 3 draws
-# the multiplier, tapes and message in amber.
+# Palette 7 gives the timer red ink and the score and record message
+# blue ink. Palette 3 draws the multiplier and tapes in amber.
 TEXT = ((8, 16, 32), (248, 200, 80), (248, 88, 96), (112, 192, 248))
 RATE = (*TEXT[:3], TEXT[1])
 

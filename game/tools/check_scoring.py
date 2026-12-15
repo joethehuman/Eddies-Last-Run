@@ -296,8 +296,9 @@ def record_cue(p):
             label = "".join(ch for ch, _ in cells)
             colors = [ink for _, ink in cells]
             assert HUD.fullmatch(label[:20]) and label[20:] in (" "*20, " - NEW HIGH SCORE - ")
-            assert set(colors[:6]) <= {red, None} and set(colors[14:]) <= {amber, None}
+            assert set(colors[:6]) <= {red, None} and set(colors[14:20]) <= {amber, None}
             assert set(colors[6:14]) == {blue}, (action, i, label, colors[6:14])
+            assert set(colors[20:]) <= {blue, None}, (action, i, label, colors[20:])
             if label[20:].strip():
                 banner.append(i)
             if label[15:18] == "@@@":
@@ -306,7 +307,7 @@ def record_cue(p):
         assert banner == list(range(banner[0], banner[0]+90))
         assert three_tapes == banner[:18]
         assert notes == [1, 2, 3, 4, 5, 0]
-    print("Red clock, steady blue score, three amber tapes, 90 record frames and action priority passed.")
+    print("Red clock, steady blue score, three amber tapes, 90 blue record frames and action priority passed.")
 
 
 def assert_memorial(p, reason, score, prior, clock):
