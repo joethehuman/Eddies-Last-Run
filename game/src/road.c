@@ -415,9 +415,8 @@ void road_hud(const char *score, const char *time, uint8_t rate, uint8_t record)
     hud[5]=FONT_FIRST;
     if (*time=='0') ++time;
     for (uint8_t i=0;time[i];++i) hud[i]=time[i]-'0'+HUD_CLOCK_ZERO;
-    // The digits and the third cassette arrive in the very same DMA.
-    uint8_t zero=line_flash ? HUD_GOLD_ZERO : HUD_SCORE_ZERO;
-    for (uint8_t i=0;i<8;++i) hud[i+6]=score[i]-'0'+zero;
+    // Only the cassette icons hold the completed line. The score stays blue.
+    for (uint8_t i=0;i<8;++i) hud[i+6]=score[i]-'0'+HUD_SCORE_ZERO;
     uint8_t count=line_flash ? 3u : tape_progress;
     hud[15]=count ? HUD_TAPE : FONT_FIRST;
     hud[16]=count>=2u ? HUD_TAPE : FONT_FIRST;

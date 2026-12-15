@@ -266,8 +266,8 @@ def gaps(p):
 
 
 def record_cue(p):
-    # Read the two visible rows, not just the tile map. A palette change
-    # one refresh ahead of the third icon would otherwise go unnoticed.
+    # Read both visible rows so a single off-color frame during the
+    # completion animation or record message fails the check.
     red, blue, amber = (248, 88, 96), (112, 192, 248), (248, 200, 80)
     glyphs = {}
     for ch in set(GLYPHS):
@@ -284,7 +284,7 @@ def record_cue(p):
         p.cart.button(action, 1)
         p.stage(TAPES, tape=1, flags=3, rate=5, clock="005:00")
         assert p.get("action_accent") and p.get("next_fx")
-        banner, gold, notes = [], [], []
+        banner, three_tapes, notes = [], [], []
         for i in range(110):
             note = p.get("record_note")
             if not notes or note != notes[-1]:
@@ -297,17 +297,16 @@ def record_cue(p):
             colors = [ink for _, ink in cells]
             assert HUD.fullmatch(label[:20]) and label[20:] in (" "*20, " - NEW HIGH SCORE - ")
             assert set(colors[:6]) <= {red, None} and set(colors[14:]) <= {amber, None}
-            lit = label[15:18] == "@@@"
-            assert set(colors[6:14]) == {amber if lit else blue}
+            assert set(colors[6:14]) == {blue}, (action, i, label, colors[6:14])
             if label[20:].strip():
                 banner.append(i)
-            if lit:
-                gold.append(i)
+            if label[15:18] == "@@@":
+                three_tapes.append(i)
             p.cart.tick(1, True, False)
         assert banner == list(range(banner[0], banner[0]+90))
-        assert gold == banner[:18]
+        assert three_tapes == banner[:18]
         assert notes == [1, 2, 3, 4, 5, 0]
-    print("Red clock, blue score, gold line, 90 visible record frames and action priority passed.")
+    print("Red clock, steady blue score, three amber tapes, 90 record frames and action priority passed.")
 
 
 def assert_memorial(p, reason, score, prior, clock):

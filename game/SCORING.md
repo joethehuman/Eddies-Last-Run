@@ -10,7 +10,7 @@
 | Clear a hazard | 50 | 100 | 150 | 200 | 250 |
 | Make a turn | 50 | 100 | 150 | 200 | 250 |
 
-At ×4, a full line pays 100 + 100 + 200. That raises you to ×5 just in time for the next obstacle, worth another 250. Watch for the gold flash and listen for the last tape before a jump.
+At ×4, a full line pays 100 + 100 + 200. That raises you to ×5 just in time for the next obstacle, worth another 250. Watch the three gold tape icons fill and listen for the last tape before a jump.
 
 - Miss a tape and you keep your multiplier. The other tapes in that line still pay their regular value. Try for all three on the next line.
 - A stumble sends you back to ×1 and brings the bats closer. You keep the points you earned.

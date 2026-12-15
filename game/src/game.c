@@ -262,7 +262,7 @@ static void collect(Event *ev, int16_t ahead) {
         uint8_t mask = 1u<<i;
         if ((ev->flags & mask) || ahead > tape_distance(ev,i)) continue;
         ev->flags |= mask;
-        // At speed, the next line can start before the previous gold fades.
+        // At speed, the next line can start while all three icons are lit.
         if (!i) line_flash=0;
         if (near_lane(ev->tape_lane,16u) && jump_height()<9u) {
             hud_delay=0;
