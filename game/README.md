@@ -1,8 +1,8 @@
 # Eddie's Last Run: Upside Down
 
-Run through the Upside Down, stay ahead of the demobats, and beat your best score.
+Run through the Upside Down, stay ahead of the demobats, and beat your best score. [Read the game manual](../docs/Eddies-Last-Run-Manual.pdf) (PDF, 16 pages).
 
-Download the playable cartridge from the [latest release](https://github.com/joethehuman/Eddies-Last-Run/releases/latest) or build the editable project below. The original guitar-pick dedication, “Built for G by Dad”, appears for 2½ seconds at power-on. Press A or Start to skip the dedication and go to the title. The pick is in **art/dedication.png**.
+Download the playable cartridge from the [Christmas release](https://github.com/joethehuman/Eddies-Last-Run/releases/latest) or build the editable project below. The original guitar-pick dedication, “Built for G by Dad”, appears for 2½ seconds at power-on. Press A or Start to skip the dedication and go to the title. The pick is in **art/dedication.png**.
 
 Press B or Select on the title to open the guide. A or Start on the title or guide plays the 16-second opening. The run starts automatically, or you can press A or Start again to skip straight to the road. Release the button between presses. At the memorial, A or Start retries immediately. B returns to the title so the next start plays the opening again.
 
@@ -44,7 +44,7 @@ The slate asphalt, plum shoulders, fractured rift walls, water tower, and pursui
 
 ## Editable source
 
-This GBDK 4.5.0 project is a separate copy of **Eddie's Last Run - Endless**. The prior ROM and its original GB Studio project remain in the sibling folder.
+This GBDK 4.5.0 project grew out of **Eddie's Last Run - Endless**. The editable cartridge source lives in the repository’s `game/` directory. See the [release guide](../README.md) for the Christmas download and the earlier Tempest Encore build.
 
 - **src/game.c** handles steering, jumping, ducking, pursuit and scoring. **src/route.c** lays out the streets and bat formations.
 - **art/road-surface.aseprite** holds three opaque 128×144 material strips in order from left to right. The first is asphalt, the second the left shoulder, and the third the right shoulder. Export the indexed sheet at 384×144 to **art/road-surface.png**. Soil and shadow use the same two inks in both hardware palettes so the curb can pass through an 8×8 tile at any angle.

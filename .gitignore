@@ -5,3 +5,6 @@ __pycache__/
 *.gbstate.json
 save-states/
 /build/candidate/
+
+/*.gbc
+/Tempest-Encore-Results.png
