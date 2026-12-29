@@ -68,16 +68,19 @@ This GBDK 4.5.0 project grew out of **Eddie's Last Run - Endless**. The editable
 - [**music/**](music/README.md) contains the editable score for *Buying Time*. The title wrist follows the 32-bar guitar arrangement. Four quieter cues follow the opening. The chase climbs from about 144 to 200 BPM with new arrangements at tiers 10, 22 and 35. The last spans 96 bars. Pulse 1 gives way to pickups and pulse 2 can carry a simultaneous action. The memorial and new record each have a separate ending. **src/sound.c** prepares each step and **src/sound_clock.c** plays it on the display clock. Run `python3 game/music/build.py` after editing the score, then build and run `python3 game/tools/check_music.py build/candidate/eddies-last-run.gbc`.
 - **src/save.c** saves the record across two checksummed SRAM slots.
 
-From the extracted source folder on the original Mac, build the candidate into a separate ROM with the installed GBDK helper.
+## Build the cartridge
+
+Run these commands from the repository root with Python 3 and [GBDK-2020 4.5.0](https://github.com/gbdk-2020/gbdk-2020/releases/tag/4.5.0). Set `GBDK_HOME` to the unpacked directory containing `bin/lcc`. If it is unset, the builder checks `PATH` and the standard ModRetro installation on macOS. The checked-in C sources include the generated artwork and score. You only need the art tools to change those assets.
 
 ```sh
-STUDIO="$HOME/Documents/ChatGPT/ModRetro Games/.agents/skills/sammy-game-boy-studio/scripts/studio.py"
-mkdir -p build/candidate
-python3 "$STUDIO" build game build/candidate/eddies-last-run.gbc
-python3 "$STUDIO" verify game build/candidate/eddies-last-run.gbc build/candidate/evidence
+export GBDK_HOME="/path/to/gbdk"
+python3 game/tools/build_rom.py
+shasum -a 256 build/candidate/eddies-last-run.gbc
 ```
 
-For a single offline file, run the following from the checkout root. Open **Play.html** and choose **Play with sound**. The selection unlocks audio before the cartridge boots, so the dedication still plays in full. The player reads the embedded ROM directly and checks its SHA-256. Each cartridge digest has separate preview saves. A browser can limit local files to session storage or deny storage altogether. The test uses Node 22 and Python with Pillow, and can take a third argument pointing to the linker symbol JSON to assert exact screen transitions.
+The Christmas cartridge has SHA-256 `e6383ccd00fa1df058d33bf1f905de6e5a2e8e5813040ef53b290b1f0219b15a`. The output goes in `build/candidate/` and never touches a cartridge or save file.
+
+For a single offline file, run the following from the root of a Git clone. With a source ZIP, use the full commit ID for that source in place of `$(git rev-parse HEAD)`. Open **Play.html** and choose **Play with sound**. The selection unlocks audio before the cartridge boots, so the dedication still plays in full. The player reads the embedded ROM directly and checks its SHA-256. Each cartridge digest has separate preview saves. A browser can limit local files to session storage or deny storage altogether. The test uses Node 22 and Python with Pillow, and can take a third argument pointing to the linker symbol JSON to assert exact screen transitions.
 
 ```sh
 python3 preview/offline.py build/candidate/eddies-last-run.gbc "$(git rev-parse HEAD)" build/candidate/Play.html
@@ -123,7 +126,7 @@ Use native 160×144 RGB555 (every RGB channel a multiple of eight). Export the f
 
 ```sh
 python3 -B game/tools/build_panels.py
-python3 "$STUDIO" build game build/title-review.gbc
+python3 game/tools/build_rom.py build/title-review.gbc
 python3 game/tools/check_title.py build/title-review.gbc
 ```
 

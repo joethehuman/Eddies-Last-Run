@@ -19,7 +19,13 @@ def assemble(rom, commit):
     payload = dict(config=config, rom=encoded(rom),
                    wasm=encoded((SOURCE / "js/binjgb.wasm").read_bytes()))
     html = (SOURCE / "index.html").read_text()
-    html = html.replace("Private playtest", "Offline review")
+    html = html.replace("Private playtest", "Offline player").replace(" · Playtest</title>", " · Offline player</title>")
+    html = html.replace("review build of Eddie’s Last Run", "edition of Eddie’s Last Run")
+    root = SOURCE.parents[1]
+    notices = ("LICENSE", "NOTICE.md", "game/credits/Portrait.txt", "licenses/ModRetro-plugin-MIT.txt")
+    legal = "\n\n".join((root / name).read_text(encoding="utf-8") for name in notices)
+    html = html.replace("</footer>", ' · <a download="Eddies-Last-Run-Notices.txt" '
+                        f'href="data:text/plain;base64,{encoded(legal.encode())}">License and credits</a></footer>')
     scripts = re.findall(r'<script defer src="(js/[^"]+)"></script>', html)
     if scripts != ["js/binjgb.js", "js/controls.js", "js/saves.js", "js/script.js"]:
         raise ValueError("Check player script dependencies before packaging")
